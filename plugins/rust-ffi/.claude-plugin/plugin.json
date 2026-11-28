@@ -1,0 +1,7 @@
+{
+  "name": "rust-ffi",
+  "description": "Rust across language boundaries: C, C++, Python, JavaScript, Java, Go, UniFFI and WebAssembly.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith",
+  "dependencies": ["rust-core"]
+}

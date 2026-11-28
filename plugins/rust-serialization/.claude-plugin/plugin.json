@@ -1,0 +1,7 @@
+{
+  "name": "rust-serialization",
+  "description": "Rust serialization: serde, choosing data formats, compatibility and decimals.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith",
+  "dependencies": ["rust-core"]
+}

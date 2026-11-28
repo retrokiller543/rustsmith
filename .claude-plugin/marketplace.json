@@ -4,9 +4,29 @@
   "owner": { "name": "retrokiller543" },
   "plugins": [
     {
-      "name": "rust",
-      "source": "./plugins/rust",
-      "description": "Core Rust rules that always apply, plus on-demand skills for async, concurrency, borrowing, serialization, testing, macros, workspaces, benchmarking, releases, wasm and FFI."
+      "name": "rust-core",
+      "source": "./plugins/rust-core",
+      "description": "Everyday Rust: core rules that always apply, plus skills for borrowing, async, thread concurrency and testing."
+    },
+    {
+      "name": "rust-ffi",
+      "source": "./plugins/rust-ffi",
+      "description": "Rust across language boundaries: C, C++, Python, JavaScript, Java, Go, UniFFI and WebAssembly."
+    },
+    {
+      "name": "rust-macros",
+      "source": "./plugins/rust-macros",
+      "description": "Writing Rust macros: procedural macros, macro_rules and link-time registration."
+    },
+    {
+      "name": "rust-project",
+      "source": "./plugins/rust-project",
+      "description": "Running a Rust project: Cargo workspaces, features, build scripts, releases, CI and benchmarking."
+    },
+    {
+      "name": "rust-serialization",
+      "source": "./plugins/rust-serialization",
+      "description": "Rust serialization: serde, choosing data formats, compatibility and decimals."
     }
   ]
 }

@@ -1,0 +1,6 @@
+{
+  "name": "rust-core",
+  "description": "Everyday Rust: core rules that always apply, plus skills for borrowing, async, thread concurrency and testing.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith"
+}
