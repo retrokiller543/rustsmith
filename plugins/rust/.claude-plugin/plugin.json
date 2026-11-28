@@ -1,0 +1,6 @@
+{
+  "name": "rust",
+  "description": "Core Rust rules that always apply, plus on-demand skills for testing, proc-macros, workspaces, benchmarking, releases, wasm and FFI.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith"
+}

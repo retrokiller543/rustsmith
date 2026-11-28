@@ -1,0 +1,12 @@
+{
+  "name": "rustsmith",
+  "description": "House rules, patterns and pitfalls for working in Rust.",
+  "owner": { "name": "retrokiller543" },
+  "plugins": [
+    {
+      "name": "rust",
+      "source": "./plugins/rust",
+      "description": "Core Rust rules that always apply, plus on-demand skills for testing, proc-macros, workspaces, benchmarking, releases, wasm and FFI."
+    }
+  ]
+}
