@@ -17,22 +17,20 @@ fn ui() {
   MSRV) and exclude these tests elsewhere, for example `cargo nextest run -E 'not test(=ui)'` on
   nightly.
 - Test the invalid combinations are rejected **and** the valid ones compile.
-- Check macro output both through a facade crate and through the direct crate.
+- If a facade crate re-exports the macro, check it through the facade and directly.
 
 ## insta
 
 Snapshot rendered output such as SQL, generated code and CLI output. Review every changed snapshot;
-do not accept them in bulk.
+do not accept them in bulk. Redact timestamps, random ids and personal data.
 
 ## Pinned digests
 
 For checksums and canonical encodings, assert the literal digest. A failing assertion means
-compatibility broke: change the format version, or declare the break if the format never shipped.
+compatibility broke: version the format, or declare the break if nothing has been released with it.
 Do not just update the expected value.
 
 ## Resource contracts
 
-- Assert allocation counts with a crate such as `allocation-counter` when allocations are part of
-  the contract. These are deterministic and safe to run anywhere, unlike timing benchmarks.
-- For generated code checked into the repository, add a `--check` mode that fails on drift. A drift
-  check is not a compile or test job; keep those too.
+Assert allocation counts with a crate such as `allocation-counter` when allocations are part of the
+contract. These are deterministic and safe to run anywhere, unlike timing benchmarks.

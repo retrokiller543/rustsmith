@@ -57,10 +57,10 @@ pub fn init_tracing() {
 
 - Never put a secret in argv. Use stdin, or a private temporary file named in the configuration.
 - Do not pass secrets down to child processes you do not need to.
-- Decide deliberately which environment variables a child inherits. Strip only the ones your own
-  options replace; stripping a variable such as `KUBECONFIG` silently retargets the tool.
-- Never execute a discovered binary implicitly (for listing or help). Refuse executables that
-  others can replace, checking ancestor directories too.
+- Decide deliberately which environment variables a child inherits. Removing one it relies on can
+  silently change what it acts on.
+- Do not run a program merely because a search found it, for example to list plugins or read their
+  help. Refuse executables that other users can replace, checking parent directories too.
 - When unpacking archives, reject entries that escape the destination, including through existing
   symlinks.
 - Verify downloads by checksum, restrict redirects to HTTPS, and use `cargo install --locked` with

@@ -36,9 +36,6 @@ impl Decodes<OctetStream> for Codec {
 }
 ```
 
-An impl that only compiles because an upstream type lacks a trait (such as `Result` not
-implementing `Serialize`) may be intentional. Check before "fixing" it.
-
 ## Orphan rules
 
 - Put a trait impl in the crate that owns the trait or the type. This often decides which crate a
@@ -49,8 +46,8 @@ implementing `Serialize`) may be intentional. Check before "fixing" it.
 
 ## Design
 
-- Keep a cross-cutting trait to methods every implementer really supports. Put backend-specific
-  hooks on the concrete type, and keep a concrete reference beside the `dyn` one where needed. No
+- Keep a shared trait to methods every implementer really supports. Put implementation-specific
+  methods on the concrete type, and keep a concrete reference beside the `dyn` one where needed. No
   no-op methods.
 - Decide dyn compatibility up front. Async and `impl Trait` methods remove it.
 - Rust has no cross-crate friend visibility. Use `pub(crate)` plus narrow `#[doc(hidden)]` hooks

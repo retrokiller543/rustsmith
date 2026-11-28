@@ -9,18 +9,18 @@ description: Use when writing, running or interpreting Rust benchmarks, profilin
 
 - Ask before running any timing benchmark: state the exact command and why. Runs are long and load
   the machine.
-- Run on a quiet machine, one benchmark run at a time, with no other builds, IDE indexing or agents
-  working. Load makes ratios misleading.
+- Run on a quiet machine, one benchmark run at a time, with no builds, indexing or other heavy
+  processes. Load makes ratios misleading.
 - Compiling is always fine: `cargo bench --no-run`.
 - Deterministic measurements (allocation counts, byte sizes) can run at any time.
 
 ## Setup
 
-Use Criterion with Rust-only harnesses; no external load tools or scripts.
+Use Criterion, and keep harnesses in Rust so they build and run with the project.
 
 ```toml
 [dev-dependencies]
-criterion = "0.5"
+criterion = "0.8"
 
 [[bench]]
 name = "parse"
@@ -71,7 +71,6 @@ Set `CRITERION_HOME` on every direct run, or put it in a recipe.
 ## Optimizing
 
 - Write it sensibly first, then measure before optimizing.
-- Usual wins: remove clones on hot paths (borrow, or share an `ArcSwap` snapshot instead of deep
-  cloning a table), cache by shape rather than by value with a bound, plan lookups once, and avoid
-  per-call allocations.
+- Usual wins: remove clones on hot paths (borrow, or share a snapshot instead of deep cloning),
+  compute lookups once, put a bound on caches, and avoid per-call allocations.
 - Lock in allocation wins with an allocation-count test.

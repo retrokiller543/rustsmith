@@ -32,8 +32,8 @@ uuid = ["myproject-http?/uuid", "myproject-rpc?/uuid"]
   code and tests silently compile out.
 - Compile optional functionality only when requested, gating the `mod` item.
 - Defaults stay minimal; async support and runtime dispatch are opt-in.
-- Keep independent axes (version, API group, stability) as separate features. Put prerelease APIs
-  behind their own flags.
+- Keep independent choices as separate features rather than combined ones. Put unstable APIs behind
+  their own flags.
 
 ## Targets
 
@@ -52,4 +52,4 @@ tower-http = { workspace = true }
   the set changes.
 - `cargo doc --all-features` builds the library only: features supplied by a dev-dependency are
   absent.
-- Test that generated or hand-maintained feature tables match what exists.
+- If documentation lists features, check the list against `Cargo.toml`.

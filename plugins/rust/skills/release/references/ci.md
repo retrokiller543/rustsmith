@@ -11,7 +11,7 @@
 | Toolchains | MSRV and, if useful, nightly |
 | Features | no-default, each feature, each crate |
 | Dependency policy | `cargo deny check` |
-| Drift | generated code `--check` |
+| Drift | the generator's check mode, if generated code is committed |
 
 - CI calls the repository's recipes, so local and CI commands match.
 - Ensure CI also compiles examples and excluded workspaces; run benchmarks only where the runner is

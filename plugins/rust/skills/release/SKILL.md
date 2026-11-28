@@ -10,8 +10,8 @@ description: Use when releasing or versioning Rust crates and binaries, configur
 - Commits and PR titles follow Conventional Commits; they decide versions and changelogs. With
   squash merging, the PR title and body are the commit.
 - Never edit `CHANGELOG.md` by hand.
-- Pushing to `master` opens or updates a release PR. Merging it publishes, tags and creates the
-  release.
+- Pushing to the default branch opens or updates a release PR. Merging it publishes, tags and
+  creates the release.
 - Keep `semver_check = true` so `cargo-semver-checks` informs the version.
 - Crates that must not publish set `publish = false`.
 - While pre-1.0, say clearly that a version bump may break APIs.
@@ -24,16 +24,16 @@ description: Use when releasing or versioning Rust crates and binaries, configur
 | Release PR opens with no CI | PRs made with the default `GITHUB_TOKEN` trigger no workflows; use a separate token |
 | Spurious releases repeat | A merge commit after a tag; squash or rebase release PRs and disable merge commits |
 | Empty version proposed repeatedly | A stray non-release commit after the last tag |
-| Merged release PR is not recognized | The forge deleted the head branch; identify release PRs by a persistent label |
-| Release PR is green but nothing ran | CI skips cargo steps on release branches; know that before trusting it |
-| Semver check fails to build docs | The all-features docs build needs the same environment (for example a required version variable) in every release job |
+| Merged release PR is not recognized | The host deleted the head branch; detect release PRs in a way that survives that, such as a label (check the tool's docs) |
+| Release PR is green but nothing ran | Check whether CI skips steps on release branches before trusting it |
+| Semver check fails to build docs | Give release jobs the same environment variables and system dependencies as the normal build |
 | Stable changelog empty after release candidates | The changelog starts at the last published version; fold the `-rc` sections into the stable one |
 | Publish fails on a dependency | A git-only dependency; publish it first |
 
 ## Pre-releases
 
-Keep `master` on stable versions. Publish `X.Y.Z-rc.N` from a separate pre-release branch, and let a
-CI check reject pre-release versions in PRs to `master`.
+Keep the default branch on stable versions. Publish `X.Y.Z-rc.N` from a separate pre-release branch,
+and let a CI check reject pre-release versions in PRs to the default branch.
 
 ## Publishing credentials
 

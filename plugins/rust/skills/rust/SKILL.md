@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Use when reading, writing, editing, reviewing, debugging or designing any Rust code, including small changes to .rs files, crate APIs, error types, async or locking code, dependencies and Cargo manifests. Load before the first Rust edit.
+description: Use when reading, writing, editing, reviewing, debugging or designing any Rust code, including small changes to .rs files, crate APIs, error types, dependencies and Cargo manifests. Load before the first Rust edit.
 ---
 
 # Rust
@@ -8,8 +8,8 @@ description: Use when reading, writing, editing, reviewing, debugging or designi
 ## Precedence
 
 1. The repository's own instructions: `CLAUDE.md`, `AGENTS.md`, a style document, workspace lints.
-2. The house rules in this skill.
-3. The [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), folded into the references.
+2. The house rules in these skills and their references.
+3. The [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html): the base rules, wherever those say nothing else.
 4. rustfmt and the Rust API Guidelines.
 
 API design rules bind library code. In application code they are strong recommendations: favour the
@@ -21,8 +21,8 @@ fix it if the fix is low-risk and verifiable. Otherwise note a concrete follow-u
 ## Before editing
 
 - Read the repository instructions and the relevant `Cargo.toml` files.
-- Locate symbols and their usages before assuming a type or API. In a repository with a
-  `.codegraph/` directory, query CodeGraph before grep or file reads.
+- Locate symbols and their usages before assuming a type or API. Use a code index or language server
+  when the repository provides one.
 - Check impact before changing a public signature or behaviour.
 
 ## Core rules
@@ -58,15 +58,10 @@ fix it if the fix is low-risk and verifiable. Otherwise note a concrete follow-u
 
 ### Errors
 
-- Libraries return typed errors (`thiserror`, or a hand-written enum in small crates). `anyhow`
+- Libraries return typed errors (`thiserror`, or a hand-written type in small crates). `anyhow`
   belongs in binaries and prototypes.
 - Panic only for bugs and violated invariants. Prefer `match`, `if let` and `let ... else`; when a
   panic is required, `expect("what was expected")`.
-
-### Concurrency
-
-- Try ownership, channels or an owning task, atomics, then snapshot swaps before any lock.
-- Hold a lock at the lowest layer, for the shortest time, never across an unrelated `.await`.
 
 ### Safety and dependencies
 
@@ -105,14 +100,27 @@ Read the file that matches the task:
 | Formatting, comments, docs, implementation habits | [references/style.md](references/style.md) |
 | Module layout, imports, naming, public API surface | [references/api-design.md](references/api-design.md) |
 | Error types, panics, failure behaviour | [references/errors.md](references/errors.md) |
-| Async, locks, tasks, cancellation | [references/concurrency.md](references/concurrency.md) |
+| `io::Error`-style errors with a kind | [references/error-kinds.md](references/error-kinds.md) |
+| Errors printed to end users, miette | [references/diagnostics.md](references/diagnostics.md) |
 | Type and architecture patterns | [references/patterns.md](references/patterns.md) |
-| Serde, wire formats, money and decimals | [references/serde.md](references/serde.md) |
 | Adding dependencies, cargo-deny, TLS setup, `unsafe` | [references/safety-and-dependencies.md](references/safety-and-dependencies.md) |
 | Trait impls, coherence, orphan rules, dyn compatibility | [references/traits-and-coherence.md](references/traits-and-coherence.md) |
 | CLI, config, logging, secrets, child processes | [references/applications.md](references/applications.md) |
 
 ## Related skills
 
-Load these only when the task covers them: `rust:testing`, `rust:proc-macros`, `rust:workspace`,
-`rust:benchmarking`, `rust:release`, `rust:wasm`, `rust:ffi`.
+Also load each skill the task touches:
+
+| Task involves | Skill |
+|---|---|
+| `async`, `.await`, Tokio, futures, cancellation | `rust:async` |
+| Threads, locks, atomics, channels, rayon | `rust:sync-concurrency` |
+| Lifetimes, borrow errors, removing clones, zero-copy | `rust:borrowing` |
+| serde, data formats, wire compatibility, decimals | `rust:serialization` |
+| Writing or running tests | `rust:testing` |
+| Macros | `rust:proc-macros` |
+| Workspaces, features, build scripts | `rust:workspace` |
+| Benchmarks, profiling | `rust:benchmarking` |
+| Releasing, CI, packaging | `rust:release` |
+| WebAssembly, wasm-bindgen, `wasm32` targets | `rust:wasm` |
+| Calls to or from other languages | `rust:ffi` |

@@ -14,9 +14,9 @@ proc macro. A proc macro costs compile time and tooling support.
 
 - Keep each `proc-macro = true` crate thin: entry points only, paired with its library crate. Share
   logic between macro crates through a normal `*-macros-core` library, which can be unit-tested.
-- Parse, build a typed model, then emit. Macros emit inspectable descriptors and calls into library
-  code, not an opaque second runtime.
-- Offer a non-macro builder API for what the macro generates.
+- Parse, build a typed model, then emit. Keep the output small and readable, with the logic in
+  library functions it calls.
+- Where practical, offer a way to do by hand what the macro generates.
 
 ```rust,proc-macro
 use proc_macro::TokenStream;
@@ -73,7 +73,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 - Preserve user token spans: `syn::Error::new_spanned`, `quote_spanned!`, stored key spans.
 - Reuse the user's identifiers and paths verbatim, so rust-analyzer hover and go-to-definition work.
 - Parse path arguments as `syn::Path` and emit them unchanged; they resolve through the user's
-  imports. Add no keyword aliases.
+  imports.
 - For arguments that take logic, accept ordinary Rust expressions, not a mini-language. Keep long
   logic in user functions.
 - For call-site location, emit spanned `file!()`, `line!()` and `column!()`;

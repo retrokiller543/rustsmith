@@ -31,6 +31,13 @@ cargo test --workspace --all-features --doc
   `tests/ui/`.
 - Test modules may use `#![allow(dead_code)]`; do not contort production code for test fixtures.
 
+## Data and services
+
+Always test against one of these:
+
+- **Mocked data** in exactly the real format, with personal data and secrets stripped.
+- **Real services** started with testcontainers.
+
 ## Writing a test
 
 1. Create the test data, with guaranteed setup variables declared first.
@@ -56,7 +63,7 @@ cargo test --workspace --all-features --doc
 | Import unused when a test is feature-disabled | Put the `use` inside that test |
 | Excluded workspaces miss renamed APIs | Check them separately after public API changes |
 | Timing tests sleep for real | Pause Tokio time |
-| Live tests hit the wrong environment | Require an explicit context or URL and verify it exists |
+| Tests depend on a shared environment | Use mocked data or testcontainers |
 
 ## Paused time
 
@@ -82,4 +89,4 @@ async fn waits_out_the_grace_period() {
 | Task | File |
 |---|---|
 | Compile-fail, snapshot and pinned-digest tests | [references/ui-and-snapshots.md](references/ui-and-snapshots.md) |
-| Nextest config, containers, conformance suites, fixtures | [references/integration.md](references/integration.md) |
+| Mocked data, containers, nextest config, shared contract tests | [references/integration.md](references/integration.md) |

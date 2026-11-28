@@ -52,36 +52,32 @@ impl TryFrom<u8> for FrameKind {
 }
 ```
 
-## Strict fields, packing at the edge
+## Pluggable implementations
 
-Keep logical fields strictly typed in memory. Pack them only inside custom `Serialize` and
-`Deserialize` impls. Use `bitflags` for combinable flags instead of integer constants.
-
-## Provider traits
-
-Associated types and consts carry identity; no default for an identifier that must be unique.
+Associated types and consts carry what differs per implementation. Give an identifier that must be
+unique no default.
 
 ```rust
 use std::convert::Infallible;
 
-/// A backend the engine can refresh.
-pub trait Provider {
+/// A destination for finished reports.
+pub trait Exporter {
     type Error;
 
-    const ID: &'static str;
+    const NAME: &'static str;
 
-    fn refresh(&self) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn export(&self, report: &str) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
-/// A provider with nothing to refresh.
-pub struct Static;
+/// An exporter that throws reports away.
+pub struct Discard;
 
-impl Provider for Static {
+impl Exporter for Discard {
     type Error = Infallible;
 
-    const ID: &'static str = "static";
+    const NAME: &'static str = "discard";
 
-    async fn refresh(&self) -> Result<(), Self::Error> {
+    async fn export(&self, _report: &str) -> Result<(), Self::Error> {
         Ok(())
     }
 }
@@ -92,9 +88,9 @@ Reject duplicate identifiers once, at registration, with an error that names bot
 ## Layering
 
 - Separate building a description, rendering it and executing it. Building performs no I/O, which
-  makes the core testable without a server.
+  makes the core testable without external services.
 - Keep rules in services and data access in repositories. Keep the storage library out of the
-  domain crate's API.
+  domain API.
 - Write decision rules as pure functions over data so they can be tested without the system around
   them.
 - Express states and transitions in types (typestate) where a wrong order would be a bug. Do not
@@ -102,11 +98,12 @@ Reject duplicate identifiers once, at registration, with an error that names bot
 
 ## Explicit capability
 
-- Names alone do not define behaviour. Attributes and types do.
-- Generated or dangerous behaviour is opt-in: a type gets write operations only if it derives them.
-- Never let a destructive tool act on an implicit target such as "the current context".
+- Names alone do not define behaviour. Types and explicit attributes do.
+- Make powerful behaviour opt-in: a type gets write or delete operations only if it asks for them.
+- A destructive operation takes an explicit target. Never fall back to an ambient default.
 
-## Guarded writes
+## Leases
 
-When a lock or lease protects shared state, every write verifies the fencing token in the same
-transaction and returns a distinct "lock lost" outcome. Apply this to every new write path.
+A holder of a lock or lease outside the process can lose it without noticing. Issue an increasing
+fencing token with each lease, have storage reject writes carrying a stale one in the same
+transaction, and report "lease lost" as its own outcome.

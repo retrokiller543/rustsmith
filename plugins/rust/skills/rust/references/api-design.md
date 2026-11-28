@@ -60,7 +60,7 @@
 - Short generic parameters that hint at their kind, ideally from the main bound; `T` and `U` when
   unconstrained.
 - Descriptive lifetime names; single letters only for up to two input-output ties.
-- Declare framework-owned identifiers, such as namespaces, as constants.
+- Declare well-known strings and identifiers as constants.
 
 ## Public surface
 
@@ -70,14 +70,14 @@
 - Overload operators only for their mathematical or logical meaning.
 - Treat `#[doc(hidden)]` items as private, but do not rename them or change their visibility unless
   asked.
-- Keep ecosystem interfaces first-class (serde, `tower::Layer`, axum middleware). Bespoke paths are
-  additive sugar.
+- Integrate through the ecosystem's standard traits and interfaces (`std`, serde, middleware
+  traits). Custom conveniences are additions, not replacements.
 - Design internals so a known future variant fits. Keep the user-facing surface concrete and defer
   surface for hypothetical needs.
-- Keep a direct builder or manual path beside every macro or convention. A framework should generate
-  boilerplate without taking ownership of `main`.
-- Promise only what every backend supports. Fail unsupported cases at compile time or with a typed
-  error.
+- Keep a direct builder or manual path beside every macro or convention.
+- A library does not take over `main`, global state or the choice of runtime.
+- An abstraction over several implementations promises only what all of them support. Fail
+  unsupported cases at compile time or with a typed error.
 
 ## Conversions and domain types
 

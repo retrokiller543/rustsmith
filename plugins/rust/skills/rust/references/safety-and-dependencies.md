@@ -44,8 +44,8 @@ unknown-git = "deny"
 
 - When several crates pull in rustls with different providers, install one process-wide
   `CryptoProvider` in `main` before any TLS use.
-- Prefer `ring` over `aws-lc-rs` when avoiding a C build matters, such as cross-compilation, and
-  keep sibling projects consistent.
+- When native build requirements matter, such as cross-compiling, prefer `ring`, which needs less
+  than `aws-lc-rs`, and use one provider throughout the project.
 
 ## Unsafe
 
@@ -76,4 +76,4 @@ Do not run code before `main`. Prefer `linkme` over constructor-based registrati
 
 Use a maintained crate for encodings and formats (base64, hex, protocol grammars). Before choosing
 one, check that it is maintained, that its pinned transitive versions are acceptable, and that it
-does not take over resources such as the connection.
+does not insist on owning resources you need to control, such as connections.

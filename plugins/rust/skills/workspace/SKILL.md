@@ -1,11 +1,13 @@
 ---
 name: workspace
-description: Use when creating or restructuring a Cargo workspace or crate, editing Cargo.toml dependencies, features or lints, splitting crates, designing a facade crate, writing build.rs or code generators, or diagnosing feature unification, target directory or build problems.
+description: Use when creating or restructuring a Cargo workspace or crate, editing Cargo.toml dependencies, features or lints, splitting crates, designing a facade crate, writing build.rs or generating code, or diagnosing feature unification, target directory or build problems.
 ---
 
 # Cargo workspaces
 
 ## Layout
+
+A common layout for a family of crates:
 
 ```text
 Cargo.toml              root package = facade, plus [workspace]
@@ -57,15 +59,13 @@ workspace = true
   macros emit paths into another crate's hidden API.
 - One responsibility per crate, dependencies pointing downward. Shared types in a types or core
   crate, wire types in a protocol crate.
-- Keep optional and provider-specific code out of the facade's core. Enforce important boundaries
-  with a check.
-- Each crate has a `//!` overview and a README: Role, Usage, Internal role, Feature flags. Add them
-  with the crate.
+- Keep optional, heavy or implementation-specific code out of the core crate. Enforce important
+  boundaries with a check.
+- Give each crate a `//!` overview and a README covering its purpose, usage and feature flags. Add
+  them with the crate.
 - Platform code lives in `os/unix.rs` and `os/windows.rs` style modules.
 - Commit `Cargo.lock`. Set `rust-version` and test it.
 - Add a `.cargo/config.toml` alias for the exact lint gate so people and CI run the same command.
-- A typical application split is an `app` binary crate for wiring and a `db` crate for entities and
-  repositories.
 
 ## Dependencies on unreleased code
 
@@ -92,4 +92,4 @@ existing `RUSTC_WRAPPER`.
 | Task | File |
 |---|---|
 | Features, facades, optional and mutually exclusive features | [references/features.md](references/features.md) |
-| `build.rs`, code generation, checked-in generated code | [references/codegen.md](references/codegen.md) |
+| `build.rs`, `OUT_DIR`, generated code | [references/build-scripts.md](references/build-scripts.md) |

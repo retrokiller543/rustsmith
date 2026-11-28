@@ -58,12 +58,3 @@ pub fn summarize(prices: &[u64], limit: u64) -> Summary {
 - Reduce repeated scaffolding with shared helpers and types, then an internal `macro_rules!` when a
   function cannot express the repetition.
 - Prefer direct implementations. Do not add capabilities nobody asked for.
-
-## Where these rules differ from Google's
-
-| Topic | Google | Here |
-|---|---|---|
-| `//` comments in bodies | Allowed | Only the listed exceptions |
-| Unclear `bool` parameter | Enum, or a comment at the call site | Enum |
-| Item docs | Public APIs | Every struct, enum and trait |
-| `catch_unwind` | Allowed as unrelied-upon defence in depth | Not in first-party code |
