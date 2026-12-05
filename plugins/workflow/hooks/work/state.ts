@@ -1,0 +1,93 @@
+import type { EngineInterface } from 'claude-code'
+
+/** Which implementer subagent a running agent is. */
+export type Tier = 'junior' | 'standard' | 'senior'
+
+/** A code forge the sidebar knows how to read. */
+export type ForgeKind = 'github' | 'forgejo'
+
+/** The lifecycle of a pull request, normalised across forges. */
+export type ReviewState = 'open' | 'draft' | 'merged' | 'closed'
+
+/** The combined CI result of a pull request's head commit. */
+export type CiState = 'running' | 'passed' | 'failed'
+
+/** One pull request the user opened from a worktree branch. */
+export type PullRequest = {
+  number: number
+  state: ReviewState
+  comments: number
+  commit: string
+  url: string
+  ci: CiState | null
+}
+
+/** Task progress of the plan whose `**Branch:**` line names a worktree's branch. */
+export type PlanProgress = { slug: string; done: number; total: number }
+
+/** A git worktree of the session's repository and its local state. */
+export type Checkout = {
+  path: string
+  branch: string | null
+  head: string | null
+  isCurrent: boolean
+  changed: number
+  unpushed: number
+  plan: PlanProgress | null
+}
+
+/** How an implementer subagent run ended, or that it still runs. */
+export type RunStatus = 'running' | 'completed' | 'failed' | 'stopped'
+
+/** A branch checked out in a worktree and the commit at its tip. */
+export type BranchTip = { name: string; head: string | null }
+
+/** An implementer subagent started in this session. */
+export type Run = {
+  agentId: string
+  tier: Tier
+  label: string
+  model: string
+  startedAt: number
+  endedAt: number | null
+  status: RunStatus
+  lastTool: string | null
+  checkout: string | null
+}
+
+/** Why pull requests are or are not shown. */
+export type ForgeStatus =
+  | { kind: 'waiting' }
+  | { kind: 'no-origin' }
+  | { kind: 'unknown-host'; host: string }
+  | { kind: 'error'; forge: ForgeKind; message: string }
+  | { kind: 'ok'; forge: ForgeKind; readAt: number }
+
+/** Everything the pane and the band draw; rebuilt from its sources after a reload. */
+export type Board = {
+  checkouts: Checkout[]
+  pullRequests: Map<string, PullRequest>
+  runs: Map<string, Run>
+  forge: ForgeStatus
+}
+
+export const board: Board = {
+  checkouts: [],
+  pullRequests: new Map(),
+  runs: new Map(),
+  forge: { kind: 'waiting' },
+}
+
+export function repaint($: EngineInterface) {
+  $.ui.invalidate('ui.render')
+}
+
+export function isInside(path: string, root: string): boolean {
+  return path === root || path.startsWith(`${root}/`)
+}
+
+export function checkoutAt(path: string): Checkout | null {
+  const matches = board.checkouts.filter(checkout => isInside(path, checkout.path))
+
+  return matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null
+}

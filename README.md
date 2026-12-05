@@ -1,6 +1,7 @@
 # rustsmith
 
-A Claude Code plugin marketplace with house rules, patterns and pitfalls for working in Rust.
+A Claude Code plugin marketplace with house rules, patterns and pitfalls for working in Rust, and a
+language-agnostic workflow plugin for planning, delegating and reviewing code changes.
 
 ## Install
 
@@ -16,6 +17,12 @@ claude plugin install rust-ffi@rustsmith
 claude plugin install rust-macros@rustsmith
 claude plugin install rust-project@rustsmith
 claude plugin install rust-serialization@rustsmith
+```
+
+The workflow plugin stands alone and works in any language:
+
+```bash
+claude plugin install workflow@rustsmith
 ```
 
 To enable a plugin for one project only, pass `--scope project`.
@@ -46,6 +53,52 @@ update.
 | `rust-project:release` | release-plz, publishing, CI, packaging |
 | `rust-project:benchmarking` | Criterion, profiling, optimization |
 | `rust-serialization:serialization` | serde, choosing data formats, compatibility, decimals |
+| `workflow:plan` | planning a change from an issue or a description into `docs/plans/` |
+| `workflow:orchestrate` | delegating code changes to an implementer subagent of the right tier |
+| `workflow:implement` | building an approved plan task by task, then gating it with a review |
+| `workflow:review` | running the project's tools and checking its rules on a change |
+| `workflow:review-gate` | a review with a findings ledger that must pass before commit or PR |
+| `workflow:forge` | reading and writing issues, PRs and CI on GitHub (`gh`) or Forgejo (`tea`, `fj`) |
+
+## Workflow plugin
+
+`workflow` moves a change through plan → implement → review without committing anything; commit,
+push and pull request stay with you.
+
+Implementer subagents come in three tiers. `workflow:orchestrate` picks the lowest tier that can
+build a brief without guessing:
+
+| Agent | Model | Gets | May decide |
+|---|---|---|---|
+| `workflow:junior-implementer` | Haiku | exact steps, nothing open | nothing; blocks on any ambiguity |
+| `workflow:implementer` | Sonnet | files, approach, rules, done-when | small gaps the code makes obvious |
+| `workflow:senior-implementer` | Opus | goal, constraints, done-when | the design, or returns questions first |
+
+`workflow:reviewer` checks a diff against the rules the review skill hands it. Rules come from the
+project's `AGENTS.md` / `CLAUDE.md` and any installed rule skill, such as `rust-core:rust`.
+
+### The `/work` sidebar
+
+The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. It opens a sidebar
+listing every git worktree of the session's repository, showing for each one:
+
+- its branch, uncommitted and unpushed counts, and the progress of the `docs/plans/` plan whose
+  `**Branch:**` line names it;
+- your pull request from that branch, with its state, comment count and combined CI result;
+- the implementer subagents running in it, with their tier, task, latest tool and age.
+
+When more than one worktree, a pull request or a running implementer exists, a one-line summary
+also shows above the prompt.
+
+The forge is picked from `origin`. For `github.com`, or any host `gh auth status --hostname` accepts,
+the sidebar reads through `gh pr list --author @me`. For a host matching a `tea logins list` entry,
+by web URL or SSH host, it reads through `tea api`. Pull requests refresh every two minutes, and
+right after a turn that pushed or ran a `gh pr`, `tea pulls` or `fj pr` command. Local state
+refreshes every 15 seconds. Nothing is ever written to the forge.
+
+Tests run with `claude plugin test plugins/workflow`. To type-check, load the plugin once with
+`claude --plugin-dir plugins/workflow` so the engine lays its types into
+`.claude-plugin/types/` (ignored by git), then run `tsc -p plugins/workflow`.
 
 ## Layout
 
@@ -56,6 +109,8 @@ plugins/<plugin>/
   skills/<name>/SKILL.md  short rules and routing
   skills/<name>/references/*.md
 plugins/rust-core/hooks/  session-start reminder for Rust projects
+plugins/workflow/agents/  implementer and reviewer subagents
+plugins/workflow/hooks/work/  the /work sidebar (hooks module and its tests)
 ```
 
 ## Editing
@@ -66,6 +121,8 @@ plugins/rust-core/hooks/  session-start reminder for Rust projects
   the skill may be absent.
 - Every other plugin declares `rust-core` as a dependency. Across plugins, name the skill; relative
   links cannot reach another plugin.
+- The `workflow` plugin stays language- and forge-agnostic: anything specific to GitHub or Forgejo
+  goes in `workflow:forge` or the matching `hooks/work/*.ts` adapter.
 - Write rules that hold for any Rust project. No project names, hosts, internal details or terms
   that only make sense in one codebase.
 - Date or version-qualify anything observed with a particular tool release.

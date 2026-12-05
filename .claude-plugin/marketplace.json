@@ -1,6 +1,6 @@
 {
   "name": "rustsmith",
-  "description": "House rules, patterns and pitfalls for working in Rust.",
+  "description": "House rules, patterns and pitfalls for working in Rust, plus a forge-agnostic plan, implement and review workflow.",
   "owner": { "name": "retrokiller543" },
   "plugins": [
     {
@@ -27,6 +27,11 @@
       "name": "rust-serialization",
       "source": "./plugins/rust-serialization",
       "description": "Rust serialization: serde, choosing data formats, compatibility and decimals."
+    },
+    {
+      "name": "workflow",
+      "source": "./plugins/workflow",
+      "description": "Plan, orchestrate and review code changes with tiered implementer subagents, plus a /work sidebar of worktrees, pull requests and CI on GitHub and Forgejo."
     }
   ]
 }

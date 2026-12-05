@@ -1,0 +1,6 @@
+{
+  "name": "workflow",
+  "description": "Plan, orchestrate and review code changes with tiered implementer subagents, plus a /work sidebar of worktrees, pull requests and CI on GitHub and Forgejo.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith"
+}
