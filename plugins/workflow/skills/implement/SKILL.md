@@ -1,0 +1,85 @@
+---
+name: implement
+description: Execute an approved workflow:plan plan (docs/plans/YYYY-MM-DD-slug/plan.md) up to, but not including, the commit - dispatch each task to the implementer of its tier (workflow:orchestrate) in dependency waves, parallel where files are disjoint; verify each task's done-when yourself and tick it; run workflow:review-gate over the full change; then hand the uncommitted result to the user. Use when asked to implement, build, execute or resume "the plan", or right after a plan is approved.
+argument-hint: "[plan path]"
+---
+
+# Implement
+
+`$ARGUMENTS` is a plan path or empty. You coordinate; implementers type the code. You
+make the calls, check the work and keep the plan accurate. The run finishes with a
+reviewed change sitting uncommitted in the worktree; commit, push and pull request are
+the user's.
+
+**You never:** commit, push, stash, reset or open a pull request (nor let an
+implementer); post to the issue tracker; write code yourself (fixes go back to an
+implementer); edit the approved plan beyond ticking tasks and appending `## Deviations`.
+
+## Locate the plan
+
+Use the given path. Without one, look in `docs/plans/` (or the project's plan folder)
+for the plan whose `**Branch:**` equals `git branch --show-current`; if there is no
+match or more than one, ask.
+
+Only approved plans run. Every entry under open questions must be "None" or answered;
+raise any that is not before starting.
+
+## Check the ground
+
+- You are on the plan's branch. If not, do not switch this checkout; move into its
+  worktree as `workflow:plan` describes.
+- That branch is not an integration or protected branch (`main`, `master`, `develop`,
+  `release/*`, or whatever the project lists).
+- `git status --short` is clean apart from what the plan accounts for. Show anything
+  else to the user and ask, since it would end up mixed into the result.
+- You know the project's rules and check commands (`workflow:orchestrate`), so you can
+  run the checks yourself.
+
+## Plan the waves
+
+Unticked tasks (`- [ ]`) are the work; ticked ones are finished, which makes a rerun
+pick up where the last one stopped. A task joins a wave once everything it
+`depends on` is ticked. Within a wave, tasks run side by side only when their files are
+disjoint, otherwise in sequence. The closing **Review** task is handled below, not by an
+implementer.
+
+## Run each wave
+
+1. Launch one implementer per task, the whole wave in a single message, choosing the
+   agent from the task's `tier:` (standard if absent) per `workflow:orchestrate`. Give
+   it the plan path, the task ID, the worktree's absolute path, and anything it needs
+   from earlier tasks (deviations, renamed symbols).
+2. `blocked` or `questions`: follow `workflow:orchestrate`. Decisions the plan does not
+   make go to the user. Decisions an implementer reports are written under
+   `## Deviations`.
+3. Verify each `done` yourself: read the diff of the task's files and of any extra ones
+   reported, rerun its done-when and the project's checks for that area, and compare the
+   diff with the rules it cites.
+4. On a failure, relaunch the same tier with plan path, task ID and the failure output
+   verbatim. A second failure on the same point promotes a junior task to standard;
+   for other tiers, stop and ask the user.
+5. On success, tick the task in `plan.md`.
+6. If reality forced a different route (a wrong task, an extra file or step), append
+   what changed and why to `## Deviations` and tell the user. If it touches the goal,
+   the acceptance criteria or an answered question, ask before continuing.
+
+Move on only when the whole wave is ticked.
+
+## Gate the result
+
+Run `workflow:review-gate` with kind `code`, the working tree as scope, the plan's
+issue if any, and implementers as the ones who fix (plan path, the task that owns the
+file, and the finding verbatim). On pass, tick **Review**. On blocked, stop and report.
+
+Then walk the acceptance criteria one by one: met (and how) or not met (and why).
+
+## Report
+
+- **Plan:** path, tasks ticked, deviations
+- **Changed:** `git status --short`
+- **Verified:** per task, the commands and outcomes
+- **Acceptance criteria:** status of each
+- **Review:** pass or blocked; fixed · deferred · rejected; ledger path
+- **Open:** deferred findings, unanswered questions, things implementers noticed
+- **Next steps** (only on request): commit by the project's conventions (Conventional
+  Commits if it has none), push, open the pull request via `workflow:forge`

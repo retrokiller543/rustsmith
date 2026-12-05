@@ -1,3 +1,4 @@
 target/
 .codegraph/
 .idea/
+plugins/*/.claude-plugin/types/

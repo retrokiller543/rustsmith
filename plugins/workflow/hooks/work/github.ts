@@ -1,0 +1,82 @@
+import type { EngineInterface } from 'claude-code'
+
+import type { BranchPullRequest } from './cli'
+import { runJson, succeeds } from './cli'
+import type { Origin } from './origin'
+import type { CiState, ReviewState } from './state'
+
+const PUBLIC_HOST = 'github.com'
+const LIMIT = '100'
+const FIELDS = 'number,state,isDraft,headRefName,headRefOid,comments,statusCheckRollup,url'
+export const CHECKS_PROJECTION = [
+  'checks: [.statusCheckRollup[]? | if .__typename == "CheckRun"',
+  'then (if .status == "COMPLETED" then .conclusion else "PENDING" end)',
+  'else .state end]',
+].join(' ')
+const PROJECTION = [
+  '[.[] | {number, state, isDraft, url,',
+  'branch: .headRefName, commit: .headRefOid, comments: (.comments | length),',
+  `${CHECKS_PROJECTION}}]`,
+].join(' ')
+const FAILING = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
+const PENDING = new Set(['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED'])
+
+/** One pull request as the `gh pr list` projection prints it. */
+export type GitHubPullRequest = {
+  number: number
+  state: 'OPEN' | 'MERGED' | 'CLOSED'
+  isDraft: boolean
+  url: string
+  branch: string
+  commit: string
+  comments: number
+  checks: (string | null)[]
+}
+
+export function ciFromChecks(checks: readonly (string | null)[]): CiState | null {
+  const known = checks.filter(check => check !== null).map(check => check.toUpperCase())
+
+  if (known.length === 0) return null
+
+  if (known.some(check => FAILING.has(check))) return 'failed'
+
+  return known.some(check => PENDING.has(check)) ? 'running' : 'passed'
+}
+
+export function reviewState(raw: Pick<GitHubPullRequest, 'state' | 'isDraft'>): ReviewState {
+  if (raw.state === 'MERGED') return 'merged'
+
+  if (raw.state === 'CLOSED') return 'closed'
+
+  return raw.isDraft ? 'draft' : 'open'
+}
+
+export async function isGitHub($: EngineInterface, host: string): Promise<boolean> {
+  return host === PUBLIC_HOST || succeeds($, ['gh', 'auth', 'status', '--hostname', host])
+}
+
+export async function readGitHub($: EngineInterface, origin: Origin): Promise<BranchPullRequest[]> {
+  const repo = `${origin.host}/${origin.owner}/${origin.repo}`
+  const argv = ['gh', 'pr', 'list', '--repo', repo, '--author', '@me', '--state', 'all']
+  const raws = await runJson<GitHubPullRequest[]>($, [
+    ...argv,
+    '--limit',
+    LIMIT,
+    '--json',
+    FIELDS,
+    '--jq',
+    PROJECTION,
+  ])
+
+  return raws.map(raw => ({
+    branch: raw.branch,
+    pullRequest: {
+      number: raw.number,
+      state: reviewState(raw),
+      comments: raw.comments,
+      commit: raw.commit,
+      url: raw.url,
+      ci: ciFromChecks(raw.checks),
+    },
+  }))
+}
