@@ -1,5 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
+import type { WatchView } from './watch/model'
+
 /** Which implementer subagent a running agent is. */
 export type Tier = 'junior' | 'standard' | 'senior'
 
@@ -69,6 +71,7 @@ export type Board = {
   pullRequests: Map<string, PullRequest>
   runs: Map<string, Run>
   forge: ForgeStatus
+  watch: WatchView | null
 }
 
 export const board: Board = {
@@ -76,6 +79,7 @@ export const board: Board = {
   pullRequests: new Map(),
   runs: new Map(),
   forge: { kind: 'waiting' },
+  watch: null,
 }
 
 export function repaint($: EngineInterface) {

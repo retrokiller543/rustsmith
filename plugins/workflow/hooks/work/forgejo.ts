@@ -43,7 +43,7 @@ function servesHost(login: TeaLogin, host: string): boolean {
   return webHost === host || login.ssh_host?.toLowerCase() === host
 }
 
-function reviewState(raw: ForgejoPullRequest): ReviewState {
+export function reviewState(raw: ForgejoPullRequest): ReviewState {
   if (raw.state === 'open') return raw.draft === true ? 'draft' : 'open'
 
   return raw.merged === true ? 'merged' : 'closed'
@@ -57,7 +57,7 @@ export function ciFromStatus(status: ForgejoStatus): CiState | null {
   return status.state === 'error' || status.state === 'failure' ? 'failed' : 'passed'
 }
 
-function api(login: ForgejoLogin, endpoint: string) {
+export function api(login: ForgejoLogin, endpoint: string) {
   return ['tea', 'api', '--login', login.name, endpoint] as const
 }
 
@@ -88,7 +88,7 @@ async function readPage(
   return runJson<ForgejoPullRequest[]>($, api(login, endpoint))
 }
 
-async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string) {
+export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string) {
   const endpoint = `repos/${origin.owner}/${origin.repo}/commits/${commit}/status`
 
   try {

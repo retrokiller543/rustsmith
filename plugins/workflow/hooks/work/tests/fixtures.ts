@@ -16,11 +16,18 @@ export type Host = {
   changes?: number
   unpushed?: number
   heads?: Record<string, string>
+  files?: Record<string, string>
 }
+
+/** What the plugin left behind on the fake host: files it wrote, toasts and prompts. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
 export const BRANCH = 'feat/42-tz'
+export const HOME = '/home/me'
+export const REQUEST = `${HOME}/.claude/workflow-watch/s1.json`
+export const LEDGER = `${HOME}/.claude/workflow-watch/s1.events.json`
 
 export const PANE = {
   plugin: 'workflow',
@@ -46,8 +53,9 @@ function replyFor(commands: Host['commands'], argv: readonly string[]): Reply {
   return key === undefined ? { exitCode: 127 } : (commands[key] ?? { exitCode: 127 })
 }
 
-export function fakeHost(on: TestOn, host: Host, calls: string[] = []) {
+export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const plans = host.plans ?? {}
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [] }
 
   on('command.register', () => ({ value: { command: 'work' } }))
   on('session.cwd', () => ({ value: TREE }))
@@ -71,8 +79,32 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []) {
 
     return { value: slugs.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
+  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
+  on('ui.toast', (_, e) => {
+    trace.toasts.push(e.text)
+
+    return { value: undefined }
+  })
+  on('prompt.submit', (_, e) => {
+    trace.prompts.push(e.text)
+
+    return { text: e.text }
+  })
+  on('fs.write', (_, e) => {
+    trace.files.set(e.path, e.text)
+
+    return { value: undefined }
+  })
+  on('fs.remove', (_, e) => {
+    trace.files.delete(e.path)
+
+    return { value: undefined }
+  })
   on('fs.read', (_, e) => {
+    const written = trace.files.get(e.path)
     const slug = Object.keys(plans).find(one => e.path === `${TREE}/docs/plans/${one}/plan.md`)
+
+    if (written !== undefined) return { value: written }
 
     if (slug === undefined) throw new Error(`no file ${e.path}`)
 
@@ -95,6 +127,8 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []) {
       },
     }
   })
+
+  return trace
 }
 
 export async function startSession($: TestEngine) {

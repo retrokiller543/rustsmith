@@ -8,18 +8,21 @@ import type { CiState, ReviewState } from './state'
 const PUBLIC_HOST = 'github.com'
 const LIMIT = '100'
 const FIELDS = 'number,state,isDraft,headRefName,headRefOid,comments,statusCheckRollup,url'
+export const CHECKS_PROJECTION = [
+  'checks: [.statusCheckRollup[]? | if .__typename == "CheckRun"',
+  'then (if .status == "COMPLETED" then .conclusion else "PENDING" end)',
+  'else .state end]',
+].join(' ')
 const PROJECTION = [
   '[.[] | {number, state, isDraft, url,',
   'branch: .headRefName, commit: .headRefOid, comments: (.comments | length),',
-  'checks: [.statusCheckRollup[]? | if .__typename == "CheckRun"',
-  'then (if .status == "COMPLETED" then .conclusion else "PENDING" end)',
-  'else .state end]}]',
+  `${CHECKS_PROJECTION}}]`,
 ].join(' ')
 const FAILING = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
 const PENDING = new Set(['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED'])
 
 /** One pull request as the `gh pr list` projection prints it. */
-type GitHubPullRequest = {
+export type GitHubPullRequest = {
   number: number
   state: 'OPEN' | 'MERGED' | 'CLOSED'
   isDraft: boolean
@@ -40,7 +43,7 @@ export function ciFromChecks(checks: readonly (string | null)[]): CiState | null
   return known.some(check => PENDING.has(check)) ? 'running' : 'passed'
 }
 
-function reviewState(raw: GitHubPullRequest): ReviewState {
+export function reviewState(raw: Pick<GitHubPullRequest, 'state' | 'isDraft'>): ReviewState {
   if (raw.state === 'MERGED') return 'merged'
 
   if (raw.state === 'CLOSED') return 'closed'

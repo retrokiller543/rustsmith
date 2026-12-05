@@ -11,7 +11,10 @@ import type { BranchTip, ForgeStatus, PullRequest, ReviewState } from './state'
 import { board, repaint } from './state'
 
 /** The forge an origin host resolved to, and how to reach it. */
-type Detected = { kind: 'github' } | { kind: 'forgejo'; login: ForgejoLogin } | { kind: 'unknown' }
+type Detected = Reachable | { kind: 'unknown' }
+
+/** A forge the sidebar can read, with what reading it needs. */
+export type Reachable = { kind: 'github' } | { kind: 'forgejo'; login: ForgejoLogin }
 
 const RANK: Record<ReviewState, number> = { open: 0, draft: 0, merged: 1, closed: 2 }
 const detected = new Map<string, Detected>()
@@ -59,7 +62,7 @@ export function pickPerBranch(
 
 async function readFrom(
   $: EngineInterface,
-  forge: Exclude<Detected, { kind: 'unknown' }>,
+  forge: Reachable,
   origin: Origin,
   tips: readonly BranchTip[],
 ): Promise<BranchPullRequest[]> {
@@ -68,10 +71,17 @@ async function readFrom(
   return readForgejo($, origin, forge.login, tips)
 }
 
-async function readOrigin($: EngineInterface, root: string): Promise<Origin | null> {
+export async function readOrigin($: EngineInterface, root: string): Promise<Origin | null> {
   const url = await readText($, ['git', 'remote', 'get-url', 'origin'], root)
 
   return url === null ? null : parseOrigin(url)
+}
+
+export async function reachRepo($: EngineInterface, root: string): Promise<{ origin: Origin; forge: Reachable } | null> {
+  const origin = await readOrigin($, root)
+  const forge = origin === null ? null : await detect($, origin.host)
+
+  return origin === null || forge === null || forge.kind === 'unknown' ? null : { origin, forge }
 }
 
 async function readBoard($: EngineInterface, root: string, tips: readonly BranchTip[]): Promise<ForgeStatus> {

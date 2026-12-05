@@ -4,11 +4,13 @@ import { refreshForge } from './forge'
 import { refreshLocal } from './local'
 import { forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { drawBand, drawPane, isBandWanted } from './view'
+import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const PANE_ID = 'workflow-work'
 const COMMAND = 'work'
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
+const PUSH = /\bgit\b[^|;&]*\bpush\b/
 const FORGE_CHANGING = /\bgit\b[^|;&]*\bpush\b|\bgh\s+pr\b|\btea\s+(pulls?|pr)\b|\bfj\s+pr\b/
 
 let localTimer: Timer | undefined
@@ -28,6 +30,7 @@ function startTimers($: EngineInterface) {
   localTimer ??= $.clock.every(LOCAL_EVERY_MS, () => {
     forgetFinishedRuns()
     void refreshLocal($).catch(ignore)
+    void syncWatch($).catch(ignore)
   })
   forgeTimer ??= $.clock.every(FORGE_EVERY_MS, () => void refreshForge($).catch(ignore))
 }
@@ -41,6 +44,7 @@ export const register: Register = on => {
       description: 'Open a sidebar of worktrees, their pull requests and CI, plans and running implementers',
     })
     void refreshEverything($).catch(ignore)
+    void syncWatch($).catch(ignore)
     startTimers($)
 
     return result
@@ -50,6 +54,7 @@ export const register: Register = on => {
     const opened = await $.ui.open({ id: PANE_ID, title: 'Work' })
 
     await refreshEverything($).catch(ignore)
+    await syncWatch($).catch(ignore)
 
     return { text: opened.isPlaced ? 'Work sidebar opened.' : `Work sidebar not shown: ${opened.reason}` }
   }).catch(($, e, next) => next(e))
@@ -72,11 +77,17 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
+    const isPush = e.tool === 'Bash' && PUSH.test(e.command)
+
     if (e.agentId !== undefined) runUsedTool($, e.agentId, e.tool, e)
 
     if (e.tool === 'Bash' && FORGE_CHANGING.test(e.command)) isForgeStale = true
 
-    return next(e)
+    const result = await next(e)
+
+    if (isPush) forceWatchPoll()
+
+    return result
   }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
@@ -85,6 +96,7 @@ export const register: Register = on => {
 
     isForgeStale = false
     void (wasStale ? refreshEverything($) : refreshLocal($)).catch(ignore)
+    void syncWatch($).catch(ignore)
 
     return result
   })

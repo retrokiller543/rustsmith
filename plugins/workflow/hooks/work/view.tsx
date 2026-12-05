@@ -96,6 +96,47 @@ function pullRequestRow({ Box, Text }: Elements, branch: string | null) {
   )
 }
 
+function watchParts(): string[] {
+  const watch = board.watch
+
+  if (watch === null) return []
+
+  return [
+    watch.state === 'open' || watch.state === 'draft' ? null : watch.state,
+    watch.ci === null ? null : `CI ${watch.ci}`,
+    watch.unhandled > 0 ? `${watch.unhandled} new` : null,
+    watch.pending > 0 ? `${watch.pending} awaiting you` : null,
+  ].filter(part => part !== null)
+}
+
+function watchTone(): Tone {
+  const watch = board.watch
+
+  if (watch === null) return 'success'
+
+  if (watch.problem !== null || watch.ci === 'failed') return 'error'
+
+  return watch.unhandled > 0 || watch.pending > 0 || watch.ci === 'running' ? 'warning' : 'success'
+}
+
+function watchBlock({ Box, Text }: Elements) {
+  const watch = board.watch
+
+  if (watch === null) return null
+
+  return (
+    <Box flexDirection="column" marginBottom={1}>
+      <Box>
+        <Text color={watchTone()}>◉ </Text>
+        <Text bold>{`Watching #${watch.number}`}</Text>
+        <Text dimColor>{` ${watch.branch}`}</Text>
+      </Box>
+      {watchParts().length > 0 && <Text dimColor>{`  ${watchParts().join(' · ')}`}</Text>}
+      {watch.problem !== null && <Text color="error">{`  ${watch.problem}`}</Text>}
+    </Box>
+  )
+}
+
 function checkoutBlock(elements: Elements, checkout: Checkout) {
   const { Box, Text } = elements
   const details = [
@@ -123,6 +164,7 @@ export function drawPane(elements: Elements) {
 
   return (
     <Box flexDirection="column">
+      {watchBlock(elements)}
       {board.checkouts.length === 0 && <Text dimColor>Not inside a git repository.</Text>}
       {board.checkouts.map(checkout => checkoutBlock(elements, checkout))}
       {unplaced.length > 0 && (
@@ -139,9 +181,9 @@ export function drawPane(elements: Elements) {
 function bandTone(): Tone {
   const ci = [...board.pullRequests.values()].filter(pr => pr.state === 'open' || pr.state === 'draft').map(pr => pr.ci)
 
-  if (ci.includes('failed') || board.forge.kind === 'error') return 'error'
+  if (ci.includes('failed') || board.forge.kind === 'error' || watchTone() === 'error') return 'error'
 
-  return activeRuns() > 0 || ci.includes('running') ? 'warning' : 'success'
+  return activeRuns() > 0 || ci.includes('running') || watchTone() === 'warning' ? 'warning' : 'success'
 }
 
 export function drawBand({ Box, Text }: Elements) {
@@ -151,6 +193,7 @@ export function drawBand({ Box, Text }: Elements) {
     plural(board.checkouts.length, 'worktree'),
     open > 0 ? `${open} open PR${open === 1 ? '' : 's'}` : null,
     active > 0 ? `${active} implementing` : null,
+    board.watch === null ? null : [`watching #${board.watch.number}`, ...watchParts()].join(' '),
   ].filter(part => part !== null)
 
   return (
@@ -163,5 +206,5 @@ export function drawBand({ Box, Text }: Elements) {
 }
 
 export function isBandWanted(): boolean {
-  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0
+  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null
 }
