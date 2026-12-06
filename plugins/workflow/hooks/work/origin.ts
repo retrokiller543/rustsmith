@@ -36,3 +36,11 @@ export function parseOrigin(url: string): Origin | null {
 
   return splitPath(parsed.hostname, parsed.pathname)
 }
+
+/** Reads a repository named as `host/owner/repo` or as any remote URL `parseOrigin` takes. */
+export function parseRepo(name: string): Origin | null {
+  const trimmed = name.trim()
+  const isUrl = trimmed.includes('://') || SCP_LIKE.test(trimmed)
+
+  return parseOrigin(isUrl ? trimmed : `https://${trimmed}`)
+}

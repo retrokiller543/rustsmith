@@ -1,7 +1,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { refreshForge } from './forge'
-import { refreshLocal } from './local'
+import { refreshLocal, rememberStart } from './local'
 import { forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { drawBand, drawPane, isBandWanted } from './view'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
@@ -39,6 +39,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
 
+    rememberStart(e.cwd)
     await $.command.register({
       name: COMMAND,
       description: 'Open a sidebar of worktrees, their pull requests and CI, plans and running implementers',

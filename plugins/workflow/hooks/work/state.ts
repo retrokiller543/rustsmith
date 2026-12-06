@@ -27,9 +27,11 @@ export type PullRequest = {
 /** Task progress of the plan whose `**Branch:**` line names a worktree's branch. */
 export type PlanProgress = { slug: string; done: number; total: number }
 
-/** A git worktree of the session's repository and its local state. */
+/** A git worktree of a repository the sidebar found, and its local state. */
 export type Checkout = {
   path: string
+  /** The repository's primary worktree, which groups its checkouts and names its origin. */
+  repo: string
   branch: string | null
   head: string | null
   isCurrent: boolean
@@ -68,17 +70,22 @@ export type ForgeStatus =
 /** Everything the pane and the band draw; rebuilt from its sources after a reload. */
 export type Board = {
   checkouts: Checkout[]
+  /** The folders searched for repositories; shown when none was found. */
+  searched: string[]
+  /** Pull requests by the path of the checkout whose branch they come from. */
   pullRequests: Map<string, PullRequest>
   runs: Map<string, Run>
-  forge: ForgeStatus
+  /** The last forge read of each repository, by its `repo` path. */
+  forge: Map<string, ForgeStatus>
   watch: WatchView | null
 }
 
 export const board: Board = {
   checkouts: [],
+  searched: [],
   pullRequests: new Map(),
   runs: new Map(),
-  forge: { kind: 'waiting' },
+  forge: new Map(),
   watch: null,
 }
 
@@ -94,4 +101,13 @@ export function checkoutAt(path: string): Checkout | null {
   const matches = board.checkouts.filter(checkout => isInside(path, checkout.path))
 
   return matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null
+}
+
+/** The checkouts grouped by repository, in the order the repositories were found. */
+export function checkoutsByRepo(): Map<string, Checkout[]> {
+  const groups = new Map<string, Checkout[]>()
+
+  for (const checkout of board.checkouts) groups.set(checkout.repo, [...(groups.get(checkout.repo) ?? []), checkout])
+
+  return groups
 }

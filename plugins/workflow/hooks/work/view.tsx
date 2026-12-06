@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Checkout, CiState, ForgeKind, ReviewState, Run } from './state'
-import { board } from './state'
+import type { Checkout, CiState, ForgeKind, ForgeStatus, ReviewState, Run } from './state'
+import { board, checkoutsByRepo } from './state'
 
 /** The theme colours the sidebar marks states with. */
 type Tone = 'success' | 'warning' | 'error'
@@ -44,9 +44,11 @@ function activeRuns(): number {
   return [...board.runs.values()].filter(run => run.status === 'running').length
 }
 
-export function forgeLine(): string {
-  const status = board.forge
+function baseName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1) || path
+}
 
+function forgeLine(status: ForgeStatus = { kind: 'waiting' }): string {
   switch (status.kind) {
     case 'waiting':
       return 'reading pull requests…'
@@ -75,8 +77,8 @@ function runRow({ Box, Text }: Elements, run: Run) {
   )
 }
 
-function pullRequestRow({ Box, Text }: Elements, branch: string | null) {
-  const pullRequest = branch === null ? undefined : board.pullRequests.get(branch)
+function pullRequestRow({ Box, Text }: Elements, path: string) {
+  const pullRequest = board.pullRequests.get(path)
 
   if (pullRequest === undefined) return <Text dimColor>{'  no pull request'}</Text>
 
@@ -151,9 +153,30 @@ function checkoutBlock(elements: Elements, checkout: Checkout) {
         <Text bold={checkout.isCurrent}>{checkout.branch ?? '(detached HEAD)'}</Text>
         {checkout.isCurrent && <Text color="success">{'  ← you are here'}</Text>}
       </Box>
-      {pullRequestRow(elements, checkout.branch)}
+      {pullRequestRow(elements, checkout.path)}
       {details.length > 0 && <Text dimColor>{`  ${details.join(' · ')}`}</Text>}
       {runsIn(checkout.path).map(run => runRow(elements, run))}
+    </Box>
+  )
+}
+
+function notFound({ Text }: Elements) {
+  const where = board.searched.length === 0 ? 'the session directory' : board.searched.join(' or ')
+
+  return <Text dimColor>{`No git repository in ${where} or the folders right below it.`}</Text>
+}
+
+function repoBlock(elements: Elements, repo: string, checkouts: readonly Checkout[], isOnly: boolean) {
+  const { Box, Text } = elements
+  const forge = <Text dimColor>{forgeLine(board.forge.get(repo))}</Text>
+
+  if (isOnly) return [...checkouts.map(checkout => checkoutBlock(elements, checkout)), <Box key="forge">{forge}</Box>]
+
+  return (
+    <Box key={repo} flexDirection="column" marginBottom={1}>
+      <Text bold>{baseName(repo)}</Text>
+      {checkouts.map(checkout => checkoutBlock(elements, checkout))}
+      {forge}
     </Box>
   )
 }
@@ -161,19 +184,19 @@ function checkoutBlock(elements: Elements, checkout: Checkout) {
 export function drawPane(elements: Elements) {
   const { Box, Text } = elements
   const unplaced = runsIn(null)
+  const repos = [...checkoutsByRepo()]
 
   return (
     <Box flexDirection="column">
       {watchBlock(elements)}
-      {board.checkouts.length === 0 && <Text dimColor>Not inside a git repository.</Text>}
-      {board.checkouts.map(checkout => checkoutBlock(elements, checkout))}
+      {repos.length === 0 && notFound(elements)}
+      {repos.map(([repo, checkouts]) => repoBlock(elements, repo, checkouts, repos.length === 1))}
       {unplaced.length > 0 && (
         <Box flexDirection="column" marginBottom={1}>
           <Text bold>Other implementers</Text>
           {unplaced.map(run => runRow(elements, run))}
         </Box>
       )}
-      <Text dimColor>{forgeLine()}</Text>
     </Box>
   )
 }
@@ -181,7 +204,9 @@ export function drawPane(elements: Elements) {
 function bandTone(): Tone {
   const ci = [...board.pullRequests.values()].filter(pr => pr.state === 'open' || pr.state === 'draft').map(pr => pr.ci)
 
-  if (ci.includes('failed') || board.forge.kind === 'error' || watchTone() === 'error') return 'error'
+  const isForgeDown = [...board.forge.values()].some(status => status.kind === 'error')
+
+  if (ci.includes('failed') || isForgeDown || watchTone() === 'error') return 'error'
 
   return activeRuns() > 0 || ci.includes('running') || watchTone() === 'warning' ? 'warning' : 'success'
 }
@@ -189,11 +214,14 @@ function bandTone(): Tone {
 export function drawBand({ Box, Text }: Elements) {
   const open = [...board.pullRequests.values()].filter(pr => pr.state === 'open' || pr.state === 'draft').length
   const active = activeRuns()
+  const repos = checkoutsByRepo().size
   const parts = [
-    plural(board.checkouts.length, 'worktree'),
+    repos > 1 ? plural(repos, 'repo') : null,
+    board.checkouts.length > 0 ? plural(board.checkouts.length, 'worktree') : null,
     open > 0 ? `${open} open PR${open === 1 ? '' : 's'}` : null,
     active > 0 ? `${active} implementing` : null,
     board.watch === null ? null : [`watching #${board.watch.number}`, ...watchParts()].join(' '),
+    board.watch?.problem ?? null,
   ].filter(part => part !== null)
 
   return (
