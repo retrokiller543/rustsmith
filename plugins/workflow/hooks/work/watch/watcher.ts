@@ -7,21 +7,25 @@ import { parseRepo } from '../origin'
 import { board, repaint } from '../state'
 import type { WatchPaths } from './files'
 import { readLedger, readRequest, removeLedger, watchPaths, writeLedger } from './files'
-import { readForgejoSnapshot } from './forgejo'
-import { readGitHubSnapshot } from './github'
-import type { Ledger, Snapshot, WatchEvent, WatchRequest } from './model'
-import { advance, baseline, isEnded } from './model'
+import { forgejoReader } from './forgejo'
+import { gitHubReader } from './github'
+import type { Ledger, PullLedger, Snapshot, WatchEvent, WatchRequest, WatchTarget } from './model'
+import { emptyLedger, isEnded, keepOnly, observe } from './model'
 
-const BUSY_EVERY_MS = 60_000
-const QUIET_EVERY_MS = 180_000
+/** How often each open pull request's head (state, commit, CI) is read: one cheap call. */
+const CHECK_EVERY_MS = 30_000
+/** How long comments and reviews may go unread while the forge reports no change. */
+const READ_EVERY_MS = 600_000
 const RETRY_EVERY_MS = 60_000
 
-/** The outcome of one forge read: a new ledger, or why there is none. */
-type Polled = { ledger: Ledger | null; problem: string | null }
+/** Why the last read of a pull request failed, and when. */
+type Failure = { at: number; problem: string }
+
+/** The last failed read of each watched pull request, by its number; cleared by a good read. */
+const failures = new Map<number, Failure>()
 
 let inFlight: Promise<void> | null = null
 let isForced = false
-let failedAt = 0
 
 export function forceWatchPoll() {
   isForced = true
@@ -36,12 +40,12 @@ function guessRoot(branch: string): string | null {
 }
 
 /** The repository of the watched pull request: from the request's worktree, else its repo, else a checkout on the board. */
-async function originOf($: EngineInterface, request: WatchRequest): Promise<Origin> {
-  const named = parseRepo(request.repo)
-  const root = request.worktree === '' ? guessRoot(request.branch) : request.worktree
-  const isNamed = request.worktree === '' && request.repo !== ''
+async function originOf($: EngineInterface, target: WatchTarget): Promise<Origin> {
+  const named = parseRepo(target.repo)
+  const root = target.worktree === '' ? guessRoot(target.branch) : target.worktree
+  const isNamed = target.worktree === '' && target.repo !== ''
 
-  if (isNamed && named === null) throw new CliError('watch', `cannot read repo "${request.repo}"; write it as host/owner/repo`)
+  if (isNamed && named === null) throw new CliError('watch', `cannot read repo "${target.repo}"; write it as host/owner/repo`)
 
   if (isNamed && named !== null) return named
 
@@ -54,45 +58,61 @@ async function originOf($: EngineInterface, request: WatchRequest): Promise<Orig
   return origin
 }
 
-async function readSnapshot($: EngineInterface, request: WatchRequest): Promise<Snapshot> {
-  const origin = await originOf($, request)
+/** Reads a pull request's head, and its comments and reviews only when the forge says it changed or they are old. */
+async function readSnapshot($: EngineInterface, target: WatchTarget, before: PullLedger | undefined, now: number): Promise<Snapshot> {
+  const origin = await originOf($, target)
   const forge = await reachHost($, origin.host)
 
   if (forge === null) throw new CliError('watch', `${origin.host}: no gh or tea login for this host`)
 
-  if (forge.kind === 'github') return readGitHubSnapshot($, origin, request.number)
+  const reader = forge.kind === 'github' ? gitHubReader($, origin) : forgejoReader($, origin, forge.login)
+  const head = await reader.head(target.number)
+  const isChanged = before === undefined || head.updatedAt === '' || head.updatedAt !== before.updatedAt
+  const isOld = now - (before?.readAt ?? 0) >= READ_EVERY_MS
 
-  return readForgejoSnapshot($, origin, forge.login, request.number)
+  return { ...head, activity: isChanged || isOld ? await reader.activity(target.number) : null }
 }
 
-function isDue(ledger: Ledger | null, now: number): boolean {
-  const every = ledger?.ci === 'running' ? BUSY_EVERY_MS : QUIET_EVERY_MS
+function isDue(pull: PullLedger | undefined, failure: Failure | undefined, now: number): boolean {
+  if (failure !== undefined && now - failure.at < RETRY_EVERY_MS) return false
 
-  if (now - failedAt < RETRY_EVERY_MS) return false
+  if (pull === undefined || isForced) return true
 
-  if (ledger === null || isForced) return true
-
-  return !isEnded(ledger.state) && now - ledger.checkedAt >= every
+  return !isEnded(pull.state) && now - pull.checkedAt >= CHECK_EVERY_MS
 }
 
-async function poll($: EngineInterface, request: WatchRequest, before: Ledger | null, now: number): Promise<Polled> {
+async function readOne($: EngineInterface, target: WatchTarget, before: PullLedger | undefined, now: number): Promise<Snapshot | null> {
+  try {
+    const snapshot = await readSnapshot($, target, before, now)
+
+    failures.delete(target.number)
+
+    return snapshot
+  } catch (error) {
+    failures.set(target.number, { at: now, problem: error instanceof CliError ? error.message : 'forge read failed' })
+
+    return null
+  }
+}
+
+/** Reads every watched pull request that is due and folds what changed into the ledger. */
+async function poll($: EngineInterface, request: WatchRequest, before: Ledger, now: number): Promise<Ledger> {
+  const pullOf = (target: WatchTarget) => before.pulls.find(pull => pull.number === target.number)
+  const due = request.pulls.filter(target => isDue(pullOf(target), failures.get(target.number), now))
+
   isForced = false
 
-  try {
-    const snapshot = await readSnapshot($, request)
+  const reads = await Promise.all(due.map(async target => ({ target, snapshot: await readOne($, target, pullOf(target), now) })))
+  const started = reads.filter(read => read.snapshot !== null && !before.pulls.some(pull => pull.number === read.target.number))
+  let ledger = before
 
-    failedAt = 0
-
-    if (before !== null) return { ledger: advance(before, snapshot, now), problem: null }
-
-    $.ui.toast(`Watching PR #${request.number}`)
-
-    return { ledger: baseline(request.number, snapshot, now), problem: null }
-  } catch (error) {
-    failedAt = now
-
-    return { ledger: before, problem: error instanceof CliError ? error.message : 'forge read failed' }
+  for (const { target, snapshot } of reads) {
+    if (snapshot !== null) ledger = observe(ledger, target.number, snapshot, now)
   }
+
+  if (started.length > 0) $.ui.toast(`Watching PR ${started.map(read => `#${read.target.number}`).join(', ')}`)
+
+  return ledger
 }
 
 function describe(event: WatchEvent): string {
@@ -107,24 +127,35 @@ function describe(event: WatchEvent): string {
 }
 
 function wakeText(request: WatchRequest, ledger: Ledger, paths: WatchPaths): string {
-  const fresh = ledger.events.filter(event => event.seq > (request.handledThrough ?? 0))
+  const fresh = ledger.events.filter(event => event.seq > request.handledThrough)
+  const news = request.pulls.flatMap(target => {
+    const mine = fresh.filter(event => event.number === target.number)
+
+    return mine.length === 0 ? [] : [`PR #${target.number} (${target.branch}): ${mine.map(describe).join('; ')}`]
+  })
 
   return [
-    `PR #${request.number} (${request.branch}) has news: ${fresh.map(describe).join('; ')}.`,
+    `News on watched pull requests. ${news.join('. ')}.`,
     `Run one workflow:watch-pr tick. The events are in ${paths.ledger};`,
-    `handle every event with seq above ${request.handledThrough ?? 0}, then set handledThrough to ${ledger.seq} in ${paths.request}.`,
+    `handle every event with seq above ${request.handledThrough}, then set handledThrough to ${ledger.seq} in ${paths.request}.`,
   ].join(' ')
 }
 
-function show(request: WatchRequest, ledger: Ledger | null, problem: string | null) {
+function show(request: WatchRequest, ledger: Ledger) {
   board.watch = {
-    number: request.number,
-    branch: request.branch,
-    state: ledger?.state ?? 'open',
-    ci: ledger?.ci ?? null,
-    unhandled: ledger?.events.filter(event => event.seq > (request.handledThrough ?? 0)).length ?? 0,
-    pending: request.pending?.length ?? 0,
-    problem,
+    pulls: request.pulls.map(target => {
+      const pull = ledger.pulls.find(one => one.number === target.number)
+
+      return {
+        number: target.number,
+        branch: target.branch,
+        state: pull?.state ?? 'open',
+        ci: pull?.ci ?? null,
+        unhandled: ledger.events.filter(event => event.number === target.number && event.seq > request.handledThrough).length,
+        problem: failures.get(target.number)?.problem ?? null,
+      }
+    }),
+    pending: request.pending.length,
   }
 }
 
@@ -140,20 +171,25 @@ async function tick($: EngineInterface) {
   const now = Date.now()
   const paths = await watchPaths($)
   const request = await readRequest($, paths.request)
-  const before = request === null ? null : await readLedger($, paths.ledger, request.number)
+  const stored = request === null ? null : await readLedger($, paths.ledger)
 
   if (request === null) return stop($, paths)
 
-  const polled = isDue(before, now) ? await poll($, request, before, now) : { ledger: before, problem: board.watch?.problem ?? null }
-  const isWaking = polled.ledger !== null && polled.ledger.seq > (request.handledThrough ?? 0) && polled.ledger.seq > polled.ledger.wokeThrough
-  const ledger = isWaking && polled.ledger !== null ? { ...polled.ledger, wokeThrough: polled.ledger.seq } : polled.ledger
+  const numbers = request.pulls.map(target => target.number)
+  const read = await poll($, request, keepOnly(stored ?? emptyLedger(request.handledThrough), numbers), now)
+  const isWaking = read.seq > request.handledThrough && read.seq > read.wokeThrough
+  const ledger = isWaking ? { ...read, wokeThrough: read.seq } : read
 
-  if (ledger !== null && ledger !== before) await writeLedger($, paths.ledger, ledger)
+  for (const number of failures.keys()) {
+    if (!numbers.includes(number)) failures.delete(number)
+  }
 
-  show(request, ledger, polled.problem)
+  if (ledger !== stored) await writeLedger($, paths.ledger, ledger)
+
+  show(request, ledger)
   repaint($)
 
-  if (isWaking && ledger !== null) void $.prompt.submit({ text: wakeText(request, ledger, paths) }).catch(() => undefined)
+  if (isWaking) void $.prompt.submit({ text: wakeText(request, ledger, paths) }).catch(() => undefined)
 }
 
 export function syncWatch($: EngineInterface): Promise<void> {

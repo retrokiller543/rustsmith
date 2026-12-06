@@ -1,15 +1,17 @@
 ---
 name: watch-pr
-description: Keep an eye on the current branch's pull request on GitHub or Forgejo until it is merged or closed - wake on new review comments and failing CI, prepare fixes and reply drafts for the user to approve, and tidy away the worktree when it lands. Reach for it right after a push that a pull request tracks, or when asked to watch, follow, monitor or babysit a pull request ("watch my PR", "tell me when someone reviews it").
+description: Keep an eye on the current branch's pull request, or a whole stack of them, on GitHub or Forgejo until each is merged or closed - wake on new review comments and failing CI, prepare fixes and reply drafts for the user to approve, and tidy away the worktree when it lands. Reach for it right after a push that a pull request tracks, or when asked to watch, follow, monitor or babysit a pull request ("watch my PR", "tell me when someone reviews it").
 ---
 
 # Watch a pull request
 
 The work is split between two parties so that waiting costs nothing:
 
-- **The `/work` mod** polls the forge with `gh` or `tea` every few minutes (every minute while CI
-  runs, and straight after a `git push`). It spends no tokens. When something new turns up, it
-  queues a prompt that wakes this session.
+- **The `/work` mod** checks each open pull request with `gh` or `tea` every 30 seconds, and
+  straight after a `git push`. A check is one cheap read of state, head commit, CI and the forge's
+  last-change time; comments and reviews are read only when that time moved, or after ten
+  minutes. It spends no tokens. When something new turns up, it queues a prompt that wakes this
+  session, so news arrives within about a minute.
 - **You** do the thinking when woken: read what changed, prepare fixes and replies, and ask the user
   before anything leaves the machine.
 
@@ -22,8 +24,8 @@ Both live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/workflow-watch/` and are named
 
 | File | Writer | Holds |
 |---|---|---|
-| `<session>.json` | you | the request: `number`, `branch`, `worktree` or `repo`, `handledThrough`, `pending` |
-| `<session>.events.json` | the mod | what it has seen, CI and review state, and numbered `events` |
+| `<session>.json` | you | the request: `pulls` (each `number`, `branch`, `worktree` or `repo`), `handledThrough`, `pending` |
+| `<session>.events.json` | the mod | what it has seen of each pull request, and numbered `events`, each naming its `number` |
 
 Never edit the events file. To stop watching, delete the request file; the mod then removes its own.
 
@@ -42,29 +44,41 @@ Never edit the events file. To stop watching, delete the request file; the mod t
    offer to open one and stop here.
 2. Note the checkout's absolute path (`git -C <checkout> rev-parse --show-toplevel`). The session's
    directory moves in and out of worktrees, so never rely on it later.
-3. Write the request file:
+3. Write the request file, one entry in `pulls` per pull request:
 
    ```json
-   { "number": 42, "branch": "feat/42-timezones", "worktree": "/abs/path", "handledThrough": 0, "pending": [] }
+   {
+     "pulls": [{ "number": 42, "branch": "feat/42-timezones", "worktree": "/abs/path" }],
+     "handledThrough": 0,
+     "pending": []
+   }
    ```
 
    With no local checkout, leave out `worktree` and name the repository as `host/owner/repo`
    instead: `"repo": "github.com/acme/app"`. The mod reads the repository from `worktree` first,
-   then `repo`.
+   then `repo`. Entries may live in different worktrees and repositories.
+
+   **A stack:** when the user asks to watch a stack (`gh stack`, "watch the whole stack"), list it
+   with `gh stack view --json` inside one of its checkouts and add an entry for every branch with
+   an open pull request. Do the same for each further stack named. A pull request added to a
+   stack later is not picked up on its own: add its entry when the user asks, or when you push it.
 4. Confirm the mod took it. Within about 20 seconds the events file appears, and the band above
-   the prompt reads `watching #42`. Tell the user the watch is on and that they can carry on.
-   If the band shows a problem after `watching #42` instead (no repository found, no origin
-   remote, no `gh` or `tea` login), fix the request file and check again.
+   the prompt reads `watching #42` (`watching 5 PRs` for several). Tell the user the watch is on
+   and that they can carry on. If the band shows a problem instead (no repository found, no origin
+   remote, no `gh` or `tea` login), fix that entry in the request file and check again.
 5. **If neither appears** (mods are off, or the session runs headless), say so and fall back to
    `/loop` with no interval. Each iteration reads the pull request through `workflow:forge`
    itself and does the tick below, waiting longer between iterations while nothing changes.
 
-One pull request per session. Starting a new watch replaces the request file.
+To watch another pull request, add an entry to `pulls`; keep the others. To stop watching one,
+remove its entry. Starting a fresh watch rewrites the whole file.
 
 ## A tick
 
-You are woken by a prompt naming the pull request, the events file, and the `seq` range to handle.
-Read the events file and take every event whose `seq` is above `handledThrough`.
+You are woken by a prompt naming each pull request with news, the events file, and the `seq` range
+to handle. Read the events file and take every event whose `seq` is above `handledThrough`; its
+`number` says which pull request it is about, and the request's entry for that number gives its
+branch and worktree. Work in that worktree.
 
 **`activity`** - new comments, reviews or inline comments. Each item has an `id`, `kind`,
 `author`, `url` and a short `excerpt`. Read the full text and its thread through the forge before
@@ -89,13 +103,14 @@ prepare the fix uncommitted. If it is flaky or outside the branch, say so and ch
 
 Then:
 
-1. Add each prepared item to `pending` in the request file, for example
-   `{ "id": "inline:913", "kind": "reply", "summary": "rename to parse_offset", "draft": "Renamed in the next push." }`,
-   or `{ "kind": "fix", "summary": "...", "files": ["src/tz.rs"] }`.
+1. Add each prepared item to `pending` in the request file, naming its pull request, for example
+   `{ "number": 42, "id": "inline:913", "kind": "reply", "summary": "rename to parse_offset", "draft": "Renamed in the next push." }`,
+   or `{ "number": 42, "kind": "fix", "summary": "...", "files": ["src/tz.rs"] }`.
 2. Set `handledThrough` to the highest `seq` you handled, even when nothing was worth doing.
    Skipping this leaves the band showing unread events.
 3. If the `PushNotification` tool is available, send one line under 200 characters, such as
-   `PR #42: 2 review comments, fixes and replies ready for your OK`.
+   `PR #42: 2 review comments, fixes and replies ready for your OK` (for a stack, name each
+   pull request with news).
 4. End the turn with a short list of what awaits approval: each fix with its files, and each reply
    draft quoted in full.
 
@@ -124,17 +139,21 @@ these only when the user asks for that specific thing.
 
 ## When it ends
 
-**Closed without merging:** tell the user, delete the request file, and leave the branch and
-worktree as they are.
+An `ended` event is about one pull request. "Stop watching it" below means removing its entry from
+`pulls`; once `pulls` would be empty, delete the request file instead. The other entries keep being
+watched.
+
+**Closed without merging:** tell the user, stop watching it, and leave the branch and worktree as
+they are.
 
 **Merged:** the worktree and the local copy of the branch can go, but only when every check below holds.
-If any one fails, report which, delete the request file, and touch nothing.
+If any one fails, report which, stop watching it, and touch nothing.
 
 | Check | How |
 |---|---|
 | The checkout is an extra worktree, never the repository's primary one | `git rev-parse --git-dir` differs from `git rev-parse --git-common-dir` |
 | Nothing is uncommitted | `git status --porcelain` prints nothing |
-| Nothing local is missing from the pull request | `git rev-parse HEAD` equals the merged head commit (`commit` in the events file) |
+| Nothing local is missing from the pull request | `git rev-parse HEAD` equals the merged head commit (the `ended` event's `commit`) |
 
 When all hold:
 
@@ -144,7 +163,10 @@ When all hold:
 3. `git branch -D <branch>`. A squash or rebase merge leaves the branch looking unmerged, so `-d`
    would refuse; the head check above is what makes `-D` safe.
 4. `git fetch --prune origin`.
-5. Delete the request file and tell the user what was removed.
+5. Stop watching it and tell the user what was removed.
+
+In a stack, merging the bottom pull request often retargets the next one onto the base branch;
+that shows up as activity or a CI run on the next one, not as an event to act on by itself.
 
 ## Stopping early
 

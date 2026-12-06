@@ -84,7 +84,7 @@ async function childRepos($: EngineInterface, dir: string): Promise<string[]> {
 }
 
 /** Each repository's worktrees, primary first; a folder outside every repository contributes the checkouts right below it. */
-async function findRepos($: EngineInterface, folders: readonly string[], watched: string | null): Promise<Found[]> {
+async function findRepos($: EngineInterface, folders: readonly string[], watched: readonly string[]): Promise<Found[]> {
   const found: Found[] = []
   const seen = new Set<string>()
 
@@ -103,7 +103,9 @@ async function findRepos($: EngineInterface, folders: readonly string[], watched
 
   for (const folder of folders) await add(folder, true)
 
-  if (watched !== null && !seen.has(watched)) await add(watched, false)
+  for (const worktree of watched) {
+    if (!seen.has(worktree)) await add(worktree, false)
+  }
 
   return found
 }
@@ -133,16 +135,16 @@ async function readCheckout($: EngineInterface, listed: Listed, repo: string, cw
   }
 }
 
-async function watchedWorktree($: EngineInterface): Promise<string | null> {
+async function watchedWorktrees($: EngineInterface): Promise<string[]> {
   const request = await readRequest($, (await watchPaths($)).request)
 
-  return request === null || request.worktree === '' ? null : request.worktree
+  return (request?.pulls ?? []).map(target => target.worktree).filter(worktree => worktree !== '')
 }
 
 export async function refreshLocal($: EngineInterface) {
   const cwd = await $.session.cwd()
   const folders = [...new Set([cwd, startDir ?? cwd])]
-  const repos = await findRepos($, folders, await watchedWorktree($))
+  const repos = await findRepos($, folders, await watchedWorktrees($))
   const checkouts = repos.flatMap(({ repo, copies }) => copies.map(copy => readCheckout($, copy, repo, cwd)))
 
   board.searched = folders

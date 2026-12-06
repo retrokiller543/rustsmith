@@ -24,6 +24,7 @@ export type ForgejoPullRequest = {
   html_url?: string
   user?: { login?: string }
   head?: { ref?: string; sha?: string }
+  updated_at?: string
 }
 
 /** A Forgejo combined commit status. */

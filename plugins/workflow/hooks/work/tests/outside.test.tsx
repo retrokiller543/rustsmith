@@ -120,7 +120,7 @@ test('the watch reads the repository of its own worktree, not the first one on t
   const ui = await openSidebar($)
 
   expect(trace.toasts).toEqual(['Watching PR #12'])
-  expect(JSON.parse(trace.files.get(LEDGER) ?? '{}').commit).toBe('b2')
+  expect(JSON.parse(trace.files.get(LEDGER) ?? '{}').pulls[0].commit).toBe('b2')
   expect(calls.some(call => call.startsWith('gh pr view 12 --repo github.com/acme/lib'))).toBe(false)
   expect((await ui.findAll({ type: 'Text', text: /^(app|lib)$/ })).map(text => text.text)).toEqual(['lib', 'app'])
   await ui.unmount()
@@ -134,7 +134,7 @@ test('a watch with no local checkout reads the repository the request names', as
   await (await openSidebar($)).unmount()
 
   expect(trace.toasts).toEqual(['Watching PR #12'])
-  expect(JSON.parse(trace.files.get(LEDGER) ?? '{}').ci).toBe('passed')
+  expect(JSON.parse(trace.files.get(LEDGER) ?? '{}').pulls[0].ci).toBe('passed')
 })
 
 test('a watch whose repository cannot be found says why in the band', async ($, on) => {
