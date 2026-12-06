@@ -105,21 +105,26 @@ refreshes every 15 seconds. Nothing is ever written to the forge.
 
 ### Watching a pull request
 
-`workflow:watch-pr` follows one pull request per session. The skill writes a small request file to
-`${CLAUDE_CONFIG_DIR:-~/.claude}/workflow-watch/<session id>.json`, naming the pull request's
-worktree, or its repository as `host/owner/repo` when there is no local checkout. The hooks module
-sees it and polls that pull request with `gh` or `tea`: every minute while CI runs, every three minutes
-otherwise, and right after a `git push`. The first read only records what already exists. After
-that, new comments, reviews and inline comments, a failing or recovered CI run, or a merge or
-close are written as numbered events to `<session id>.events.json`, and the module queues a prompt
-that wakes the session to handle them. Replies the skill posts end with a hidden marker, so they
-never wake it again.
+`workflow:watch-pr` follows one or more pull requests per session, such as every pull request of a
+`gh stack`. The skill writes a small request file to
+`${CLAUDE_CONFIG_DIR:-~/.claude}/workflow-watch/<session id>.json`, listing each pull request with
+its worktree, or its repository as `host/owner/repo` when there is no local checkout. The hooks
+module sees it and checks each open pull request with `gh` or `tea` every 30 seconds and right
+after a `git push`. A check is one cheap read of state, head commit, CI and the forge's last-change
+time; comments and reviews are read only when that time moved, or every ten minutes. The first
+read only records what already exists. After that, new comments, reviews and inline comments, a
+failing or recovered CI run, or a merge or close are written as numbered events, each naming its
+pull request, to `<session id>.events.json`, and the module queues one prompt that wakes the
+session to handle them. Replies the skill posts end with a hidden marker, so they never wake it
+again.
 
-The sidebar and the band show `watching #N`, its CI state, how many events are unread and how
-many items wait for your approval, or why the pull request cannot be read. Fixes stay uncommitted and replies stay drafts until you approve
-them. Once the pull request is merged, the skill removes its worktree and local branch, but only
-when the worktree is a linked one, is clean, and its head is the merged commit. Deleting the request
-file stops the watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
+The sidebar shows each watched pull request with its CI state and unread events; the band shows
+`watching #N` for one, or counts (`watching 5 PRs 1 CI failed 2 new`) for several, plus how many
+items wait for your approval and why a pull request cannot be read. Fixes stay uncommitted and
+replies stay drafts until you approve them. Once a pull request is merged, the skill removes its
+worktree and local branch, but only when the worktree is a linked one, is clean, and its head is
+the merged commit, and stops watching that pull request alone. Deleting the request file stops the
+watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
 
 Tests run with `claude plugin test plugins/workflow`. To type-check, load the plugin once with
 `claude --plugin-dir plugins/workflow` so the engine lays its types into

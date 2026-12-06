@@ -4,15 +4,15 @@ import { runJson } from '../cli'
 import type { GitHubPullRequest } from '../github'
 import { CHECKS_PROJECTION, ciFromChecks, reviewState } from '../github'
 import type { Origin } from '../origin'
-import type { Activity, Snapshot } from './model'
+import type { Activity, Head, PullReader } from './model'
 import { toActivity } from './model'
 
-const VIEW_FIELDS = 'state,isDraft,headRefOid,statusCheckRollup'
-const VIEW_PROJECTION = `{state, isDraft, commit: .headRefOid, ${CHECKS_PROJECTION}}`
+const VIEW_FIELDS = 'state,isDraft,headRefOid,statusCheckRollup,updatedAt'
+const VIEW_PROJECTION = `{state, isDraft, updatedAt, commit: .headRefOid, ${CHECKS_PROJECTION}}`
 const SILENT_REVIEW = 'COMMENTED'
 
 /** The head of a pull request as the `gh pr view` projection prints it. */
-type GitHubHead = Pick<GitHubPullRequest, 'state' | 'isDraft' | 'commit' | 'checks'>
+type GitHubHead = Pick<GitHubPullRequest, 'state' | 'isDraft' | 'commit' | 'checks'> & { updatedAt?: string }
 
 /** A comment, inline comment or review as the GitHub REST API returns it. */
 type GitHubPost = {
@@ -38,11 +38,16 @@ function reviewActivity(review: GitHubPost): Activity | null {
   return toActivity('review', review.id, review.user?.login, review.html_url, body || review.state?.toLowerCase())
 }
 
-export async function readGitHubSnapshot($: EngineInterface, origin: Origin, number: number): Promise<Snapshot> {
+async function readHead($: EngineInterface, origin: Origin, number: number): Promise<Head> {
+  const argv = ['gh', 'pr', 'view', String(number), '--repo', `${origin.host}/${origin.owner}/${origin.repo}`]
+  const head = await runJson<GitHubHead>($, [...argv, '--json', VIEW_FIELDS, '--jq', VIEW_PROJECTION])
+
+  return { state: reviewState(head), commit: head.commit, ci: ciFromChecks(head.checks), updatedAt: head.updatedAt ?? '' }
+}
+
+async function readActivity($: EngineInterface, origin: Origin, number: number): Promise<Activity[]> {
   const repo = `${origin.owner}/${origin.repo}`
-  const argv = ['gh', 'pr', 'view', String(number), '--repo', `${origin.host}/${repo}`]
-  const [head, comments, inline, reviews] = await Promise.all([
-    runJson<GitHubHead>($, [...argv, '--json', VIEW_FIELDS, '--jq', VIEW_PROJECTION]),
+  const [comments, inline, reviews] = await Promise.all([
     readPosts($, origin, `repos/${repo}/issues/${number}/comments`),
     readPosts($, origin, `repos/${repo}/pulls/${number}/comments`),
     readPosts($, origin, `repos/${repo}/pulls/${number}/reviews`),
@@ -53,10 +58,9 @@ export async function readGitHubSnapshot($: EngineInterface, origin: Origin, num
     ...inline.map(post => toActivity('inline', post.id, post.user?.login, post.html_url, post.body ?? '')),
   ]
 
-  return {
-    state: reviewState(head),
-    commit: head.commit,
-    ci: ciFromChecks(head.checks),
-    activity: activity.filter(item => item !== null),
-  }
+  return activity.filter(item => item !== null)
+}
+
+export function gitHubReader($: EngineInterface, origin: Origin): PullReader {
+  return { head: number => readHead($, origin, number), activity: number => readActivity($, origin, number) }
 }

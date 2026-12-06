@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Checkout, CiState, ForgeKind, ForgeStatus, ReviewState, Run } from './state'
+import type { PullView } from './watch/model'
 import { board, checkoutsByRepo } from './state'
 
 /** The theme colours the sidebar marks states with. */
@@ -98,43 +99,81 @@ function pullRequestRow({ Box, Text }: Elements, path: string) {
   )
 }
 
-function watchParts(): string[] {
-  const watch = board.watch
-
-  if (watch === null) return []
-
+function pullParts(pull: PullView): string[] {
   return [
-    watch.state === 'open' || watch.state === 'draft' ? null : watch.state,
-    watch.ci === null ? null : `CI ${watch.ci}`,
-    watch.unhandled > 0 ? `${watch.unhandled} new` : null,
-    watch.pending > 0 ? `${watch.pending} awaiting you` : null,
+    pull.state === 'open' || pull.state === 'draft' ? null : pull.state,
+    pull.ci === null ? null : `CI ${pull.ci}`,
+    pull.unhandled > 0 ? `${pull.unhandled} new` : null,
   ].filter(part => part !== null)
 }
 
-function watchTone(): Tone {
-  const watch = board.watch
+function pullTone(pull: PullView): Tone {
+  if (pull.problem !== null || pull.ci === 'failed') return 'error'
 
-  if (watch === null) return 'success'
-
-  if (watch.problem !== null || watch.ci === 'failed') return 'error'
-
-  return watch.unhandled > 0 || watch.pending > 0 || watch.ci === 'running' ? 'warning' : 'success'
+  return pull.unhandled > 0 || pull.ci === 'running' ? 'warning' : 'success'
 }
 
-function watchBlock({ Box, Text }: Elements) {
+function watchTone(): Tone {
+  const tones = board.watch?.pulls.map(pullTone) ?? []
+
+  if (tones.includes('error')) return 'error'
+
+  return tones.includes('warning') || (board.watch?.pending ?? 0) > 0 ? 'warning' : 'success'
+}
+
+/** The watch in a few words for the band: the pull request itself when there is one, counts when there are several. */
+function watchSummary(): string[] {
+  const watch = board.watch
+  const pulls = watch?.pulls ?? []
+  const only = pulls.length === 1 ? pulls[0] : undefined
+  const count = (isCounted: (pull: PullView) => boolean) => pulls.filter(isCounted).length
+  const failed = count(pull => pull.ci === 'failed')
+  const ended = count(pull => pull.state === 'merged' || pull.state === 'closed')
+  const unhandled = pulls.reduce((sum, pull) => sum + pull.unhandled, 0)
+  const pending = watch === null || watch.pending === 0 ? [] : [`${watch.pending} awaiting you`]
+  const problems = pulls.flatMap(pull => (pull.problem === null ? [] : [only === undefined ? `#${pull.number} ${pull.problem}` : pull.problem]))
+
+  if (watch === null || pulls.length === 0) return []
+
+  if (only !== undefined) return [[`watching #${only.number}`, ...pullParts(only), ...pending].join(' '), ...problems]
+
+  const parts = [
+    `watching ${pulls.length} PRs`,
+    failed > 0 ? `${failed} CI failed` : null,
+    ended > 0 ? `${ended} ended` : null,
+    unhandled > 0 ? `${unhandled} new` : null,
+    ...pending,
+  ].filter(part => part !== null)
+
+  return [parts.join(' '), ...problems]
+}
+
+function pullBlock({ Box, Text }: Elements, pull: PullView) {
+  const parts = pullParts(pull)
+
+  return (
+    <Box key={`pull-${pull.number}`} flexDirection="column">
+      <Box>
+        <Text color={pullTone(pull)}>◉ </Text>
+        <Text bold>{`Watching #${pull.number}`}</Text>
+        <Text dimColor>{` ${pull.branch}`}</Text>
+      </Box>
+      {parts.length > 0 && <Text dimColor>{`  ${parts.join(' · ')}`}</Text>}
+      {pull.problem !== null && <Text color="error">{`  ${pull.problem}`}</Text>}
+    </Box>
+  )
+}
+
+function watchBlock(elements: Elements) {
+  const { Box, Text } = elements
   const watch = board.watch
 
   if (watch === null) return null
 
   return (
     <Box flexDirection="column" marginBottom={1}>
-      <Box>
-        <Text color={watchTone()}>◉ </Text>
-        <Text bold>{`Watching #${watch.number}`}</Text>
-        <Text dimColor>{` ${watch.branch}`}</Text>
-      </Box>
-      {watchParts().length > 0 && <Text dimColor>{`  ${watchParts().join(' · ')}`}</Text>}
-      {watch.problem !== null && <Text color="error">{`  ${watch.problem}`}</Text>}
+      {watch.pulls.map(pull => pullBlock(elements, pull))}
+      {watch.pending > 0 && <Text dimColor>{`  ${watch.pending} awaiting you`}</Text>}
     </Box>
   )
 }
@@ -220,8 +259,7 @@ export function drawBand({ Box, Text }: Elements) {
     board.checkouts.length > 0 ? plural(board.checkouts.length, 'worktree') : null,
     open > 0 ? `${open} open PR${open === 1 ? '' : 's'}` : null,
     active > 0 ? `${active} implementing` : null,
-    board.watch === null ? null : [`watching #${board.watch.number}`, ...watchParts()].join(' '),
-    board.watch?.problem ?? null,
+    ...watchSummary(),
   ].filter(part => part !== null)
 
   return (

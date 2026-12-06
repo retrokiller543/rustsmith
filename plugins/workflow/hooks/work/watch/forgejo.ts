@@ -4,7 +4,7 @@ import { runJson } from '../cli'
 import type { ForgejoLogin, ForgejoPullRequest } from '../forgejo'
 import { api, readCi, reviewState } from '../forgejo'
 import type { Origin } from '../origin'
-import type { Activity, Snapshot } from './model'
+import type { Activity, Head, PullReader } from './model'
 import { toActivity } from './model'
 
 const PAGE_SIZE = 50
@@ -65,33 +65,30 @@ async function readInline(
   return pages.flat()
 }
 
-export async function readForgejoSnapshot(
-  $: EngineInterface,
-  origin: Origin,
-  login: ForgejoLogin,
-  number: number,
-): Promise<Snapshot> {
+async function readHead($: EngineInterface, origin: Origin, login: ForgejoLogin, number: number): Promise<Head> {
+  const head = await runJson<ForgejoPullRequest>($, api(login, `repos/${origin.owner}/${origin.repo}/pulls/${number}`))
+  const commit = head.head?.sha ?? ''
+  const ci = commit === '' ? null : await readCi($, origin, login, commit)
+
+  return { state: reviewState(head), commit, ci, updatedAt: head.updated_at ?? '' }
+}
+
+async function readActivity($: EngineInterface, origin: Origin, login: ForgejoLogin, number: number): Promise<Activity[]> {
   const target = { login, base: `repos/${origin.owner}/${origin.repo}` }
-  const [head, comments, reviews] = await Promise.all([
-    runJson<ForgejoPullRequest>($, api(login, `${target.base}/pulls/${number}`)),
+  const [comments, reviews] = await Promise.all([
     readAll<ForgejoPost>($, target, `issues/${number}/comments`),
     readAll<ForgejoReview>($, target, `pulls/${number}/reviews`),
   ])
-  const commit = head.head?.sha ?? ''
-  const [inline, ci] = await Promise.all([
-    readInline($, target, number, reviews),
-    commit === '' ? null : readCi($, origin, login, commit),
-  ])
+  const inline = await readInline($, target, number, reviews)
   const activity = [
     ...comments.map(post => toActivity('comment', post.id, post.user?.login, post.html_url, post.body)),
     ...reviews.map(reviewActivity),
     ...inline.map(post => toActivity('inline', post.id, post.user?.login, post.html_url, post.body)),
   ]
 
-  return {
-    state: reviewState(head),
-    commit,
-    ci,
-    activity: activity.filter(item => item !== null),
-  }
+  return activity.filter(item => item !== null)
+}
+
+export function forgejoReader($: EngineInterface, origin: Origin, login: ForgejoLogin): PullReader {
+  return { head: number => readHead($, origin, login, number), activity: number => readActivity($, origin, login, number) }
 }

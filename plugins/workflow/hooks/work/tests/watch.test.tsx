@@ -40,14 +40,9 @@ const FORGEJO: Record<string, Reply> = {
   'tea api --login Home repos/team/app/commits/c2/status': { stdout: JSON.stringify({ state: 'failure', total_count: 1 }) },
 }
 const SEEN_LEDGER = JSON.stringify({
-  number: 12,
-  seen: ['comment:30'],
-  state: 'open',
-  ci: 'running',
-  commit: 'c1',
   seq: 0,
   wokeThrough: 0,
-  checkedAt: 0,
+  pulls: [{ number: 12, seen: ['comment:30'], state: 'open', ci: 'running', commit: 'c1', checkedAt: 0 }],
   events: [],
 })
 
@@ -61,8 +56,8 @@ test('the first read of a GitHub pull request is a quiet baseline', async ($, on
 
   expect(trace.toasts).toEqual(['Watching PR #12'])
   expect(trace.prompts).toEqual([])
-  expect(ledger.seen).toEqual(['comment:1'])
-  expect(ledger.ci).toBe('passed')
+  expect(ledger.pulls[0].seen).toEqual(['comment:1'])
+  expect(ledger.pulls[0].ci).toBe('passed')
   expect((await ui.find({ type: 'Text', text: /^Watching/ }))?.text).toBe('Watching #12')
   await ui.unmount()
 })
@@ -75,7 +70,7 @@ test('new Forgejo review activity and a red pipeline wake the session once', asy
   const ui = await openSidebar($)
   const ledger = JSON.parse(trace.files.get(LEDGER) ?? '{}')
 
-  expect(ledger.seen).toEqual(['comment:30', 'review:40', 'inline:41'])
+  expect(ledger.pulls[0].seen).toEqual(['comment:30', 'review:40', 'inline:41'])
   expect(ledger.events.map((event: { kind: string }) => event.kind)).toEqual(['activity', 'ci'])
   expect(ledger.wokeThrough).toBe(2)
   expect(trace.prompts).toHaveLength(1)
