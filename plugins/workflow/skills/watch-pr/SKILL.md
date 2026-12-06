@@ -22,25 +22,40 @@ Both live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/workflow-watch/` and are named
 
 | File | Writer | Holds |
 |---|---|---|
-| `<session>.json` | you | the request: `number`, `branch`, `worktree`, `handledThrough`, `pending` |
+| `<session>.json` | you | the request: `number`, `branch`, `worktree` or `repo`, `handledThrough`, `pending` |
 | `<session>.events.json` | the mod | what it has seen, CI and review state, and numbered `events` |
 
 Never edit the events file. To stop watching, delete the request file; the mod then removes its own.
 
 ## Starting
 
-1. Find the pull request for the current branch through `workflow:forge`. If there is none, offer
-   to open one and stop here.
-2. Note the absolute worktree path (`git rev-parse --show-toplevel`).
+1. Find the pull request through `workflow:forge`. Find its checkout first, in this order:
+   - the pull request the user named (`owner/repo#42`, a URL), and the checkout of its branch if
+     there is one;
+   - the branch of the checkout the work happened in, which may be a worktree such as
+     `<repo>/.claude/worktrees/<name>`, not the session's directory;
+   - the current branch, when the session's directory is inside a repository;
+   - when it is not, the git checkouts right below the session's directory: pick the one the
+     conversation was about, or ask.
+
+   Run the forge CLI inside that checkout, or pass `--repo` (`-r`). If there is no pull request,
+   offer to open one and stop here.
+2. Note the checkout's absolute path (`git -C <checkout> rev-parse --show-toplevel`). The session's
+   directory moves in and out of worktrees, so never rely on it later.
 3. Write the request file:
 
    ```json
    { "number": 42, "branch": "feat/42-timezones", "worktree": "/abs/path", "handledThrough": 0, "pending": [] }
    ```
 
+   With no local checkout, leave out `worktree` and name the repository as `host/owner/repo`
+   instead: `"repo": "github.com/acme/app"`. The mod reads the repository from `worktree` first,
+   then `repo`.
 4. Confirm the mod took it. Within about 20 seconds the events file appears, and the band above
    the prompt reads `watching #42`. Tell the user the watch is on and that they can carry on.
-5. **If nothing appears** (mods are off, or the session runs headless), say so and fall back to
+   If the band shows a problem after `watching #42` instead (no repository found, no origin
+   remote, no `gh` or `tea` login), fix the request file and check again.
+5. **If neither appears** (mods are off, or the session runs headless), say so and fall back to
    `/loop` with no interval. Each iteration reads the pull request through `workflow:forge`
    itself and does the tick below, waiting longer between iterations while nothing changes.
 

@@ -38,6 +38,7 @@ export async function readRequest($: EngineInterface, path: string): Promise<Wat
     number: raw.number as number,
     branch: raw.branch,
     worktree: typeof raw.worktree === 'string' ? raw.worktree : '',
+    repo: typeof raw.repo === 'string' ? raw.repo : '',
     handledThrough: typeof raw.handledThrough === 'number' ? raw.handledThrough : 0,
     pending: Array.isArray(raw.pending) ? raw.pending : [],
   }

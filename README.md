@@ -91,6 +91,12 @@ listing every git worktree of the session's repository, showing for each one:
 When more than one worktree, a pull request or a running implementer exists, a one-line summary
 also shows above the prompt.
 
+A session started outside a repository, for example in a folder holding several checkouts, lists
+the repositories right below that folder, each under its own heading with its own forge. The
+directory the session started in keeps counting after the session moves into a worktree, and so
+does the worktree of a watched pull request. If no repository turns up, the sidebar says where it
+looked.
+
 The forge is picked from `origin`. For `github.com`, or any host `gh auth status --hostname` accepts,
 the sidebar reads through `gh pr list --author @me`. For a host matching a `tea logins list` entry,
 by web URL or SSH host, it reads through `tea api`. Pull requests refresh every two minutes, and
@@ -100,8 +106,9 @@ refreshes every 15 seconds. Nothing is ever written to the forge.
 ### Watching a pull request
 
 `workflow:watch-pr` follows one pull request per session. The skill writes a small request file to
-`${CLAUDE_CONFIG_DIR:-~/.claude}/workflow-watch/<session id>.json`; the hooks module sees it and
-polls that pull request with `gh` or `tea`: every minute while CI runs, every three minutes
+`${CLAUDE_CONFIG_DIR:-~/.claude}/workflow-watch/<session id>.json`, naming the pull request's
+worktree, or its repository as `host/owner/repo` when there is no local checkout. The hooks module
+sees it and polls that pull request with `gh` or `tea`: every minute while CI runs, every three minutes
 otherwise, and right after a `git push`. The first read only records what already exists. After
 that, new comments, reviews and inline comments, a failing or recovered CI run, or a merge or
 close are written as numbered events to `<session id>.events.json`, and the module queues a prompt
@@ -109,7 +116,7 @@ that wakes the session to handle them. Replies the skill posts end with a hidden
 never wake it again.
 
 The sidebar and the band show `watching #N`, its CI state, how many events are unread and how
-many items wait for your approval. Fixes stay uncommitted and replies stay drafts until you approve
+many items wait for your approval, or why the pull request cannot be read. Fixes stay uncommitted and replies stay drafts until you approve
 them. Once the pull request is merged, the skill removes its worktree and local branch, but only
 when the worktree is a linked one, is clean, and its head is the merged commit. Deleting the request
 file stops the watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.

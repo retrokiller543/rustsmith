@@ -12,11 +12,21 @@ export type Reply = { stdout?: string; exitCode?: number }
 /** What the fake host answers for one test. */
 export type Host = {
   commands: Record<string, Reply>
+  /** Replies for commands run in one directory, ahead of `commands`. */
+  commandsIn?: Record<string, Record<string, Reply>>
   plans?: Record<string, string>
   changes?: number
   unpushed?: number
   heads?: Record<string, string>
   files?: Record<string, string>
+  /** The session's directory; `TREE` when left out. */
+  cwd?: string
+  /** The repository the engine answers `vcs.list` and `vcs.status` for; `ROOT` when left out, none when null. */
+  engineRepo?: string | null
+  /** The folders `fs.list` names inside a directory. */
+  dirs?: Record<string, string[]>
+  /** The folders holding a `.git`. */
+  gitDirs?: string[]
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts and prompts. */
@@ -44,21 +54,26 @@ export const PANE = {
   },
 } as const
 
-function replyFor(commands: Host['commands'], argv: readonly string[]): Reply {
+function replyFor(commands: Host['commands'], argv: readonly string[]): Reply | undefined {
   const line = argv.join(' ')
   const key = Object.keys(commands)
     .filter(prefix => line.startsWith(prefix))
     .sort((a, b) => b.length - a.length)[0]
 
-  return key === undefined ? { exitCode: 127 } : (commands[key] ?? { exitCode: 127 })
+  return key === undefined ? undefined : commands[key]
+}
+
+function isUnder(path: string, root: string | null): boolean {
+  return root !== null && (path === root || path.startsWith(`${root}/`))
 }
 
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const plans = host.plans ?? {}
+  const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
   const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [] }
 
   on('command.register', () => ({ value: { command: 'work' } }))
-  on('session.cwd', () => ({ value: TREE }))
+  on('session.cwd', () => ({ value: host.cwd ?? TREE }))
   on('session.id', () => ({ value: 's1' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.run', () => ({ text: '' }))
@@ -66,19 +81,29 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
   on('tool.call', () => ({ result: {} }))
-  on('vcs.list', () => [
-    { path: ROOT, vcs: 'git', branch: 'main' },
-    { path: TREE, vcs: 'git', branch: BRANCH },
-  ])
-  on('vcs.status', (_, e) => ({
-    changes: e.path === TREE ? Array.from({ length: host.changes ?? 0 }, (_, i) => ({ path: `f${i}`, state: 'modified' as const })) : [],
-    unpublished: e.path === TREE ? (host.unpushed ?? 0) : 0,
-  }))
+  on('vcs.list', (_, e) =>
+    isUnder(e.path, engineRepo)
+      ? [
+          { path: ROOT, vcs: 'git', branch: 'main' },
+          { path: TREE, vcs: 'git', branch: BRANCH },
+        ]
+      : [],
+  )
+  on('vcs.status', (_, e) =>
+    isUnder(e.path, engineRepo)
+      ? {
+          changes: e.path === TREE ? Array.from({ length: host.changes ?? 0 }, (_, i) => ({ path: `f${i}`, state: 'modified' as const })) : [],
+          unpublished: e.path === TREE ? (host.unpushed ?? 0) : 0,
+        }
+      : { unknown: 'outside the workspace' },
+  )
   on('fs.list', (_, e) => {
-    const slugs = Object.keys(plans).filter(slug => e.path === `${TREE}/docs/plans`)
+    const slugs = Object.keys(plans).filter(() => e.path === `${TREE}/docs/plans`)
+    const names = [...slugs, ...(host.dirs?.[e.path] ?? [])]
 
-    return { value: slugs.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
+    return { value: names.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
+  on('fs.exists', (_, e) => ({ value: e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length)) }))
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('ui.toast', (_, e) => {
     trace.toasts.push(e.text)
@@ -112,8 +137,11 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   })
   on('process.run', (_, e) => {
     const line = e.argv.join(' ')
-    const head = line === 'git rev-parse HEAD' ? host.heads?.[e.init?.cwd ?? ''] : undefined
-    const reply = head === undefined ? replyFor(host.commands, e.argv) : { stdout: `${head}\n` }
+    const cwd = e.init?.cwd ?? ''
+    const head = line === 'git rev-parse HEAD' ? host.heads?.[cwd] : undefined
+    const reply = head === undefined
+      ? (replyFor(host.commandsIn?.[cwd] ?? {}, e.argv) ?? replyFor(host.commands, e.argv) ?? { exitCode: 127 })
+      : { stdout: `${head}\n` }
 
     calls.push(line)
 
@@ -131,8 +159,8 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   return trace
 }
 
-export async function startSession($: TestEngine) {
-  await $.session.start({ cwd: TREE, surface: 'terminal', isInteractive: true })
+export async function startSession($: TestEngine, cwd = TREE) {
+  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
 }
 
 export async function openSidebar($: TestEngine) {
@@ -144,4 +172,13 @@ export async function openSidebar($: TestEngine) {
   })
 
   return $.ui.mount(PANE)
+}
+
+export function mountBand($: TestEngine) {
+  return $.ui.mount({
+    plugin: 'workflow',
+    component: 'AbovePrompt',
+    surface: 'terminal',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  })
 }

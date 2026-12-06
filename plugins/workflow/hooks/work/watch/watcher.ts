@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
 import { CliError } from '../cli'
-import { reachRepo } from '../forge'
+import { reachHost, readOrigin } from '../forge'
+import type { Origin } from '../origin'
+import { parseRepo } from '../origin'
 import { board, repaint } from '../state'
 import type { WatchPaths } from './files'
 import { readLedger, readRequest, removeLedger, watchPaths, writeLedger } from './files'
@@ -25,15 +27,42 @@ export function forceWatchPoll() {
   isForced = true
 }
 
+/** The checkout to read the origin of when the request names neither a repo nor a worktree. */
+function guessRoot(branch: string): string | null {
+  const repos = new Set(board.checkouts.map(checkout => checkout.repo))
+  const onBranch = board.checkouts.find(checkout => checkout.branch === branch)
+
+  return onBranch?.path ?? (repos.size === 1 ? (board.checkouts[0]?.path ?? null) : null)
+}
+
+/** The repository of the watched pull request: from the request's worktree, else its repo, else a checkout on the board. */
+async function originOf($: EngineInterface, request: WatchRequest): Promise<Origin> {
+  const named = parseRepo(request.repo)
+  const root = request.worktree === '' ? guessRoot(request.branch) : request.worktree
+  const isNamed = request.worktree === '' && request.repo !== ''
+
+  if (isNamed && named === null) throw new CliError('watch', `cannot read repo "${request.repo}"; write it as host/owner/repo`)
+
+  if (isNamed && named !== null) return named
+
+  if (root === null) throw new CliError('watch', 'no repository found; set worktree or repo in the request')
+
+  const origin = await readOrigin($, root)
+
+  if (origin === null) throw new CliError('watch', `no origin remote in ${root}`)
+
+  return origin
+}
+
 async function readSnapshot($: EngineInterface, request: WatchRequest): Promise<Snapshot> {
-  const root = board.checkouts[0]?.path ?? request.worktree
-  const reached = await reachRepo($, root)
+  const origin = await originOf($, request)
+  const forge = await reachHost($, origin.host)
 
-  if (reached === null) throw new CliError('watch', 'no gh or tea login reaches the origin remote')
+  if (forge === null) throw new CliError('watch', `${origin.host}: no gh or tea login for this host`)
 
-  if (reached.forge.kind === 'github') return readGitHubSnapshot($, reached.origin, request.number)
+  if (forge.kind === 'github') return readGitHubSnapshot($, origin, request.number)
 
-  return readForgejoSnapshot($, reached.origin, reached.forge.login, request.number)
+  return readForgejoSnapshot($, origin, forge.login, request.number)
 }
 
 function isDue(ledger: Ledger | null, now: number): boolean {

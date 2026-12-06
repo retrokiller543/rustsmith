@@ -7,7 +7,10 @@ export const OWN_POST_MARKER = '<!-- workflow:watch-pr -->'
 export type WatchRequest = {
   number: number
   branch: string
+  /** The checkout the pull request's branch lives in, absolute; empty when the request names none. */
   worktree: string
+  /** The repository as `host/owner/repo` or a remote URL, for a pull request with no local checkout; empty when not given. */
+  repo: string
   handledThrough?: number
   pending?: unknown[]
 }

@@ -7,14 +7,17 @@ import { findForgejoLogin, readForgejo } from './forgejo'
 import { isGitHub, readGitHub } from './github'
 import type { Origin } from './origin'
 import { parseOrigin } from './origin'
-import type { BranchTip, ForgeStatus, PullRequest, ReviewState } from './state'
-import { board, repaint } from './state'
+import type { BranchTip, Checkout, ForgeStatus, PullRequest, ReviewState } from './state'
+import { board, checkoutsByRepo, repaint } from './state'
 
 /** The forge an origin host resolved to, and how to reach it. */
 type Detected = Reachable | { kind: 'unknown' }
 
 /** A forge the sidebar can read, with what reading it needs. */
 export type Reachable = { kind: 'github' } | { kind: 'forgejo'; login: ForgejoLogin }
+
+/** One repository's forge read: its status, and its pull requests by branch unless the read failed. */
+type RepoRead = { status: ForgeStatus; byBranch: Map<string, PullRequest> | null }
 
 const RANK: Record<ReviewState, number> = { open: 0, draft: 0, merged: 1, closed: 2 }
 const detected = new Map<string, Detected>()
@@ -77,42 +80,52 @@ export async function readOrigin($: EngineInterface, root: string): Promise<Orig
   return url === null ? null : parseOrigin(url)
 }
 
-export async function reachRepo($: EngineInterface, root: string): Promise<{ origin: Origin; forge: Reachable } | null> {
-  const origin = await readOrigin($, root)
-  const forge = origin === null ? null : await detect($, origin.host)
+/** The forge serving `host`, or null when neither a gh nor a tea login reaches it. */
+export async function reachHost($: EngineInterface, host: string): Promise<Reachable | null> {
+  const forge = await detect($, host)
 
-  return origin === null || forge === null || forge.kind === 'unknown' ? null : { origin, forge }
+  return forge.kind === 'unknown' ? null : forge
 }
 
-async function readBoard($: EngineInterface, root: string, tips: readonly BranchTip[]): Promise<ForgeStatus> {
-  const origin = await readOrigin($, root)
+async function readRepo($: EngineInterface, repo: string, checkouts: readonly Checkout[]): Promise<RepoRead> {
+  const origin = await readOrigin($, repo)
   const forge = origin === null ? null : await detect($, origin.host)
-  const branches = tips.map(tip => tip.name)
-
-  if (origin === null || forge === null) return { kind: 'no-origin' }
-
-  if (forge.kind === 'unknown') return { kind: 'unknown-host', host: origin.host }
-
-  try {
-    board.pullRequests = pickPerBranch(await readFrom($, forge, origin, tips), branches)
-  } catch (error) {
-    const message = error instanceof CliError ? error.message : 'read failed'
-
-    return { kind: 'error', forge: forge.kind, message }
-  }
-
-  return { kind: 'ok', forge: forge.kind, readAt: Date.now() }
-}
-
-async function poll($: EngineInterface) {
-  const root = board.checkouts[0]
-  const tips = board.checkouts.flatMap(checkout =>
+  const tips: BranchTip[] = checkouts.flatMap(checkout =>
     checkout.branch === null ? [] : [{ name: checkout.branch, head: checkout.head }],
   )
 
-  if (root === undefined) return
+  if (origin === null || forge === null) return { status: { kind: 'no-origin' }, byBranch: null }
 
-  board.forge = await readBoard($, root.path, tips)
+  if (forge.kind === 'unknown') return { status: { kind: 'unknown-host', host: origin.host }, byBranch: null }
+
+  try {
+    const byBranch = pickPerBranch(await readFrom($, forge, origin, tips), tips.map(tip => tip.name))
+
+    return { status: { kind: 'ok', forge: forge.kind, readAt: Date.now() }, byBranch }
+  } catch (error) {
+    const message = error instanceof CliError ? error.message : 'read failed'
+
+    return { status: { kind: 'error', forge: forge.kind, message }, byBranch: null }
+  }
+}
+
+async function poll($: EngineInterface) {
+  const reads = await Promise.all(
+    [...checkoutsByRepo()].map(async ([repo, checkouts]) => ({ repo, checkouts, read: await readRepo($, repo, checkouts) })),
+  )
+  const pullRequests = new Map<string, PullRequest>()
+
+  for (const { checkouts, read } of reads) {
+    for (const checkout of checkouts) {
+      const fresh = checkout.branch === null ? undefined : read.byBranch?.get(checkout.branch)
+      const pullRequest = read.byBranch === null ? board.pullRequests.get(checkout.path) : fresh
+
+      if (pullRequest !== undefined) pullRequests.set(checkout.path, pullRequest)
+    }
+  }
+
+  board.forge = new Map(reads.map(({ repo, read }) => [repo, read.status]))
+  board.pullRequests = pullRequests
   repaint($)
 }
 
