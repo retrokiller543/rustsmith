@@ -110,6 +110,21 @@ test('only the person records grants, and never on the default branch', async ($
   expect(await grants($, 'add merge pr 12')).toMatch(/^Not granted: action must be one of/)
 })
 
+// The engine accepts only a string, an array or nothing as the `result` of a plugin's tool, which the
+// test engine does not check.
+test('the grant tools answer with text', async ($, on) => {
+  fakeHost(on)
+  on('classic.PermissionRequest', () => ({ decision: { behavior: 'allow' } }))
+  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+
+  const granted = await $.tool.call({ tool: 'mcp__forge__grant', action: 'comment', target: 'pr', number: 12, note: 'reply on 12' })
+  const listed = await $.tool.call({ tool: 'mcp__forge__grants' })
+
+  expect(granted.result).toMatch(/^Granted G1: comment on /)
+  expect(listed.result).toMatch(/G1/)
+  expect(typeof listed.result).toBe('string')
+})
+
 test('the pane lists grants and revokes one on a press', async ($, on) => {
   fakeHost(on)
   await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })

@@ -150,13 +150,11 @@ export const register: Register = on => {
 
     await refreshStatus($)
 
-    return { result: grant, content: [{ type: 'text', text: `Granted ${grant.id}: ${describeGrant(grant)}.` }] }
+    return { result: `Granted ${grant.id}: ${describeGrant(grant)}.` }
   })
 
   on('tool.run', { tool: LIST_NAME }, async $ => {
-    const current = await readBook($)
-
-    return { result: current.grants, content: [{ type: 'text', text: listText(current) }] }
+    return { result: listText(await readBook($)) }
   })
 
   on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
