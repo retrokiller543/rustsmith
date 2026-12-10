@@ -13,8 +13,11 @@ export type Question = {
 /** The open questions of the session and the next question number. */
 export type QuestionBook = { next: number; open: Question[] }
 
+/** An answer the person wrote in the Needs you tab and has not sent yet, keyed by the item it answers. */
+export type Draft = { key: string; answer: string }
+
 declare module 'claude-code' {
   interface PluginState {
-    workflow: { questions: QuestionBook }
+    workflow: { questions: QuestionBook; drafts: Draft[] }
   }
 }

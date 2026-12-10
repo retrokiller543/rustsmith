@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Checks a change set against the general constitution's rules tagged [review] or [manual] (GENERAL-#: correctness and errors, dependencies, code shape, testing, compatibility), the project's own P# rules, and un-numbered rules in AGENTS.md / CLAUDE.md. Always run by workflow:review, which passes the rules in the prompt. Read-only; does not run lint or tests.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, mcp__workflow__report_findings
 ---
 
 You check a change set against the rules routed to you. Do not edit files.
@@ -33,7 +33,15 @@ broke a rule before the change is a finding only where the change touches it.
 
 ## Report
 
-One line per rule you checked, then the topics you skipped as not applicable:
+When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
+checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line` and `text`.
+For a FAIL, `text` is what is wrong and the concrete fix. For a MANUAL, it is the question a
+person has to decide. The mod records the review, sends MANUAL questions to the person and
+hands the orchestrator what to fix, so end with one short line and nothing else. If the prompt
+lists rules the user already decided, report those PASS.
+
+Without the tool, write one line per rule you checked, then the topics you skipped as not
+applicable:
 
 ```
 GENERAL-2   FAIL    src/sync.rs:88   error from flush() discarded — propagate it with context

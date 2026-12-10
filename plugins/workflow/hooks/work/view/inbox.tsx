@@ -1,8 +1,13 @@
-import type { InboxItem, InboxKind } from '../inbox'
+import type { Draft } from '../../../types'
+import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Elements, Tone } from './shared'
 
-/** What the tab's controls do with an item. */
-export type InboxActions = { answer: (item: InboxItem, answer: string) => void; dismiss: (item: InboxItem) => void }
+/** What the tab's controls do: draft an answer to an item, send every draft as one message, or drop them. */
+export type InboxActions = {
+  draft: (item: InboxItem, answer: string) => void
+  send: () => void
+  discard: () => void
+}
 
 const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   question: { mark: '?', tone: 'warning', name: 'question' },
@@ -12,11 +17,15 @@ const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   plan: { mark: '?', tone: 'warning', name: 'plan question' },
 }
 
-function slug(key: string): string {
+export function slug(key: string): string {
   return key.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 80)
 }
 
-function itemBlock({ Box, Text, Button, Input }: Elements, item: InboxItem, actions: InboxActions) {
+function label(shorthand: string): string {
+  return shorthand.charAt(0).toUpperCase() + shorthand.slice(1)
+}
+
+function itemBlock({ Box, Text, Button, Input }: Elements, item: InboxItem, answer: string | undefined, actions: InboxActions) {
   const look = LABEL[item.kind]
   const id = slug(item.key)
   const heading = [look.name, item.branch].filter(part => part !== null).join(' · ')
@@ -29,27 +38,54 @@ function itemBlock({ Box, Text, Button, Input }: Elements, item: InboxItem, acti
       </Box>
       <Text bold>{`  ${item.title}`}</Text>
       {item.detail !== '' && <Text dimColor>{`  ${item.detail}`}</Text>}
-      {item.options.length > 0 && (
+      {answer !== undefined && (
         <Box>
-          {item.options.map((option, index) => (
-            <Button key={`option-${id}-${index}`} label={option} onPress={() => actions.answer(item, option)} />
+          <Text color="success">{`  → ${answer}`}</Text>
+          <Button key={`undo-${id}`} label="Undo" onPress={() => actions.draft(item, '')} />
+        </Box>
+      )}
+      {item.shorthands.length > 0 && (
+        <Box>
+          {item.shorthands.map((shorthand, index) => (
+            <Button key={`short-${id}-${index}`} label={label(shorthand)} onPress={() => actions.draft(item, shorthand)} />
           ))}
         </Box>
       )}
-      <Input key={`answer-${id}`} placeholder="Answer…" submitLabel="Send" onSubmit={value => actions.answer(item, value)} />
-      {item.questionId !== null && <Button key={`dismiss-${id}`} label="Dismiss" onPress={() => actions.dismiss(item)} />}
+      <Input
+        key={`answer-${id}`}
+        placeholder={answer === undefined ? 'Answer in your own words…' : 'Replace the answer…'}
+        submitLabel="Keep"
+        onSubmit={value => actions.draft(item, value)}
+      />
     </Box>
   )
 }
 
-/** The Needs you tab: every question, decision and approval waiting on the person, each answerable in place. */
-export function drawInbox(elements: Elements, items: readonly InboxItem[], actions: InboxActions) {
+function sendBar({ Box, Text, Button }: Elements, ready: number, waiting: number, actions: InboxActions) {
+  if (ready === 0) return <Text dimColor>{`${waiting} waiting. Answers are kept here until you send them together.`}</Text>
+
+  return (
+    <Box key="send-bar" flexDirection="column" marginBottom={1}>
+      <Text bold color="success">{`${ready} of ${waiting} answered`}</Text>
+      <Box>
+        <Button key="send" label={`Send ${ready} answer${ready === 1 ? '' : 's'}`} onPress={actions.send} />
+        <Button key="discard" label="Discard" onPress={actions.discard} />
+      </Box>
+    </Box>
+  )
+}
+
+/** The Needs you tab: everything waiting on the person, answered one by one and sent as one message. */
+export function drawInbox(elements: Elements, items: readonly InboxItem[], drafts: readonly Draft[], actions: InboxActions) {
   const { Box, Text } = elements
+  const answerOf = (item: InboxItem) => drafts.find(draft => draft.key === item.key)?.answer
+  const ready = items.filter(item => answerOf(item) !== undefined).length
 
   return (
     <Box flexDirection="column">
       {items.length === 0 && <Text dimColor>Nothing needs you right now.</Text>}
-      {items.map(item => itemBlock(elements, item, actions))}
+      {items.length > 0 && sendBar(elements, ready, items.length, actions)}
+      {items.map(item => itemBlock(elements, item, answerOf(item), actions))}
     </Box>
   )
 }

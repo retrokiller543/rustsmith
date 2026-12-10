@@ -1,0 +1,198 @@
+import type { Decision } from '../decisions'
+import { reviewKey } from '../decisions'
+import type { ResultStatus, ReviewResult } from '../records'
+import { readResult, STATUSES } from '../records'
+
+/** How a verification tool fared: it ran, it could not run, or the project has none. */
+export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
+
+/** One verification tool of a review, as `review.json` lists it. */
+export type ToolRun = { name: string; command: string | null; status: ToolStatus; text: string | null }
+
+/** One call of `report_findings`: the lines it reports, the tools it ran, and which worktree it is about. */
+export type Report = { results: ReviewResult[]; tools: ToolRun[]; worktree: string | null; scope: string | null }
+
+/** `review.json` as the mod writes it. */
+export type ReviewFile = {
+  version: 1
+  branch: string | null
+  head: string
+  fingerprint: string
+  at: string
+  scope: string
+  verdict: 'clear' | 'failing' | 'empty'
+  results: ReviewResult[]
+  tools: ToolRun[]
+}
+
+const TOOL_STATUSES: readonly ToolStatus[] = ['ran', 'failed-to-run', 'absent']
+const DEFAULT_SCOPE = 'working tree'
+
+/** What the `report_findings` tool takes. */
+export const REPORT_SCHEMA = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      description: 'One entry per rule or tool finding you checked, passes included',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Rule ID (GENERAL-2, RUST-8, P3), a labelled rule, or tool:<name> lint id' },
+          status: { type: 'string', enum: [...STATUSES] },
+          file: { type: 'string' },
+          line: { type: 'integer' },
+          text: { type: 'string', description: 'For fail: what is wrong and the concrete fix. For manual: the question a person must decide' },
+          by: { type: 'string', description: 'Only for tool findings: tool:<name>' },
+        },
+        required: ['id', 'status'],
+      },
+    },
+    tools: {
+      type: 'array',
+      description: 'Verification tools the review ran (orchestrator only)',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          command: { type: 'string' },
+          status: { type: 'string', enum: [...TOOL_STATUSES] },
+          text: { type: 'string' },
+        },
+        required: ['name', 'status'],
+      },
+    },
+    worktree: { type: 'string', description: 'The worktree path reviewed, when it is not the current directory' },
+    scope: { type: 'string', description: 'working tree, commits <base>..<head>, or branch since <base>' },
+  },
+  required: ['findings'],
+} as const
+
+function readTool(raw: unknown): ToolRun | null {
+  const tool = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null
+  const status = TOOL_STATUSES.find(known => known === tool?.status)
+
+  if (tool === null || typeof tool.name !== 'string' || status === undefined) return null
+
+  return {
+    name: tool.name,
+    command: typeof tool.command === 'string' ? tool.command : null,
+    status,
+    text: typeof tool.text === 'string' ? tool.text : null,
+  }
+}
+
+/** Reads the tool's input; each finding without its own `by` is credited to `by`. */
+export function readReport(input: Record<string, unknown>, by: string): Report {
+  const findings = Array.isArray(input.findings) ? input.findings : []
+  const results = findings
+    .map(readResult)
+    .filter(result => result !== null)
+    .map(result => (result.by === '' ? { ...result, by } : result))
+
+  return {
+    results,
+    tools: Array.isArray(input.tools) ? input.tools.map(readTool).filter(tool => tool !== null) : [],
+    worktree: typeof input.worktree === 'string' && input.worktree !== '' ? input.worktree : null,
+    scope: typeof input.scope === 'string' && input.scope !== '' ? input.scope : null,
+  }
+}
+
+export function isDecided(result: ReviewResult, decisions: readonly Decision[]): boolean {
+  return decisions.some(decision => decision.key === reviewKey(result.id, result.file))
+}
+
+function isOpen(result: ReviewResult, decisions: readonly Decision[]): boolean {
+  if (result.status === 'manual') return !isDecided(result, decisions)
+
+  return result.status === 'fail' || result.status === 'not-checked'
+}
+
+function verdictOf(results: readonly ReviewResult[], tools: readonly ToolRun[], decisions: readonly Decision[]): ReviewFile['verdict'] {
+  if (results.length === 0 && tools.length === 0) return 'empty'
+
+  const isFailing = results.some(result => isOpen(result, decisions)) || tools.some(tool => tool.status === 'failed-to-run')
+
+  return isFailing ? 'failing' : 'clear'
+}
+
+/** The worktree state a review describes. */
+export type ReviewState = { branch: string | null; head: string; fingerprint: string; at: string }
+
+/**
+ * Folds a report into the last review of the same worktree state: each reporter's lines and each
+ * tool replace their earlier ones, so parallel reviewers build one record. A record of another
+ * state is dropped.
+ */
+export function mergeReview(previous: ReviewFile | null, report: Report, state: ReviewState, decisions: readonly Decision[]): ReviewFile {
+  const isSameState = previous !== null && previous.head === state.head && previous.fingerprint === state.fingerprint
+  const base = isSameState ? previous : null
+  const reporters = new Set(report.results.map(result => result.by))
+  const reportedTools = new Set(report.tools.map(tool => tool.name))
+  const results = [...(base?.results ?? []).filter(result => !reporters.has(result.by)), ...report.results]
+  const tools = [...(base?.tools ?? []).filter(tool => !reportedTools.has(tool.name)), ...report.tools]
+
+  return {
+    version: 1,
+    ...state,
+    scope: report.scope ?? base?.scope ?? DEFAULT_SCOPE,
+    verdict: verdictOf(results, tools, decisions),
+    results,
+    tools,
+  }
+}
+
+export function readReviewFile(raw: unknown): ReviewFile | null {
+  const file = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null
+
+  if (file === null || file.version !== 1 || typeof file.head !== 'string' || typeof file.fingerprint !== 'string') return null
+
+  const report = readReport({ findings: file.results, tools: file.tools }, '')
+
+  return {
+    version: 1,
+    branch: typeof file.branch === 'string' ? file.branch : null,
+    head: file.head,
+    fingerprint: file.fingerprint,
+    at: typeof file.at === 'string' ? file.at : '',
+    scope: typeof file.scope === 'string' ? file.scope : DEFAULT_SCOPE,
+    verdict: 'empty',
+    results: report.results,
+    tools: report.tools,
+  }
+}
+
+function where(result: ReviewResult): string {
+  if (result.file === null) return ''
+
+  return result.line === null ? ` ${result.file}` : ` ${result.file}:${result.line}`
+}
+
+function line(result: ReviewResult): string {
+  return `- ${result.id}${where(result)}${result.text === '' ? '' : ` — ${result.text}`}`
+}
+
+function count(results: readonly ReviewResult[], status: ResultStatus): number {
+  return results.filter(result => result.status === status).length
+}
+
+/**
+ * What the orchestrator gets instead of a reviewer's own report: what to fix, and only that the
+ * user holds the rest. Manual questions are not repeated; they went to the user.
+ */
+export function workOrder(by: string, branch: string | null, results: readonly ReviewResult[], decisions: readonly Decision[]): string {
+  const failing = results.filter(result => result.status === 'fail')
+  const unchecked = results.filter(result => result.status === 'not-checked')
+  const waiting = results.filter(result => result.status === 'manual' && !isDecided(result, decisions))
+  const summary = `${by} reviewed ${branch ?? 'the worktree'}: ${failing.length} to fix, ${count(results, 'pass')} pass.`
+  const sections = [
+    summary,
+    failing.length > 0 ? ['Fix these:', ...failing.map(line)].join('\n') : 'Nothing to fix.',
+    unchecked.length > 0 ? ['Not checked:', ...unchecked.map(line)].join('\n') : null,
+    waiting.length > 0
+      ? `${waiting.length} question${waiting.length === 1 ? '' : 's'} went to the user's Needs you tab (${waiting.map(result => result.id).join(', ')}). The Review step stays open until their answers arrive as a message. Do not ask them yourself.`
+      : null,
+  ]
+
+  return sections.filter(section => section !== null).join('\n\n')
+}

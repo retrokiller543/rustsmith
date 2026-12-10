@@ -11,9 +11,10 @@ without asking the session. The records are state, not history: each run replace
 
 | File | Writer | Holds |
 |---|---|---|
-| `review.json` | `workflow:review` | the last review of this worktree |
+| `review.json` | the `/work` mod from `report_findings` calls, else `workflow:review` | the last review of this worktree |
 | `gate.json` | `workflow:review-gate` | the last gate: its state and the findings ledger |
 | `review-findings.md` | `workflow:review-gate` | the same ledger as a table, for people; regenerate it whenever `gate.json` changes |
+| `decisions.json` | the `/work` mod | the user's answers to manual review lines and gate rows |
 
 Write a file whole (to `<name>.tmp`, then `mv` over it), so a reader never sees half of
 one. Write JSON with two-space indentation.
@@ -96,3 +97,22 @@ longer matches the worktree is stale.
   `partially-resolved` or `not-addressed`.
 - Row IDs are `F1`, `F2`, … in the order the findings were logged; a finding the
   verification adds takes the next number.
+
+## decisions.json
+
+Written by the `/work` mod when the user sends answers from the **Needs you** tab. A newer
+answer to the same key replaces the older.
+
+```json
+{
+  "version": 1,
+  "decisions": [
+    { "key": "review:GENERAL-18:src/sync.rs", "kind": "review", "id": "GENERAL-18", "subject": "src/sync.rs",
+      "question": "new retry path has no test — decide whether it needs one", "answer": "fix it", "at": "2026-12-10T17:05:00Z" }
+  ]
+}
+```
+
+- `key`: `review:<rule id>:<file or empty>` or `gate:<row id>:<finding>`.
+- A decided manual line is not asked again: the mod tells each reviewer it starts what was
+  decided, and keeps a repeat off the tab and out of the verdict.

@@ -33,7 +33,8 @@ Refer to a rule by its ID (`GENERAL-2`, `RUST-8`, `P3`); an un-numbered conventi
 and a short label, e.g. `AGENTS.md: typed errors`. Each rule's enforcement tag says who
 checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by the user. To put a question to them without blocking work
 that doesn't depend on it, call `mcp__workflow__ask_user`. It shows in the `/work` **Needs you**
-tab with a push notification, and the answer comes back as `Answer to Q<n> (…): …`.
+tab with a push notification. The user's answers come back together in one message, one line
+per item, such as `- Q3 ("…"): …`.
 
 ## Choose a tier
 

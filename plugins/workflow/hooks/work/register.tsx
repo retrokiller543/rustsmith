@@ -1,9 +1,11 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import { INBOX_PANE, noticeInbox, registerAskHooks, registerAskTools } from './ask'
+import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
+import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { refreshLocal, rememberStart } from './local'
-import { forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
+import { checkoutAt } from './state'
+import { checkoutIn, forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { drawBand, isBandWanted } from './view/band'
 import { drawReview } from './view/review'
 import { drawTasks } from './view/tasks'
@@ -68,7 +70,7 @@ export const register: Register = on => {
     })
     void refreshEverything($).catch(ignore)
     startTimers($)
-    await registerAskTools($).catch(ignore)
+    await registerInboxTools($).catch(ignore)
 
     return result
   }).catch(($, e, next) => next(e))
@@ -89,19 +91,25 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     const tier = tierOf(e.subagentType)
-    const result = await next(e)
+    const reviewed = isReviewer(e.subagentType) ? checkoutIn(e.prompt) : null
+    const note = reviewed === null ? null : decidedNote(checkoutAt(reviewed)?.records.decisions ?? [])
+    const result = await next(note === null ? e : { ...e, prompt: `${e.prompt}\n\n${note}` })
 
     if (tier !== null && result.agentId !== undefined) {
       runStarted($, result.agentId, tier, e, result.model ?? e.model ?? e.parentModel)
     }
 
+    if (isReviewer(e.subagentType) && result.agentId !== undefined) reviewerStarted(result.agentId, e.subagentType, reviewed)
+
     return result
   }).catch(($, e, next) => next(e))
 
   on('agent.report', async ($, e, next) => {
+    const order = takeOrder(e.agentId)
+
     runEnded($, e.agentId, e.status)
 
-    return next(e)
+    return next(order === null ? e : { ...e, text: order })
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
@@ -128,7 +136,7 @@ export const register: Register = on => {
     return result
   })
 
-  registerAskHooks(on)
+  registerInboxHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, ($, e) => drawReview($.ui.resolve(e)))
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))

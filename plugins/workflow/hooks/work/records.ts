@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
-const RECORDS_DIR = '.tasks'
-const DETACHED = 'detached'
-const TIMEOUT_MS = 20_000
+import type { Decision } from './decisions'
+import { readDecisions } from './decisions'
+import { capture, readJson, recordsDir } from './record-files'
 
 /** How one rule or tool finding of a review came out. */
 export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked'
@@ -48,13 +48,14 @@ export type GateRecord = {
 /** Whether a record still describes the worktree: the same commit and the same uncommitted change. */
 export type Freshness = 'current' | 'stale' | 'unknown'
 
-/** A worktree's review and gate records, each with whether it is still current. */
+/** A worktree's review and gate records, each with whether it is still current, and the person's decisions on them. */
 export type Records = {
   review: (ReviewRecord & { freshness: Freshness }) | null
   gate: (GateRecord & { freshness: Freshness }) | null
+  decisions: Decision[]
 }
 
-const STATUSES: readonly ResultStatus[] = ['fail', 'manual', 'pass', 'not-checked']
+export const STATUSES: readonly ResultStatus[] = ['fail', 'manual', 'pass', 'not-checked']
 const VERDICTS: readonly ReviewRecord['verdict'][] = ['clear', 'failing', 'empty']
 const GATE_STATES: readonly GateState[] = ['ledger', 'fixing', 'verifying', 'pass', 'blocked']
 
@@ -70,11 +71,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | nul
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : null
 }
 
-export function recordsDir(worktree: string, branch: string | null): string {
-  return `${worktree}/${RECORDS_DIR}/${branch === null ? DETACHED : branch.replaceAll('/', '+')}`
-}
-
-function readResult(raw: unknown): ReviewResult | null {
+export function readResult(raw: unknown): ReviewResult | null {
   const status = isRecord(raw) ? oneOf(raw.status, STATUSES) : null
 
   if (!isRecord(raw) || status === null || typeof raw.id !== 'string') return null
@@ -135,24 +132,6 @@ export function parseGate(raw: unknown): GateRecord | null {
   }
 }
 
-async function readJson($: EngineInterface, path: string): Promise<unknown> {
-  try {
-    return JSON.parse(await $.fs.read(path)) as unknown
-  } catch {
-    return null
-  }
-}
-
-async function capture($: EngineInterface, argv: readonly string[], cwd: string): Promise<string | null> {
-  try {
-    const run = await $.process.run(argv, { cwd, timeoutMs: TIMEOUT_MS })
-
-    return run.exitCode === 0 && !run.isStdoutTruncated ? run.stdout : null
-  } catch {
-    return null
-  }
-}
-
 /** The worktree's fingerprint as `records.md` defines it: SHA-256 of the binary diff against HEAD followed by the untracked file list. */
 export async function fingerprint($: EngineInterface, worktree: string): Promise<string | null> {
   const diff = await capture($, ['git', 'diff', 'HEAD', '--binary'], worktree)
@@ -184,5 +163,6 @@ export async function readRecords($: EngineInterface, worktree: string, branch: 
   return {
     review: review === null ? null : { ...review, freshness: freshnessOf(review, head, print) },
     gate: gate === null ? null : { ...gate, freshness: freshnessOf(gate, head, print) },
+    decisions: await readDecisions($, worktree, branch),
   }
 }

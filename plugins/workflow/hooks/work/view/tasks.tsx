@@ -1,15 +1,19 @@
+import { waitingInReview } from '../inbox/collect'
 import type { Checkout, PlanTask, Run } from '../state'
 import { board } from '../state'
 import { type Elements, type Tone, RUN_TONE, runsIn } from './shared'
 
-/** Where a task stands: ticked, being built, ready to start, or waiting on another task. */
-type TaskState = 'done' | 'running' | 'ready' | 'waiting'
+/** Where a task stands: ticked, being built, ready to start, waiting on another task, or waiting on the person. */
+type TaskState = 'done' | 'running' | 'ready' | 'waiting' | 'you'
+
+const REVIEW_TASK = 'Review'
 
 const LOOK: Record<TaskState, { mark: string; tone: Tone | undefined }> = {
   done: { mark: '✓', tone: 'success' },
   running: { mark: '●', tone: 'warning' },
   ready: { mark: '○', tone: undefined },
   waiting: { mark: '·', tone: undefined },
+  you: { mark: '◆', tone: 'warning' },
 }
 
 function runFor(task: PlanTask, runs: readonly Run[]): Run | null {
@@ -18,23 +22,26 @@ function runFor(task: PlanTask, runs: readonly Run[]): Run | null {
   return matching.find(run => run.status === 'running') ?? matching[matching.length - 1] ?? null
 }
 
-function stateOf(task: PlanTask, tasks: readonly PlanTask[], run: Run | null): TaskState {
+function stateOf(task: PlanTask, tasks: readonly PlanTask[], run: Run | null, onYou: number): TaskState {
   const isWaiting = task.dependsOn.some(id => tasks.find(other => other.id === id)?.done === false)
 
   if (task.done) return 'done'
+
+  if (task.id === REVIEW_TASK && onYou > 0) return 'you'
 
   if (run?.status === 'running') return 'running'
 
   return isWaiting ? 'waiting' : 'ready'
 }
 
-function taskRow({ Box, Text }: Elements, task: PlanTask, tasks: readonly PlanTask[], runs: readonly Run[]) {
+function taskRow({ Box, Text }: Elements, task: PlanTask, tasks: readonly PlanTask[], runs: readonly Run[], onYou: number) {
   const run = runFor(task, runs)
-  const state = stateOf(task, tasks, run)
+  const state = stateOf(task, tasks, run, onYou)
   const look = LOOK[state]
   const details = [
     task.tier === 'standard' ? null : task.tier,
     state === 'waiting' ? `after ${task.dependsOn.join(', ')}` : null,
+    state === 'you' ? `waiting on you (${onYou})` : null,
   ].filter(part => part !== null)
 
   return (
@@ -65,7 +72,7 @@ function planBlock(elements: Elements, checkout: Checkout) {
         <Text bold={checkout.isCurrent}>{checkout.branch ?? '(detached HEAD)'}</Text>
         <Text dimColor>{`  ${plan.slug} · ${plan.done}/${plan.total}`}</Text>
       </Box>
-      {plan.tasks.map(task => taskRow(elements, task, plan.tasks, runsIn(checkout.path)))}
+      {plan.tasks.map(task => taskRow(elements, task, plan.tasks, runsIn(checkout.path), waitingInReview(checkout)))}
     </Box>
   )
 }

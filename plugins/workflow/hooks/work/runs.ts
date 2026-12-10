@@ -22,7 +22,7 @@ export function tierOf(subagentType: string): Tier | null {
   return TIER_BY_AGENT[name] ?? null
 }
 
-function checkoutIn(prompt: string): string | null {
+export function checkoutIn(prompt: string): string | null {
   const named = WORKTREE_LINE.exec(prompt)?.[1]
   const byLength = [...board.checkouts].sort((a, b) => b.path.length - a.path.length)
 

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Question, QuestionBook } from '../../types'
+import type { Question, QuestionBook } from '../../../types'
 
 export const EMPTY_QUESTIONS: QuestionBook = { next: 1, open: [] }
 export const questions = atom({ plugin: 'workflow', key: 'questions' } as const, EMPTY_QUESTIONS)
