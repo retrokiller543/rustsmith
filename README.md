@@ -168,10 +168,9 @@ plugins/workflow/hooks/work/  the /work sidebar (hooks module and its tests)
 
 ## Editing
 
-- Core rules that always apply go in `plugins/rust-core/skills/rust/SKILL.md`; keep it short. Each one also
-  gets a numbered, tagged rule in `plugins/rust-core/skills/constitution/SKILL.md` (next free `RUST-`
-  number; see `rules:author`). Detail
-  goes in `references/`. Niche topics get their own skill.
+- Core rules that always apply go in `plugins/rust-core/skills/rust/SKILL.md`; keep it short. Each one
+  also gets a numbered, tagged rule in `plugins/rust-core/skills/constitution/SKILL.md` (the next
+  free `RUST-` number; see `rules:author`). Detail goes in `references/`. Niche topics get their own skill.
 - `rust-core` holds everyday Rust and works alone. When it names an optional skill, make clear that
   the skill may be absent.
 - Every other Rust plugin declares `rust-core` as a dependency; `workflow` depends on `forge`. Across plugins, name the skill; relative
