@@ -1,0 +1,7 @@
+{
+  "name": "issues",
+  "description": "Host-neutral issue flows on GitHub and Forgejo - read an issue in full, comment, change its status, labels and assignee, create a well-formed bug or task, and break an issue into sub-issues.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith",
+  "dependencies": ["forge"]
+}
