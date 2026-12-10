@@ -15,7 +15,7 @@ checked against the rules) and **pieces** (tasks sized for one implementer each)
 
 ## Understand the request
 
-With an issue, load `workflow:forge` and read it completely: body, comments, linked and
+With an issue, load `forge:forge` and read it completely: body, comments, linked and
 parent issues. Its acceptance criteria become the plan's.
 
 With a description, take it as stated and ask once whether an issue exists; having none
@@ -41,9 +41,8 @@ open questions or in its own plan.
 
 ## Pick the branch and checkout
 
-Each plan is tied to one branch. Name it the way the project does (its instructions,
-`CONTRIBUTING.md`, or the pattern in `git branch -a`); failing that, use
-`<type>/<issue>-<slug>` or `<type>/<slug>` with a Conventional Commits type.
+Each plan is tied to one branch, named and based as `forge:git` describes (the project's
+own instructions or branch pattern win).
 
 - Already on it: stay.
 - Not on it: do not switch the main checkout. Work in a worktree instead. With neither

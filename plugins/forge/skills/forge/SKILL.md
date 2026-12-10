@@ -42,6 +42,9 @@ requests on the head commit when the branch name fails.
 
 ## Writing
 
+Branch names, commit messages, pull request titles and the issue-closing line follow
+`forge:git`.
+
 Nothing is written to the forge, and nothing is pushed, without the user approving the
 exact text first: a pull request's title and body, a comment, a review reply, a label.
 
