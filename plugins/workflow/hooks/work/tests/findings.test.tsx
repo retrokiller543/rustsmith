@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, NO_FORGE, ROOT, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { fakeHost, NO_FORGE, ROOT, sha256, startSession, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
 import { openInbox, titles } from './inbox-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -12,13 +12,15 @@ const FINDINGS = [
   { id: 'GENERAL-13', status: 'pass' },
 ]
 
-function host(on: TestOn, files: Record<string, string> = {}) {
+function host(on: TestOn, files: Record<string, string> = {}, extra: Partial<Host> = {}) {
   return fakeHost(on, {
+    ...extra,
     commands: {
       ...NO_FORGE,
       'git rev-parse --path-format=absolute --git-common-dir': { stdout: `${ROOT}/.git\n` },
       'git diff HEAD --binary': { stdout: 'diff' },
       'git ls-files --others': { stdout: '' },
+      ...extra.commands,
     },
     heads: { [TREE]: 'abc' },
     files: { [EXCLUDE]: '# git ls-files --others --exclude-from=.git/info/exclude\n', ...files },
@@ -126,4 +128,48 @@ test('an implementer is not treated as a reviewer and keeps its own report', asy
   await spawnReviewer($, 'workflow:implementer')
 
   expect((await finish($)).text).toBe('GENERAL-2 FAIL …\nGENERAL-18 MANUAL …')
+})
+
+test('the fingerprint of a record leaves the questions files and their temporary files out', async ($, on) => {
+  const excludes = ' -- . :(exclude)docs/plans/*/questions.md* :(exclude)docs/plans/questions/'
+  const trace = host(on, {}, {
+    commands: {
+      'git ls-files --others --exclude-standard': { stdout: 'docs/plans/2026-12-05-tz/questions.md.tmp\n' },
+      [`git ls-files --others --exclude-standard${excludes}`]: { stdout: '' },
+    },
+  })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  await spawnReviewer($)
+  await report($, { findings: FINDINGS }, 'a1')
+
+  expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').fingerprint).toBe(await sha256('diff'))
+})
+
+test('a record whose write is cut short leaves no temporary file behind', async ($, on) => {
+  const trace = host(on, {}, { torn: [RECORDS] })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  await spawnReviewer($)
+
+  const reported = await report($, { findings: FINDINGS }, 'a1')
+
+  expect(JSON.stringify(reported)).toContain('report_findings failed')
+  expect(trace.files.has(`${REVIEW}.tmp`)).toBe(false)
+})
+
+test('a record whose move fails leaves no temporary file behind and the report says it failed', async ($, on) => {
+  const trace = host(on, {}, { unmovable: [RECORDS] })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  await spawnReviewer($)
+
+  const reported = await report($, { findings: FINDINGS }, 'a1')
+
+  expect(JSON.stringify(reported)).toContain('report_findings failed')
+  expect(trace.files.has(`${REVIEW}.tmp`)).toBe(false)
+  expect(trace.files.has(REVIEW)).toBe(false)
 })

@@ -135,10 +135,13 @@ export function parseGate(raw: unknown): GateRecord | null {
   }
 }
 
-/** The worktree's fingerprint as `records.md` defines it: SHA-256 of the binary diff against HEAD followed by the untracked file list. */
+/** Pathspecs that keep the questions files out of the fingerprint: the mod writes them without touching the code. */
+const QUESTION_PATHS = ['--', '.', ':(exclude)docs/plans/*/questions.md*', ':(exclude)docs/plans/questions/']
+
+/** The worktree's fingerprint as `records.md` defines it: SHA-256 of the binary diff against HEAD followed by the untracked file list, both without the questions files. */
 export async function fingerprint($: EngineInterface, worktree: string): Promise<string | null> {
-  const diff = await capture($, ['git', 'diff', 'HEAD', '--binary'], worktree)
-  const untracked = await capture($, ['git', 'ls-files', '--others', '--exclude-standard'], worktree)
+  const diff = await capture($, ['git', 'diff', 'HEAD', '--binary', ...QUESTION_PATHS], worktree)
+  const untracked = await capture($, ['git', 'ls-files', '--others', '--exclude-standard', ...QUESTION_PATHS], worktree)
 
   if (diff === null || untracked === null) return null
 

@@ -40,11 +40,24 @@ async function excludeRecords($: EngineInterface, worktree: string) {
   await $.fs.write(path, `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}${EXCLUDE_LINE}\n`)
 }
 
+/** Writes a file whole through a temporary one, so a reader never sees half of it; a failed write or move removes the temporary file and rejects with its own error; a failed removal is ignored, since the move's error is the one that matters. */
+export async function writeWhole($: EngineInterface, path: string, text: string) {
+  const temporary = `${path}.tmp`
+
+  await $.fs
+    .write(temporary, text)
+    .then(() => $.fs.rename(temporary, path))
+    .catch(async error => {
+      await $.fs.remove(temporary).catch(() => undefined)
+
+      throw error
+    })
+}
+
 /** Writes a record whole, through a temporary file, so a reader never sees half of one. */
 export async function writeRecord($: EngineInterface, worktree: string, branch: string | null, name: string, value: unknown) {
   const path = `${recordsDir(worktree, branch)}/${name}`
 
   await excludeRecords($, worktree).catch(() => undefined)
-  await $.fs.write(`${path}.tmp`, `${JSON.stringify(value, null, 2)}\n`)
-  await $.fs.rename(`${path}.tmp`, path)
+  await writeWhole($, path, `${JSON.stringify(value, null, 2)}\n`)
 }

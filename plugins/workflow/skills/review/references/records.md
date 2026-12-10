@@ -26,8 +26,13 @@ code moved on:
 
 ```bash
 git rev-parse HEAD
-{ git diff HEAD --binary; git ls-files --others --exclude-standard; } | shasum -a 256 | cut -d' ' -f1
+{ git diff HEAD --binary -- . ':(exclude)docs/plans/*/questions.md*' ':(exclude)docs/plans/questions/'
+  git ls-files --others --exclude-standard -- . ':(exclude)docs/plans/*/questions.md*' ':(exclude)docs/plans/questions/'
+} | shasum -a 256 | cut -d' ' -f1
 ```
+
+The excludes keep the `/work` mod's questions files out of the fingerprint: it writes them
+while a review or gate is open, and that must not make either stale.
 
 The first is `head`, the second `fingerprint`. A record whose `head` or `fingerprint` no
 longer matches the worktree is stale.

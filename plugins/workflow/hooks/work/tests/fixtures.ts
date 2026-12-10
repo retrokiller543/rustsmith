@@ -27,6 +27,22 @@ export type Host = {
   dirs?: Record<string, string[]>
   /** The folders holding a `.git`. */
   gitDirs?: string[]
+  /** Path prefixes whose writes fail. */
+  unwritable?: string[]
+  /** Path prefixes whose renames fail. */
+  unmovable?: string[]
+  /** Path prefixes whose reads fail although the file exists. */
+  unreadable?: string[]
+  /** Path prefixes whose writes store the text and then fail, as a write cut short does. */
+  torn?: string[]
+  /** A file whose first write fails without storing anything. */
+  flaky?: string
+  /** A message the switch of questions files fails with when read. */
+  brokenStore?: string
+  /** A message the session's directory fails with when read, so a refresh fails. */
+  brokenCwd?: string
+  /** Another session's change to a file: the first conditional write to the path misses, and the file then holds this text. */
+  concurrent?: { path: string; text: string; /** The write then rejects, as one that waited too long on another session's does, instead of answering a miss. */ rejects?: boolean }
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
@@ -72,18 +88,37 @@ function isUnder(path: string, root: string | null): boolean {
 
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const plans = host.plans ?? {}
+  const stored = new Map<string, unknown>()
+  const versions = new Map<string, number>()
+  let isRaced = false
+  let isFlaked = false
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
   const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [] }
+  const versionOf = (path: string) => (trace.files.has(path) ? (versions.get(path) ?? 1) : 0)
 
   on('command.register', () => ({ value: { command: 'work' } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__workflow__${e.name}` } }))
   on('clock.now', () => ({ value: 1_000 }))
+  on('store.get', (_, e) => {
+    if (host.brokenStore !== undefined && e.key.startsWith('workflow:questions-in-files:')) throw new Error(host.brokenStore)
+
+    return { value: stored.get(e.key) }
+  })
+  on('store.set', (_, e) => {
+    stored.set(e.key, e.value)
+
+    return { value: undefined }
+  })
   on('ui.notify', (_, e) => {
     trace.notifications.push(e.text)
 
     return { value: { isSent: true as const, channel: 'client' as const } }
   })
-  on('session.cwd', () => ({ value: host.cwd ?? TREE }))
+  on('session.cwd', () => {
+    if (host.brokenCwd !== undefined) throw new Error(host.brokenCwd)
+
+    return { value: host.cwd ?? TREE }
+  })
   on('session.id', () => ({ value: 's1' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.run', () => ({ text: '' }))
@@ -118,7 +153,14 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     return { value: names.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
-  on('fs.exists', (_, e) => ({ value: e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length)) }))
+  on('fs.exists', (_, e) => ({
+    value: trace.files.has(e.path) || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))),
+  }))
+  on('fs.stat', (_, e) => {
+    if (!trace.files.has(e.path)) throw new Error(`stat ${e.path} failed: ENOENT`)
+
+    return { value: { kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false, version: versionOf(e.path) } }
+  })
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('ui.toast', (_, e) => {
     trace.toasts.push(e.text)
@@ -131,11 +173,36 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     return { text: e.text }
   })
   on('fs.write', (_, e) => {
+    if ((host.unwritable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`read-only: ${e.path}`)
+
+    if (host.flaky === e.path && !isFlaked) {
+      isFlaked = true
+
+      throw new Error(`write ${e.path} failed: EBUSY`)
+    }
+
+    if (e.ifVersion !== undefined && host.concurrent?.path === e.path && !isRaced) {
+      isRaced = true
+      trace.files.set(e.path, host.concurrent.text)
+      versions.set(e.path, versionOf(e.path) + 1)
+
+      if (host.concurrent.rejects === true) throw new Error(`write ${e.path} failed: ELOCKED`)
+
+      return { value: { isSet: false, version: versionOf(e.path) } }
+    }
+
+    if (e.ifVersion !== undefined && e.ifVersion !== versionOf(e.path)) return { value: { isSet: false, version: versionOf(e.path) } }
+
+    versions.set(e.path, versionOf(e.path) + 1)
     trace.files.set(e.path, e.text)
 
-    return { value: undefined }
+    if ((host.torn ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`write ${e.path} failed: ENOSPC`)
+
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: versionOf(e.path) } }
   })
   on('fs.rename', (_, e) => {
+    if ((host.unmovable ?? []).some(prefix => e.to.startsWith(prefix))) throw new Error(`rename ${e.from} failed: EXDEV`)
+
     const moved = trace.files.get(e.from)
 
     if (moved === undefined) throw new Error(`no file ${e.from}`)
@@ -153,6 +220,8 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('fs.read', (_, e) => {
     const written = trace.files.get(e.path)
     const slug = Object.keys(plans).find(one => e.path === `${TREE}/docs/plans/${one}/plan.md`)
+
+    if (written !== undefined && (host.unreadable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`read ${e.path} failed: EBUSY`)
 
     if (written !== undefined) return { value: written }
 
@@ -188,13 +257,15 @@ export async function startSession($: TestEngine, cwd = TREE) {
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
 }
 
+/** Runs `/work` with the arguments in a full-screen composer; the text it answers. */
+export async function runWork($: TestEngine, args: string): Promise<string> {
+  const run = await $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
+
+  return run.text ?? ''
+}
+
 export async function openSidebar($: TestEngine) {
-  await $.command.run({
-    command: 'work',
-    args: '',
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: true, columns: 160 },
-  })
+  await runWork($, '')
 
   return $.ui.mount(PANE)
 }
@@ -209,12 +280,7 @@ export function mountBand($: TestEngine) {
 }
 
 export async function openTab($: TestEngine, tab: 'review' | 'tasks') {
-  await $.command.run({
-    command: 'work',
-    args: tab,
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: true, columns: 160 },
-  })
+  await runWork($, tab)
 
   return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
 }
@@ -231,4 +297,11 @@ export async function spawnImplementer($: TestEngine, prompt: string, descriptio
     background: false,
     fork: false,
   })
+}
+
+/** The SHA-256 of a text, as lowercase hex. */
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }

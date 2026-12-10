@@ -153,6 +153,16 @@ already waiting when the session starts or reloads is listed without a notificat
 `mcp__workflow__ask_user` to leave a question there without stopping. They keep working on what
 doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters.
 
+A question asked with a worktree is also written to the project, uncommitted: to
+`docs/plans/<plan>/questions.md` when the worktree has a plan, else to
+`docs/plans/questions/<branch>.md`. It is back in **Needs you** after a restart or in another
+session. Sending an answer adds an `Answered:` line under it, and `close_question` adds `Closed:`
+with its `reason`; the bullet is never deleted. A question asked without a worktree, or whose file
+cannot be written, lives in memory only and shows as "not saved". `/work questions off` does the
+same for every new question of the session's repository, `/work questions on` writes them again
+(the default) and `/work questions` alone says which; the setting persists across sessions, and
+questions already in files stay and still show.
+
 Answers wait in the tab until you press **Send**, so ten answers reach the agent as one message.
 **Let the agent decide** is the one-shot alternative: it sends the answers you drafted and hands every other open
 item to the agent, to decide from what it knows of the project and your past answers in

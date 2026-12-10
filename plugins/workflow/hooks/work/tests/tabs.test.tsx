@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { parsePlan } from '../plan'
 import { parseGate, parseReview, readResult } from '../records'
 import { briefOf } from '../view/shared'
-import { BRANCH, fakeHost, NO_FORGE, openTab, spawnImplementer, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, openTab, sha256, spawnImplementer, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
 
 const HEAD = '3f2c9e1'
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -54,12 +54,6 @@ const GATE = {
     { id: 'F1', finding: 'GENERAL-2 error discarded', disposition: 'fixed', verification: 'resolved' },
     { id: 'F2', finding: 'GENERAL-18 retry untested', disposition: 'needs-decision', verification: null },
   ],
-}
-
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** What openReview writes into the records: a stale fingerprint, or other findings or gate rows. */

@@ -24,7 +24,7 @@ test('ask_user and close_question answer with text, and the question reaches the
 
   const asked = await $.tool.call({ tool: 'mcp__workflow__ask_user', question: 'Which flag?' })
 
-  expect(asked.result).toBe('Asked as Q1; the person was notified. Carry on with what does not depend on it.')
+  expect(asked.result).toBe('Asked as Q1; the person was notified. It is not saved: lost if the session restarts. Carry on with what does not depend on it.')
 
   const ui = await openInbox($)
 
