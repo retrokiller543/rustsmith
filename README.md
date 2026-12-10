@@ -28,6 +28,7 @@ claude plugin install workflow@rustsmith
 claude plugin install forge@rustsmith
 claude plugin install rules@rustsmith
 claude plugin install issues@rustsmith
+claude plugin install pulls@rustsmith
 ```
 
 To enable a plugin for one project only, pass `--scope project`.
@@ -71,6 +72,10 @@ update.
 | `issues:issue` | reading an issue in full; commenting, closing, labels, assignee, parent and blocked-by links |
 | `issues:create-issue` | filing a bug, feature or task from a description or screenshot, after a duplicate check |
 | `issues:breakdown-issue` | deciding whether an issue needs sub-issues, then drafting and linking them |
+| `pulls:create-pr` | opening a pull request with a body from the issue, diff, review and gate |
+| `pulls:pr-comments` | reading and answering review threads, review bots included |
+| `pulls:review-pr` | helping review someone else's pull request: risk, parts to read, rules, findings |
+| `pulls:debug-ci` | why a GitHub or Forgejo Actions run is red, reproduced locally |
 | `workflow:watch-pr` | following a pull request until merged: review comments, red CI, cleanup |
 
 ## Workflow plugin

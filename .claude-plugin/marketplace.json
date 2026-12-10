@@ -47,6 +47,11 @@
       "name": "issues",
       "source": "./plugins/issues",
       "description": "Host-neutral issue flows on GitHub and Forgejo - read an issue in full, comment, change its status, labels and assignee, create a well-formed bug or task, and break an issue into sub-issues."
+    },
+    {
+      "name": "pulls",
+      "source": "./plugins/pulls",
+      "description": "Pull requests on GitHub and Forgejo - open one with a body built from the issue, diff and review, read and answer review threads (review bots included), help review someone else's pull request, and find out why CI is red."
     }
   ]
 }
