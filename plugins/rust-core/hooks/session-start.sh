@@ -19,7 +19,7 @@ is_rust_project() {
 
 if is_rust_project "${CLAUDE_PROJECT_DIR:-$PWD}"; then
     cat <<'MESSAGE'
-This is a Rust project. Before reading, writing or reviewing Rust code or Cargo manifests, load the `rust-core:rust` skill with the Skill tool.
+This is a Rust project. Before reading, writing or reviewing Rust code or Cargo manifests, load the `rust-core:rust` and `rust-core:constitution` skills with the Skill tool.
 Load these only when the task covers them: `rust-core:async`, `rust-core:sync-concurrency`, `rust-core:borrowing`, `rust-core:testing`.
 Other installed `rust-*` plugins add more skills; load those whose description matches the task.
 MESSAGE

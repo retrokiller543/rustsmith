@@ -6,7 +6,7 @@
     {
       "name": "rust-core",
       "source": "./plugins/rust-core",
-      "description": "Everyday Rust: core rules that always apply, plus skills for borrowing, async, thread concurrency and testing."
+      "description": "Everyday Rust: core rules that always apply, numbered as RUST-# with a reviewer, plus skills for borrowing, async, thread concurrency and testing."
     },
     {
       "name": "rust-ffi",
