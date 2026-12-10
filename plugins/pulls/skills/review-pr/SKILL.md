@@ -15,13 +15,14 @@ pull request unless the user asks, and then as `pulls:pr-comments` describes.
   (`pulls:pr-comments`).
 - The issue it closes or references, with its acceptance criteria (`issues:issue`, or
   `forge:forge`).
-- Code beyond the diff where needed. Check the pull request out in a separate worktree,
-  never by switching the user's checkout. GitHub and Forgejo both publish
+- Code beyond the diff where needed. Check the pull request out in a separate worktree
+  beside the project, never by switching the user's checkout and never inside the project
+  (editors index such a checkout as part of it). GitHub and Forgejo both publish
   `refs/pull/N/head`:
 
   ```bash
   git fetch origin pull/<N>/head:review/pr-<N>
-  git worktree add .claude/worktrees/review+pr-<N> review/pr-<N>
+  git worktree add ../<project>-worktrees/review+pr-<N> review/pr-<N>
   ```
 
   Remove both when done: `git worktree remove …` and `git branch -D review/pr-<N>`.
