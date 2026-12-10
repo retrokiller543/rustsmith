@@ -12,7 +12,10 @@ their questions and the final verification. A whole saved plan is run by
 `workflow:implement`, which calls back into this skill for each task.
 
 **Hard limits.** You and every implementer stay away from commit, push, stash, reset
-and pull requests. Design calls that belong to the user go to the user.
+and pull requests. The `/work` mod enforces this for implementers: every git or forge
+command of an implementer that is not a read-only one (status, diff, log, issue view and
+the like) goes to the user unless a forge grant (`forge:grant`) covers it. Design calls
+that belong to the user go to the user.
 
 ## Where rules come from
 

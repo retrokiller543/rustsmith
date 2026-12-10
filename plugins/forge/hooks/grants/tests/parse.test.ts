@@ -53,9 +53,38 @@ test('anything chained, expanded, forced or destructive is not an intent', () =>
     'gh issue close 4',
     'tea comment 4 hi --login other',
     'gh pr comment 12 --body hi # trailing',
+    'git commit',
+    'git commit --amend -m x',
+    'git commit --no-verify -m x',
+    'git commit -m x src/a.rs',
+    'git commit -m x -- src/a.rs',
+    'git commit -am x',
+    'git commit -m "$(cat msg)"',
+    'git add . && git commit -m x',
   ]
 
   for (const command of refused) expect(intentOf(command)).toBeNull()
+})
+
+test('a git commit with one message reads as a commit intent', () => {
+  const commits = [
+    {
+      command: "git commit -m 'feat: tz offsets'",
+      expected: {
+        action: 'commit',
+        subject: null,
+        number: null,
+        repo: { kind: 'remote', name: null },
+        branch: null,
+        cwd: null,
+        summary: 'git commit',
+      },
+    },
+    { command: "git -C /work/app commit -a -F - <<'EOF'\nfeat: tz\nEOF", expected: { action: 'commit', cwd: '/work/app' } },
+    { command: 'git commit -q --message=wip', expected: { action: 'commit' } },
+  ]
+
+  for (const { command, expected } of commits) expect(intentOf(command)).toMatchObject(expected)
 })
 
 test('a grant matches only its action, repository and target', () => {
@@ -76,6 +105,9 @@ test('a grant matches only its action, repository and target', () => {
 test('grants on protected branches or mismatched targets are refused', () => {
   expect(refusal('push', { kind: 'branch', repo: REPO, branch: 'master' })).toMatch(/protected/)
   expect(refusal('push', { kind: 'repo', repo: REPO })).toMatch(/branch targets/)
+  expect(refusal('commit', { kind: 'branch', repo: REPO, branch: 'feat/x' })).toBeNull()
+  expect(refusal('commit', { kind: 'branch', repo: REPO, branch: 'master' })).toMatch(/protected/)
+  expect(refusal('commit', { kind: 'repo', repo: REPO })).toMatch(/commit grants apply to branch targets/)
   expect(refusal('comment', { kind: 'watched' })).toBeNull()
 })
 

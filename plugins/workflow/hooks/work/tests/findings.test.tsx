@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COMMON_DIR_REPLY, EXCLUDE, fakeHost, NO_FORGE, sha256, startSession, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { EXCLUDE, fakeHost, sha256, spawnReviewer, startSession, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 import { openInbox, titles } from './inbox-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -16,27 +16,13 @@ function host(on: TestOn, files: Record<string, string> = {}, extra: Partial<Hos
   return fakeHost(on, {
     ...extra,
     commands: {
-      ...NO_FORGE,
-      ...COMMON_DIR_REPLY,
+      ...WORKTREE_COMMANDS,
       'git diff HEAD --binary': { stdout: 'diff' },
       'git ls-files --others': { stdout: '' },
       ...extra.commands,
     },
     heads: { [TREE]: 'abc' },
     files: { [EXCLUDE]: '# git ls-files --others --exclude-from=.git/info/exclude\n', ...files },
-  })
-}
-
-async function spawnReviewer($: TestEngine, subagentType = 'rules:reviewer') {
-  await $.agent.spawn({
-    tool_use_id: 't1',
-    prompt: `**Worktree:** ${TREE}\nReview the working tree against GENERAL-2, GENERAL-13 and GENERAL-18.`,
-    description: 'review rules',
-    subagentType,
-    parentModel: 'claude-opus-5-5',
-    provider: { plugin: 'rules', tier: 'user' },
-    background: false,
-    fork: false,
   })
 }
 

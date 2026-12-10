@@ -21,10 +21,16 @@ any plugin.
 name: reviewer
 description: Checks changes to <code it covers> against the <Name> constitution's [review] and [manual] rules (<PREFIX>-#: <topics>). Run by workflow:review. Read-only.
 tools: Read, Grep, Glob, Bash
+skills:
+  - <plugin>:constitution
 ---
 ```
 
 - `tools` is always `Read, Grep, Glob, Bash`: reviewers never edit.
+- `skills` preloads the constitution into the reviewer's context, as `<plugin>:<skill>`. A
+  focused reviewer lists every constitution that tags rules for it: tagging a rule in
+  another plugin's constitution for it means adding that constitution to its `skills`
+  (Claude Code skips an entry whose plugin is not installed).
 - The description says **which rules** and **which changes**: `workflow:review` reads it
   to decide whether to run the reviewer.
 
@@ -33,8 +39,10 @@ tools: Read, Grep, Glob, Bash
 In this order:
 
 1. One line on what it checks, and "Do not edit files."
-2. **Your rules:** they arrive in the prompt; which tags are its own; with none, say so
-   and stop; skip rules tagged for others.
+2. **Your rules:** its constitution is preloaded; which tags are its own; project `P#`
+   rules with those tags arrive in the prompt (appended by the `/work` mod, or pasted by
+   the review skill); with the constitution missing from its context, say so and stop;
+   skip rules tagged for others.
 3. **Check:** rules only, never tool findings; read the rules, then the change set and
    the code around it; rule by rule; `[review]` → PASS or FAIL, `[manual]` → MANUAL with
    the question for a human.

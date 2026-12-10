@@ -71,6 +71,9 @@ export const EXCLUDE = `${ROOT}/.git/info/exclude`
 /** Host commands for a checkout whose remote matches no forge: neither `gh` nor `tea` is signed in. */
 export const NO_FORGE = { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } }
 
+/** Host commands a test worktree answers: no forge signed in, and the repository's common git directory. */
+export const WORKTREE_COMMANDS: Host['commands'] = { ...NO_FORGE, ...COMMON_DIR_REPLY }
+
 export const PANE = {
   plugin: 'workflow',
   component: 'Pane',
@@ -311,6 +314,20 @@ export async function spawnImplementer($: TestEngine, prompt: string, descriptio
     subagentType: 'workflow:junior-implementer',
     parentModel: 'claude-opus-5-5',
     provider: { plugin: 'workflow', tier: 'user' },
+    background: false,
+    fork: false,
+  })
+}
+
+/** Spawns a reviewer in the test worktree: `rules:reviewer` with a review prompt by default. */
+export async function spawnReviewer($: TestEngine, subagentType = 'rules:reviewer', prompt = `**Worktree:** ${TREE}\nReview the working tree against GENERAL-2, GENERAL-13 and GENERAL-18.`) {
+  await $.agent.spawn({
+    tool_use_id: 't1',
+    prompt,
+    description: 'review rules',
+    subagentType,
+    parentModel: 'claude-opus-5-5',
+    provider: { plugin: 'rules', tier: 'user' },
     background: false,
     fork: false,
   })

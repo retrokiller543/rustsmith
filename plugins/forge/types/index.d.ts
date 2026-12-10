@@ -1,5 +1,5 @@
 /** What a grant lets the session do without asking again. */
-export type GrantAction = 'comment' | 'push' | 'open-pr' | 'create-issue'
+export type GrantAction = 'comment' | 'push' | 'commit' | 'open-pr' | 'create-issue'
 
 /** What a grant applies to: the pull requests this session watches, one pull request or issue, a branch, or a repository. */
 export type GrantTarget =

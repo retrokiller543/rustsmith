@@ -45,6 +45,7 @@ const TEA_CREATE: FlagSpec = {
   switches: [],
 }
 const GIT_PUSH: FlagSpec = { values: [], switches: ['-u', '--set-upstream', '-q', '--quiet', '-v', '--verbose'] }
+const GIT_COMMIT: FlagSpec = { values: ['-m', '--message', '-F', '--file'], switches: ['-a', '--all', '-q', '--quiet', '-s', '--signoff'] }
 const API_COMMENT = /^\/?repos\/([^/]+)\/([^/]+)\/(pulls|issues)\/([1-9]\d*)\/comments(?:\/[1-9]\d*\/replies)?$/
 const PLACEHOLDER = '{owner}/{repo}'
 const TEA_PULLS = new Set(['pulls', 'pull', 'pr'])
@@ -200,12 +201,26 @@ function readPush(args: readonly string[], cwd: string | null): RawIntent | null
   })
 }
 
+function readCommit(args: readonly string[], cwd: string | null): RawIntent | null {
+  const parsed = parse(args, GIT_COMMIT)
+
+  if (parsed === null || parsed.positional.length !== 0 || flag(parsed, '-m', '--message', '-F', '--file') === null) {
+    return null
+  }
+
+  return intent('commit', { repo: { kind: 'remote', name: null }, cwd, summary: 'git commit' })
+}
+
 function readGit(args: readonly string[]): RawIntent | null {
   const located = args[0] === '-C' ? { cwd: args[1] ?? null, rest: args.slice(2) } : { cwd: null, rest: args }
 
-  if (located.rest[0] !== 'push' || (args[0] === '-C' && located.cwd === null)) return null
+  if (args[0] === '-C' && located.cwd === null) return null
 
-  return readPush(located.rest.slice(1), located.cwd)
+  if (located.rest[0] === 'push') return readPush(located.rest.slice(1), located.cwd)
+
+  if (located.rest[0] === 'commit') return readCommit(located.rest.slice(1), located.cwd)
+
+  return null
 }
 
 /** The forge write a command makes, for the commands a grant can cover; null for anything else. */

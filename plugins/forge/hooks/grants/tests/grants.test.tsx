@@ -1,3 +1,4 @@
+import type { AgentInfo } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
@@ -11,7 +12,21 @@ const GIT: Record<string, string> = {
   [`git -C ${DIR} remote get-url origin`]: 'git@github.com:acme/shop.git',
   [`git -C ${DIR} rev-parse --abbrev-ref HEAD`]: 'feat/42-tz',
   [`git -C ${DIR} rev-parse --abbrev-ref --symbolic-full-name @{u}`]: 'origin/feat/42-tz',
+  [`git -C ${DIR} rev-parse --path-format=absolute --git-common-dir`]: `${DIR}/.git`,
   [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/master',
+}
+const SUBDIR = `${DIR}/src`
+const WORKTREES = {
+  '/work/wt-master': 'master',
+  '/work/wt-feat': 'feat/42-tz',
+  [SUBDIR]: 'feat/42-tz',
+}
+const ELSEWHERE = '/elsewhere'
+const OTHER_GIT: Record<string, string> = {
+  [`git -C ${ELSEWHERE} remote get-url origin`]: 'git@github.com:acme/shop.git',
+  [`git -C ${ELSEWHERE} rev-parse --abbrev-ref HEAD`]: 'feat/42-tz',
+  [`git -C ${ELSEWHERE} rev-parse --path-format=absolute --git-common-dir`]: `${ELSEWHERE}/.git`,
+  [`git -C ${ELSEWHERE} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/master',
 }
 const PANE = {
   plugin: 'forge',
@@ -28,7 +43,40 @@ const PANE = {
   },
 } as const
 
-function fakeHost(on: TestOn, files: Record<string, string> = {}) {
+function agentAt(cwd: string): AgentInfo {
+  return {
+    id: cwd.replace('/work/', ''),
+    type: 'general-purpose',
+    description: 'work',
+    status: 'running',
+    kind: 'local_agent',
+    taskStatus: 'running',
+    label: 'work',
+    startTime: 1_000,
+    cwd,
+    tokenCount: 0,
+    tokenSamples: [],
+    hasRow: true,
+  }
+}
+
+function worktreeGit(): Record<string, string> {
+  const git: Record<string, string> = {}
+
+  for (const [dir, branch] of Object.entries(WORKTREES)) {
+    git[`git -C ${dir} remote get-url origin`] = 'git@github.com:acme/shop.git'
+    git[`git -C ${dir} rev-parse --abbrev-ref HEAD`] = branch
+    git[`git -C ${dir} rev-parse --path-format=absolute --git-common-dir`] = `${DIR}/.git`
+    git[`git -C ${dir} symbolic-ref --short refs/remotes/origin/HEAD`] = 'origin/master'
+  }
+
+  return git
+}
+
+function fakeHost(on: TestOn, files: Record<string, string> = {}, core: 'ask' | 'allow' = 'ask') {
+  const git = { ...GIT, ...worktreeGit(), ...OTHER_GIT }
+  const agents = Object.keys(WORKTREES).map(agentAt)
+
   on('command.register', () => ({ value: { command: 'grants' } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__forge__${e.name}` } }))
   on('command.run', () => ({ text: '' }))
@@ -36,10 +84,11 @@ function fakeHost(on: TestOn, files: Record<string, string> = {}) {
   mock.clock(on, { now: 1_000 })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: DIR }))
+  on('agent.list', () => ({ value: agents }))
   on('session.id', () => ({ value: 's1' }))
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('tool.check', () => ({ decision: 'ask' }))
+  on('tool.check', () => ({ decision: core }))
   on('fs.read', (_, e) => {
     const text = files[e.path]
 
@@ -48,7 +97,7 @@ function fakeHost(on: TestOn, files: Record<string, string> = {}) {
     return { value: text }
   })
   on('process.run', (_, e) => {
-    const stdout = GIT[e.argv.join(' ')]
+    const stdout = git[e.argv.join(' ')]
 
     return {
       value: {
@@ -73,8 +122,8 @@ async function grants($: TestEngine, args: string, kind: 'composer' | 'sdk' = 'c
   return ran.text ?? ''
 }
 
-async function verdict($: TestEngine, command: string) {
-  return (await $.tool.check({ tool: 'Bash', input: { command } })).decision
+async function verdict($: TestEngine, command: string, agentId?: string) {
+  return (await $.tool.check({ tool: 'Bash', input: { command }, agentId })).decision
 }
 
 test('a watched-pull-requests grant lets replies through on those pull requests only', async ($, on) => {
@@ -98,6 +147,75 @@ test('a branch push grant covers plain pushes of that branch and never forced on
   expect(await verdict($, 'git push -u origin feat/42-tz')).toBe('allow')
   expect(await verdict($, 'git push --force-with-lease')).toBe('ask')
   expect(await verdict($, 'git push origin feat/other')).toBe('ask')
+})
+
+test('a branch commit grant is recorded for that branch only', async ($, on) => {
+  fakeHost(on)
+  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+
+  expect(await grants($, 'add commit branch')).toMatch(/^Granted G1: commit on branch feat\/42-tz of github.com\/acme\/shop, for this session\./)
+  expect(await grants($, 'add commit branch master')).toMatch(/^Not granted: master is a protected branch/)
+  expect(await grants($, 'add commit repo')).toMatch(/^Not granted: commit grants apply to branch targets/)
+})
+
+async function startWithCommitGrant($: TestEngine, on: TestOn, core: 'ask' | 'allow', span: '' | ' once' = '') {
+  fakeHost(on, {}, core)
+  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+  await grants($, `add commit branch${span}`)
+}
+
+test('a branch commit grant lets plain commits through when the core asks', async ($, on) => {
+  await startWithCommitGrant($, on, 'ask')
+
+  expect(await verdict($, "git commit -m 'feat: tz'")).toBe('allow')
+  expect(await verdict($, 'git commit --amend -m x')).toBe('ask')
+  expect(await verdict($, 'git commit -m x && git push')).toBe('ask')
+})
+
+test('a branch commit grant answers commits the core already allows, with its reason', async ($, on) => {
+  await startWithCommitGrant($, on, 'allow')
+
+  expect(await $.tool.check({ tool: 'Bash', input: { command: 'git commit -m wip' } })).toEqual({
+    decision: 'allow',
+    reason: 'forge grant G1: commit on branch feat/42-tz of github.com/acme/shop, for this session',
+  })
+  expect((await $.tool.check({ tool: 'Bash', input: { command: 'git status' } })).reason).toBeUndefined()
+})
+
+test('a branch commit grant lets a subagent commit only on its own worktree of that branch', async ($, on) => {
+  await startWithCommitGrant($, on, 'ask')
+
+  expect(await verdict($, 'git commit -m x', 'wt-feat')).toBe('allow')
+  expect(await verdict($, 'git commit -m x', 'wt-master')).toBe('ask')
+  expect(await verdict($, 'git commit -m x', 'unlisted')).toBe('ask')
+})
+
+test('a branch commit grant covers a command run from a subdirectory of the checkout', async ($, on) => {
+  await startWithCommitGrant($, on, 'ask')
+
+  expect(await verdict($, `cd ${SUBDIR} && git commit -m x`)).toBe('allow')
+  expect(await verdict($, `git -C ${SUBDIR} commit -m x`)).toBe('allow')
+})
+
+test('a branch commit grant never reaches a command aimed at another repository', async ($, on) => {
+  await startWithCommitGrant($, on, 'ask')
+
+  expect(await verdict($, `git -C ${ELSEWHERE} commit -m x`)).toBe('ask')
+  expect(await verdict($, `cd ${ELSEWHERE} && git commit -m x`)).toBe('ask')
+})
+
+test('a single-use grant is kept for a command that asks', async ($, on) => {
+  await startWithCommitGrant($, on, 'allow', ' once')
+
+  expect(await $.tool.check({ tool: 'Bash', input: { command: 'git commit -m x' } })).toEqual({ decision: 'allow' })
+  expect(await grants($, 'revoke G1')).toBe('Revoked 1 grant.')
+})
+
+test('a single-use grant is spent on a command that asks', async ($, on) => {
+  await startWithCommitGrant($, on, 'ask', ' once')
+
+  expect((await $.tool.check({ tool: 'Bash', input: { command: 'git commit -m x' }, tool_use_id: 't1' })).reason).toMatch(/^forge grant G1/)
+  expect(await grants($, 'revoke G1')).toBe('No grant revoked.')
 })
 
 test('only the person records grants, and never on the default branch', async ($, on) => {

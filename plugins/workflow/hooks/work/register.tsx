@@ -1,12 +1,15 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
+import { messageOf } from './errors'
+import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
 import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
+import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
 import { checkoutAt } from './state'
-import { checkoutIn, forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
+import { checkoutIn, forgetFinishedRuns, isImplementer, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { drawBand, isBandWanted } from './view/band'
 import { drawReview } from './view/review'
 import { drawTasks } from './view/tasks'
@@ -93,8 +96,9 @@ export const register: Register = on => {
   on('agent.spawn', async ($, e, next) => {
     const tier = tierOf(e.subagentType)
     const reviewed = isReviewer(e.subagentType) ? checkoutIn(e.prompt) : null
-    const note = reviewed === null ? null : decidedNote(checkoutAt(reviewed)?.records.decisions ?? [])
-    const result = await next(note === null ? e : { ...e, prompt: `${e.prompt}\n\n${note}` })
+    const rules = reviewed === null ? null : await projectRulesFor($, reviewed, e.subagentType, e.prompt)
+    const decided = reviewed === null ? null : decidedNote(checkoutAt(reviewed)?.records.decisions ?? [])
+    const result = await next(rules === null && decided === null ? e : { ...e, prompt: [e.prompt, rules, decided].filter(note => note !== null).join('\n\n') })
 
     if (tier !== null && result.agentId !== undefined) {
       runStarted($, result.agentId, tier, e, result.model ?? e.model ?? e.parentModel)
@@ -135,6 +139,18 @@ export const register: Register = on => {
     void (wasStale ? refreshEverything($) : refreshLocalState($)).catch(ignore)
 
     return result
+  })
+
+  on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
+    const verdict = await next(e)
+
+    if (verdict.decision !== 'allow' || e.agentId === undefined) return verdict
+
+    try {
+      return (await isImplementer($, e.agentId)) ? limitVerdict(verdict, commandOf(e.input)) : verdict
+    } catch (error) {
+      return { decision: 'ask', reason: `The implementer limits could not be checked: ${messageOf(error)}` }
+    }
   })
 
   registerInboxHooks(on)

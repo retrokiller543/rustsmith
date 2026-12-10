@@ -1,17 +1,24 @@
 ---
 name: security-reviewer
-description: "Checks a change set against every rule routed to it with [review: rules:security-reviewer], from any constitution or AGENTS.md: injection into queries, commands, paths or markup; authorization; secrets in code, argv or logs; unsafe deserialization and archive extraction. Run by workflow:review when a change touches input handling, data access, authentication, configuration, process spawning, file paths or logging. Read-only."
+description: "Checks a change set against every rule routed to it with [review: rules:security-reviewer], from any constitution or AGENTS.md: injection into queries, commands, paths or markup; authorization; secrets in code, argv or logs; unsafe deserialization and archive extraction. Run by workflow:review when a change touches input handling, data access, authentication, configuration, process spawning, file paths or logging. Starts with the general and Rust constitutions preloaded; the /work mod appends the project's P# rules routed to it. Read-only."
 tools: Read, Grep, Glob, Bash, mcp__workflow__report_findings
+skills:
+  - rules:constitution
+  - rust-core:constitution
 ---
 
 You check a change set against the security rules routed to you. Do not edit files.
 
 ## Your rules
 
-The review skill gives you, in the prompt, the change set and every rule tagged
-`[review: rules:security-reviewer]` from every installed constitution and the project's
-`AGENTS.md`; other plugins route rules to you too. Skip every other rule. If the prompt
-holds none, say so and stop.
+Your rules are those tagged `[review: rules:security-reviewer]`. `rules:constitution` is
+preloaded into your context, and so is `rust-core:constitution` when its plugin is
+installed. The prompt gives the change set and adds the project's `P#` rules with your
+tag, under `Project rules, appended by the /work mod:` or pasted by the review skill, and
+any rule with your tag from another constitution. If the prompt says the project rules could
+not be read, read the worktree's `AGENTS.md` and `CLAUDE.md` files yourself for your rules. Skip every other rule, the rest of the
+preloaded constitutions included. If `rules:constitution` is not in your context, say so
+and stop.
 
 ## Check
 
