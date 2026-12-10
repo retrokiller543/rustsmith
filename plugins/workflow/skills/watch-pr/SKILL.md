@@ -15,7 +15,9 @@ The work is split between two parties so that waiting costs nothing:
 - **You** do the thinking when woken: read what changed, prepare fixes and replies, and ask the user
   before anything leaves the machine.
 
-Read `forge:forge` first; it says how to reach the forge and the rules for writing to it.
+Read `forge:forge` first; it says how to reach the forge and the rules for writing to it. When
+the `pulls` plugin is installed, `pulls:pr-comments` reads and answers threads (review bots
+included) and `pulls:debug-ci` explains a red run; use them for the steps below.
 
 ## Files
 
@@ -82,7 +84,7 @@ branch and worktree. Work in that worktree.
 
 **`activity`** - new comments, reviews or inline comments. Each item has an `id`, `kind`,
 `author`, `url` and a short `excerpt`. Read the full text and its thread through the forge before
-judging. Then, for each one:
+judging (`pulls:pr-comments` when installed). Then, for each one:
 
 | The comment | What you prepare |
 |---|---|
@@ -93,9 +95,10 @@ judging. Then, for each one:
 
 Check that a fix builds and passes the project's checks before calling it ready.
 
-**`ci`, failed** - find the failing job and read its log (`gh run view --log-failed` on GitHub;
-on Forgejo, the Actions log through `fj` or the run's web page). If the cause is in this branch,
-prepare the fix uncommitted. If it is flaky or outside the branch, say so and change nothing.
+**`ci`, failed** - follow `pulls:debug-ci` when installed; otherwise find the failing job and read
+its log (`gh run view --log-failed` on GitHub; on Forgejo, the Actions log through `fj` or the run's
+web page). If the cause is in this branch, prepare the fix uncommitted. If it is flaky or outside
+the branch, say so and change nothing.
 
 **`ci`, passed** - CI recovered after a failure. Mention it; nothing to do.
 

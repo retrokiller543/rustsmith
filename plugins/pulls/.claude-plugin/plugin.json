@@ -1,0 +1,7 @@
+{
+  "name": "pulls",
+  "description": "Pull requests on GitHub and Forgejo - open one with a body built from the issue, diff and review, read and answer review threads (review bots included), help review someone else's pull request, and find out why CI is red.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith",
+  "dependencies": ["forge"]
+}

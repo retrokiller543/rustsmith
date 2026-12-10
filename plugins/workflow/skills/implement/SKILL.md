@@ -82,4 +82,4 @@ Then walk the acceptance criteria one by one: met (and how) or not met (and why)
 - **Review:** pass or blocked; fixed · deferred · rejected; ledger path
 - **Open:** deferred findings, unanswered questions, things implementers noticed
 - **Next steps** (only on request): commit and push as `forge:git` describes, open the pull
-  request via `forge:forge`
+  request with `pulls:create-pr` (or `forge:forge`)
