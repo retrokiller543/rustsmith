@@ -2,6 +2,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
+import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { refreshLocal, rememberStart } from './local'
 import { checkoutAt } from './state'
@@ -138,7 +139,7 @@ export const register: Register = on => {
 
   registerInboxHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
-  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, ($, e) => drawReview($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, async ($, e) => drawReview($.ui.resolve(e), await readExpanded($), key => void toggleExpanded($, key)))
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {

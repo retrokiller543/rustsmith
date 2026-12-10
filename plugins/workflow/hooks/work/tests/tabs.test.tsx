@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
 import { parsePlan } from '../plan'
-import { parseGate, parseReview } from '../records'
-import { BRANCH, fakeHost, PANE, startSession, TREE, type TestEngine } from './fixtures'
+import { parseGate, parseReview, readResult } from '../records'
+import { briefOf } from '../view/shared'
+import { BRANCH, fakeHost, PANE, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
 
 const HEAD = '3f2c9e1'
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -32,6 +33,15 @@ const REVIEW = {
   ],
   tools: [{ name: 'clippy', status: 'failed-to-run', text: 'linker error' }],
 }
+const LONG = 'The question text is written to the file unescaped. A newline in it breaks the format. Escape it before writing.'
+const FINDING = { id: 'GENERAL-7', by: 'rules:reviewer', status: 'fail', file: 'src/inbox/store.ts', line: 69, text: LONG }
+const KEY = `review:${TREE}:GENERAL-7:src/inbox/store.ts:69`
+const BRIEFS: [string, string][] = [
+  ['Use a typed error, e.g. thiserror. Then map it.', 'Use a typed error, e.g. thiserror.'],
+  ['Name it, i.e. the type. Done.', 'Name it, i.e. the type.'],
+  ['Never panic here! Return an error.', 'Never panic here!'],
+  ['Fix store.ts:69 now', 'Fix store.ts:69 now'],
+]
 const GATE = {
   version: 1,
   kind: 'code',
@@ -63,11 +73,24 @@ async function openTab($: TestEngine, tab: 'review' | 'tasks') {
   return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
 }
 
-function recordFiles(fingerprint: string): Record<string, string> {
-  return {
-    [`${RECORDS}/review.json`]: JSON.stringify({ ...REVIEW, fingerprint }),
-    [`${RECORDS}/gate.json`]: JSON.stringify({ ...GATE, fingerprint }),
-  }
+/** What openReview writes into the records: a stale fingerprint, or other findings or gate rows. */
+type Records = { isStale?: boolean; results?: object[]; rows?: object[] }
+
+async function openReview($: TestEngine, on: TestOn, { isStale = false, results = REVIEW.results, rows = GATE.rows }: Records = {}) {
+  const fingerprint = isStale ? '0000' : await sha256(DIFF + UNTRACKED)
+
+  fakeHost(on, {
+    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    commandsIn: WORKTREE_GIT,
+    heads: { [TREE]: HEAD },
+    files: {
+      [`${RECORDS}/review.json`]: JSON.stringify({ ...REVIEW, results, fingerprint }),
+      [`${RECORDS}/gate.json`]: JSON.stringify({ ...GATE, rows, fingerprint }),
+    },
+  })
+  await startSession($)
+
+  return openTab($, 'review')
 }
 
 const WORKTREE_GIT = {
@@ -95,37 +118,20 @@ test('records of another version or with unknown states are ignored', () => {
 })
 
 test('the review tab shows the open findings and undecided gate rows of a current review', async ($, on) => {
-  fakeHost(on, {
-    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
-    commandsIn: WORKTREE_GIT,
-    heads: { [TREE]: HEAD },
-    files: recordFiles(await sha256(DIFF + UNTRACKED)),
-  })
-  await startSession($)
-
-  const ui = await openTab($, 'review')
+  const ui = await openReview($, on)
 
   expect((await ui.find({ type: 'Text', text: /^ {2}review/ }))?.text).toBe(
     '  review failing (1 fail, 1 manual) · gate fixing (1 to decide)',
   )
-  expect((await ui.find({ type: 'Text', text: /GENERAL-2/ }))?.text).toBe('GENERAL-2')
-  expect((await ui.find({ type: 'Text', text: /src\/tz\.rs:88/ }))?.text).toBe(' src/tz.rs:88')
+  expect((await ui.find({ type: 'Text', text: /GENERAL-2/ }))?.text).toBe('  ✗ GENERAL-2  tz.rs:88')
   expect((await ui.find({ type: 'Text', text: /failed to run/ }))?.text).toMatch(/1 passed · failed to run: clippy$/)
-  expect((await ui.find({ type: 'Text', text: /retry untested/ }))?.text).toBe('GENERAL-18 retry untested')
-  expect(await ui.find({ type: 'Text', text: /error discarded$/ })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /retry untested/ }))?.text).toBe('  F2 needs-decision  GENERAL-18 retry untested')
+  expect(await ui.find({ type: 'Text', text: /^ {4}error discarded$/ })).toBeDefined()
   await ui.unmount()
 })
 
 test('a review of an older working tree is marked stale', async ($, on) => {
-  fakeHost(on, {
-    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
-    commandsIn: WORKTREE_GIT,
-    heads: { [TREE]: HEAD },
-    files: recordFiles('0000'),
-  })
-  await startSession($)
-
-  const ui = await openTab($, 'review')
+  const ui = await openReview($, on, { isStale: true })
 
   expect((await ui.find({ type: 'Text', text: /^ {2}review/ }))?.text).toBe(
     '  review failing (1 fail, 1 manual), stale · gate fixing (1 to decide), stale',
@@ -156,5 +162,94 @@ test('the tasks tab marks done, ready, waiting and running tasks', async ($, on)
   expect((await ui.find({ type: 'Text', text: /^T1 / }))?.text).toBe('T1 parse offsets')
   expect((await ui.find({ type: 'Text', text: /^ {6}junior/ }))?.text).toMatch(/^ {6}junior · /)
   expect((await ui.find({ type: 'Text', text: /after T2/ }))?.text).toBe(' · senior · after T2')
+  await ui.unmount()
+})
+
+test('a finding without a summary is two lines: its id and place, then the first sentence of its text', async ($, on) => {
+  const ui = await openReview($, on, { results: [FINDING] })
+
+  expect((await ui.find({ type: 'Text', text: /store\.ts:69/ }))?.text).toBe('  ✗ GENERAL-7  store.ts:69')
+  expect((await ui.find({ type: 'Text', text: /^ {4}The question/ }))?.text).toBe('    The question text is written to the file unescaped.')
+  expect(await ui.find({ type: 'Text', text: /A newline/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /src\/inbox/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a finding with a summary draws the summary and not the text', async ($, on) => {
+  const ui = await openReview($, on, { results: [{ ...FINDING, summary: 'question text unescaped' }] })
+
+  expect(await ui.find({ type: 'Text', text: /^ {4}question text unescaped$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /The question/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('pressing a finding shows its full path and text, and pressing it again folds them', async ($, on) => {
+  const ui = await openReview($, on, { results: [FINDING] })
+
+  await ui.press({ key: KEY })
+  expect(await ui.find({ type: 'Text', text: /^src\/inbox\/store\.ts:69$/ })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /A newline/ }))?.text).toBe(LONG)
+
+  await ui.press({ key: KEY })
+  expect(await ui.find({ type: 'Text', text: /A newline/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^src\/inbox/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('two findings of one rule and file on different lines, or the same line, draw side by side', async ($, on) => {
+  const ui = await openReview($, on, { results: [FINDING, { ...FINDING, line: 70 }, { ...FINDING, line: 70 }] })
+
+  expect((await ui.findAll({ type: 'Text', text: /^ {2}✗ GENERAL-7 {2}store\.ts:/ })).map(text => text.text)).toEqual([
+    '  ✗ GENERAL-7  store.ts:69',
+    '  ✗ GENERAL-7  store.ts:70',
+    '  ✗ GENERAL-7  store.ts:70',
+  ])
+  await ui.press({ key: `${KEY.replace(':69', ':70')}-2` })
+  expect((await ui.findAll({ type: 'Text', text: /^src\/inbox/ })).length).toBe(1)
+  await ui.unmount()
+})
+
+test('a result keeps its summary, and a record without one reads as empty', () => {
+  const raw = { id: 'GENERAL-7', status: 'fail', text: 'x' }
+
+  expect(readResult({ ...raw, summary: 'short' })?.summary).toBe('short')
+  expect(readResult(raw)?.summary).toBe('')
+})
+
+test('the first sentence of a text ends at a stop before a capital, not at e.g. or a file name', () => {
+  const brief = (text: string) => briefOf({ ...readResult({ id: 'X', status: 'fail' })!, text })
+
+  expect(BRIEFS.map(([text]) => brief(text))).toEqual(BRIEFS.map(([, expected]) => expected))
+})
+
+test('a finding with no summary and no text is one line, and unfolding adds no empty line', async ($, on) => {
+  const ui = await openReview($, on, { results: [{ id: 'GENERAL-9', status: 'fail' }] })
+
+  expect(await ui.find({ type: 'Text', text: /^ {4}$/ })).toBeUndefined()
+  await ui.press({ key: `review:${TREE}:GENERAL-9::` })
+  expect(await ui.find({ type: 'Text', text: /^$/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('pressing a gate row shows its whole finding and reason, and pressing it again folds them', async ($, on) => {
+  const finding = 'GENERAL-18 retry untested, and the retry path also has no backoff test'
+  const ui = await openReview($, on, { rows: [{ id: 'F2', finding, disposition: 'needs-decision', reason: 'no harness yet', verification: null }] })
+  const key = `review:${TREE}:gate:F2`
+
+  expect(await ui.find({ type: 'Text', text: /^no harness yet$/ })).toBeUndefined()
+  await ui.press({ key })
+  expect((await ui.find({ type: 'Text', text: /^GENERAL-18 retry/ }))?.text).toBe(finding)
+  expect(await ui.find({ type: 'Text', text: /^no harness yet$/ })).toBeDefined()
+  await ui.press({ key })
+  expect(await ui.find({ type: 'Text', text: /^no harness yet$/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('unfolding a gate row with no finding draws only its reason', async ($, on) => {
+  const ui = await openReview($, on, { rows: [{ id: 'F3', disposition: 'needs-decision', reason: 'no harness yet' }] })
+
+  await ui.press({ key: `review:${TREE}:gate:F3` })
+  expect(await ui.find({ type: 'Text', text: /^no harness yet$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^$/ })).toBeUndefined()
   await ui.unmount()
 })

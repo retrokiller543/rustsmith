@@ -65,6 +65,8 @@ longer matches the worktree is stale.
   (nothing to review; `results` is empty).
 - `status`: `fail`, `manual`, `pass` or `not-checked`. `file` and `line` are present when
   the finding points at code.
+- `summary` (optional): one line of at most 60 characters naming the problem alone; the
+  Review tab shows it, or the first sentence of `text` when it is absent.
 - `by`: the reviewer subagent, or `tool:<name>` for a tool finding.
 - `tools[].status`: `ran`, `failed-to-run` (with `text`), or `absent` (the project has
   no such tool).

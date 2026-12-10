@@ -1,7 +1,7 @@
 import type { Draft } from '../../../types'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import { isYoloable } from '../inbox/yolo'
-import type { Elements, Tone } from './shared'
+import { type Elements, type Tone, uniqueKeys } from './shared'
 
 /** What the tab's controls do: draft an answer to an item, show or fold its context, send every draft as one message, leave the rest to the agent, or drop the drafts. */
 export type InboxActions = {
@@ -44,16 +44,7 @@ export function slug(key: string): string {
  * share theirs (two findings of one rule in one file), so a repeat gets a number.
  */
 function elementIds(items: readonly InboxItem[]): string[] {
-  const seen = new Map<string, number>()
-
-  return items.map(item => {
-    const id = slug(item.key)
-    const count = (seen.get(id) ?? 0) + 1
-
-    seen.set(id, count)
-
-    return count === 1 ? id : `${id}-${count}`
-  })
+  return uniqueKeys(items.map(item => slug(item.key)))
 }
 
 function label(shorthand: string): string {

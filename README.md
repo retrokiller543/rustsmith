@@ -140,7 +140,7 @@ that has focus.
 |---|---|
 | **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
 | **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
-| **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line with file and line, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
+| **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
 | **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
 
 The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in

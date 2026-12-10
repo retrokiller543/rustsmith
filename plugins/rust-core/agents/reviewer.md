@@ -28,7 +28,8 @@ affect it.
 ## Report
 
 When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
-checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line` and `text`.
+checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line`, `summary` and `text`.
+`summary` is one line of at most 60 characters naming the problem alone.
 For a FAIL, `text` is what is wrong and the concrete fix. For a MANUAL, it is the question a
 person has to decide. The mod records the review, sends MANUAL questions to the person and
 hands the orchestrator what to fix, so end with one short line and nothing else. If the prompt
