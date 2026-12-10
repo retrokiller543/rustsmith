@@ -132,16 +132,22 @@ kept out of git through `.git/info/exclude`.
 
 ### The `/work` sidebar
 
-The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. It opens a sidebar
-listing every git worktree of the session's repository, showing for each one:
+The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. The sidebar has three
+tabs, each a pane of its own; `/work review`, `/work tasks` or `/work all` opens the others.
 
-- its branch, uncommitted and unpushed counts, and the progress of the `docs/plans/` plan whose
-  `**Branch:**` line names it;
-- your pull request from that branch, with its state, comment count and combined CI result;
-- the implementer subagents running in it, with their tier, task, latest tool and age.
+| Tab | Shows, per worktree of the session's repository |
+|---|---|
+| **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
+| **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line with file and line, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
+| **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
 
-When more than one worktree, a pull request or a running implementer exists, a one-line summary
-also shows above the prompt.
+The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in
+`<worktree>/.tasks/<branch>/` (see `skills/review/references/records.md`). A record whose commit
+or working-tree fingerprint no longer matches the worktree is marked stale, so a review never
+looks current after the code moved on.
+
+When more than one worktree, a pull request, a running implementer or a review record exists, a
+one-line summary also shows above the prompt, counting failing and open reviews.
 
 A session started outside a repository, for example in a folder holding several checkouts, lists
 the repositories right below that folder, each under its own heading with its own forge. The

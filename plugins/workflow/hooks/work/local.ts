@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
 import { readText } from './cli'
-import type { Checkout, PlanProgress } from './state'
+import { findPlan } from './plan'
+import { readRecords } from './records'
+import type { Checkout } from './state'
 import { board, isInside, repaint } from './state'
 import { readRequest, watchPaths } from './watch/files'
 
@@ -11,8 +13,6 @@ type Listed = { path: string; branch: string | null }
 /** A repository's primary worktree and the worktrees of it not yet on the board. */
 type Found = { repo: string; copies: Listed[] }
 
-const PLANS_DIR = 'docs/plans'
-const TASK = /^\s*- \[([ xX])\] \*\*/gm
 const MAX_CHILDREN = 64
 
 let startDir: string | null = null
@@ -20,35 +20,6 @@ let startDir: string | null = null
 /** Keeps the session's first directory, which still names its repositories after the session moves into a worktree. */
 export function rememberStart(cwd: string) {
   startDir ??= cwd
-}
-
-function progressOf(slug: string, text: string): PlanProgress {
-  const marks = [...text.matchAll(TASK)].map(match => match[1])
-
-  return {
-    slug,
-    done: marks.filter(mark => mark !== ' ').length,
-    total: marks.length,
-  }
-}
-
-async function findPlan($: EngineInterface, root: string, branch: string | null): Promise<PlanProgress | null> {
-  const dir = `${root}/${PLANS_DIR}`
-  const marker = `**Branch:** ${branch}`
-  const entries = branch === null ? [] : await $.fs.list(dir).catch(() => [])
-  const slugs = entries
-    .filter(entry => entry.kind === 'dir')
-    .map(entry => entry.name)
-    .sort()
-    .reverse()
-
-  for (const slug of slugs) {
-    const text = await $.fs.read(`${dir}/${slug}/plan.md`).catch(() => null)
-
-    if (text !== null && text.includes(marker)) return progressOf(slug, text)
-  }
-
-  return null
 }
 
 export function parseWorktrees(porcelain: string): Listed[] {
@@ -123,15 +94,17 @@ async function readCounts($: EngineInterface, path: string): Promise<{ changed: 
 
 async function readCheckout($: EngineInterface, listed: Listed, repo: string, cwd: string): Promise<Checkout> {
   const counts = await readCounts($, listed.path)
+  const head = await readText($, ['git', 'rev-parse', 'HEAD'], listed.path)
 
   return {
     path: listed.path,
     repo,
     branch: listed.branch,
-    head: await readText($, ['git', 'rev-parse', 'HEAD'], listed.path),
+    head,
     isCurrent: isInside(cwd, listed.path),
     ...counts,
     plan: await findPlan($, listed.path, listed.branch),
+    records: await readRecords($, listed.path, listed.branch, head),
   }
 }
 

@@ -1,0 +1,160 @@
+import { expect, test } from 'claude-code/testing'
+
+import { parsePlan } from '../plan'
+import { parseGate, parseReview } from '../records'
+import { BRANCH, fakeHost, PANE, startSession, TREE, type TestEngine } from './fixtures'
+
+const HEAD = '3f2c9e1'
+const RECORDS = `${TREE}/.tasks/feat+42-tz`
+const DIFF = 'diff --git a/src/tz.rs b/src/tz.rs\n'
+const UNTRACKED = 'src/offsets.rs\n'
+const PLAN = [
+  '# Timezone offsets',
+  '',
+  `**Branch:** ${BRANCH}`,
+  '',
+  '- [x] **T1 — parse offsets** (GENERAL-2) — files: `src/tz.rs`',
+  '- [ ] **T2 — format offsets** — tier: junior; depends on: T1',
+  '- [ ] **T3 — wire into the CLI** — tier: senior (the flag design is open); depends on: T2',
+  '- [ ] **Review** — workflow:review passes',
+].join('\n')
+const REVIEW = {
+  version: 1,
+  branch: BRANCH,
+  head: HEAD,
+  at: '2026-12-10T16:40:00Z',
+  scope: 'working tree',
+  verdict: 'failing',
+  results: [
+    { id: 'GENERAL-2', by: 'rules:reviewer', status: 'fail', file: 'src/tz.rs', line: 88, text: 'error discarded' },
+    { id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', text: 'decide on a test' },
+    { id: 'RUST-8', by: 'rust-core:reviewer', status: 'pass' },
+  ],
+  tools: [{ name: 'clippy', status: 'failed-to-run', text: 'linker error' }],
+}
+const GATE = {
+  version: 1,
+  kind: 'code',
+  branch: BRANCH,
+  head: HEAD,
+  at: '2026-12-10T16:55:00Z',
+  issue: '#42',
+  state: 'fixing',
+  rows: [
+    { id: 'F1', finding: 'GENERAL-2 error discarded', disposition: 'fixed', verification: 'resolved' },
+    { id: 'F2', finding: 'GENERAL-18 retry untested', disposition: 'needs-decision', verification: null },
+  ],
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function openTab($: TestEngine, tab: 'review' | 'tasks') {
+  await $.command.run({
+    command: 'work',
+    args: tab,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+
+  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
+}
+
+function recordFiles(fingerprint: string): Record<string, string> {
+  return {
+    [`${RECORDS}/review.json`]: JSON.stringify({ ...REVIEW, fingerprint }),
+    [`${RECORDS}/gate.json`]: JSON.stringify({ ...GATE, fingerprint }),
+  }
+}
+
+const WORKTREE_GIT = {
+  [TREE]: {
+    'git diff HEAD --binary': { stdout: DIFF },
+    'git ls-files --others --exclude-standard': { stdout: UNTRACKED },
+  },
+}
+
+test('a plan reads into tasks with their tier and what they wait for', () => {
+  const plan = parsePlan('2026-12-05-tz', PLAN)
+
+  expect([plan.done, plan.total]).toEqual([1, 4])
+  expect(plan.tasks[1]).toEqual({ id: 'T2', title: 'format offsets', done: false, tier: 'junior', dependsOn: ['T1'] })
+  expect(plan.tasks[2]?.tier).toBe('senior')
+  expect(plan.tasks[3]).toMatchObject({ id: 'Review', title: '', tier: 'standard' })
+})
+
+test('records of another version or with unknown states are ignored', () => {
+  expect(parseReview({ ...REVIEW, version: 2 })).toBeNull()
+  expect(parseReview({ ...REVIEW, verdict: 'great' })).toBeNull()
+  expect(parseGate({ ...GATE, state: 'merged' })).toBeNull()
+  expect(parseReview({ ...REVIEW, results: [{ id: 'X', status: 'maybe' }] })?.results).toEqual([])
+  expect(parseReview(REVIEW)?.failedTools).toEqual(['clippy'])
+})
+
+test('the review tab shows the open findings and undecided gate rows of a current review', async ($, on) => {
+  fakeHost(on, {
+    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    commandsIn: WORKTREE_GIT,
+    heads: { [TREE]: HEAD },
+    files: recordFiles(await sha256(DIFF + UNTRACKED)),
+  })
+  await startSession($)
+
+  const ui = await openTab($, 'review')
+
+  expect((await ui.find({ type: 'Text', text: /^ {2}review/ }))?.text).toBe(
+    '  review failing (1 fail, 1 manual) · gate fixing (1 to decide)',
+  )
+  expect((await ui.find({ type: 'Text', text: /GENERAL-2/ }))?.text).toBe('GENERAL-2')
+  expect((await ui.find({ type: 'Text', text: /src\/tz\.rs:88/ }))?.text).toBe(' src/tz.rs:88')
+  expect((await ui.find({ type: 'Text', text: /failed to run/ }))?.text).toMatch(/1 passed · failed to run: clippy$/)
+  expect((await ui.find({ type: 'Text', text: /retry untested/ }))?.text).toBe('GENERAL-18 retry untested')
+  expect(await ui.find({ type: 'Text', text: /error discarded$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a review of an older working tree is marked stale', async ($, on) => {
+  fakeHost(on, {
+    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    commandsIn: WORKTREE_GIT,
+    heads: { [TREE]: HEAD },
+    files: recordFiles('0000'),
+  })
+  await startSession($)
+
+  const ui = await openTab($, 'review')
+
+  expect((await ui.find({ type: 'Text', text: /^ {2}review/ }))?.text).toBe(
+    '  review failing (1 fail, 1 manual), stale · gate fixing (1 to decide), stale',
+  )
+  await ui.unmount()
+})
+
+test('the tasks tab marks done, ready, waiting and running tasks', async ($, on) => {
+  fakeHost(on, {
+    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    plans: { '2026-12-05-tz': PLAN },
+  })
+  await startSession($)
+  await $.agent.spawn({
+    tool_use_id: 't1',
+    prompt: `**Worktree:** ${TREE}\nBuild T2 of the plan`,
+    description: 'format offsets',
+    subagentType: 'workflow:junior-implementer',
+    parentModel: 'claude-opus-5-5',
+    provider: { plugin: 'workflow', tier: 'user' },
+    background: false,
+    fork: false,
+  })
+
+  const ui = await openTab($, 'tasks')
+
+  expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe('  2026-12-05-tz · 1/4')
+  expect((await ui.find({ type: 'Text', text: /^T1 / }))?.text).toBe('T1 parse offsets')
+  expect((await ui.find({ type: 'Text', text: /^ {6}junior/ }))?.text).toMatch(/^ {6}junior · /)
+  expect((await ui.find({ type: 'Text', text: /after T2/ }))?.text).toBe(' · senior · after T2')
+  await ui.unmount()
+})

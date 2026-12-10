@@ -3,11 +3,26 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import { refreshForge } from './forge'
 import { refreshLocal, rememberStart } from './local'
 import { forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
-import { drawBand, drawPane, isBandWanted } from './view'
+import { drawBand, isBandWanted } from './view/band'
+import { drawReview } from './view/review'
+import { drawTasks } from './view/tasks'
+import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
-const PANE_ID = 'workflow-work'
 const COMMAND = 'work'
+
+const WORK_PANE = 'workflow-work'
+const REVIEW_PANE = 'workflow-review'
+const TASKS_PANE = 'workflow-tasks'
+
+/** One tab of the sidebar: the pane it is and its title. */
+type Tab = { id: string; title: string }
+
+const TABS: Record<string, Tab> = {
+  work: { id: WORK_PANE, title: 'Work' },
+  review: { id: REVIEW_PANE, title: 'Review' },
+  tasks: { id: TASKS_PANE, title: 'Tasks' },
+}
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -42,7 +57,8 @@ export const register: Register = on => {
     rememberStart(e.cwd)
     await $.command.register({
       name: COMMAND,
-      description: 'Open a sidebar of worktrees, their pull requests and CI, plans and running implementers',
+      description: 'Open the work sidebar: worktrees and pull requests, each worktree\'s review and gate, and plan tasks',
+      argumentHint: '[work | review | tasks | all]',
     })
     void refreshEverything($).catch(ignore)
     void syncWatch($).catch(ignore)
@@ -51,13 +67,19 @@ export const register: Register = on => {
     return result
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: COMMAND }, async $ => {
-    const opened = await $.ui.open({ id: PANE_ID, title: 'Work' })
+  on('command.run', { command: COMMAND }, async ($, e) => {
+    const asked = e.args.trim() || 'work'
+    const tabs = asked === 'all' ? Object.values(TABS) : [TABS[asked]].filter(tab => tab !== undefined)
+
+    if (tabs.length === 0) return { text: `Usage: /work [${[...Object.keys(TABS), 'all'].join(' | ')}]` }
 
     await refreshEverything($).catch(ignore)
     await syncWatch($).catch(ignore)
 
-    return { text: opened.isPlaced ? 'Work sidebar opened.' : `Work sidebar not shown: ${opened.reason}` }
+    const opened = await Promise.all(tabs.map(tab => $.ui.open({ id: tab.id, title: tab.title })))
+    const refused = opened.find(result => !result.isPlaced)
+
+    return { text: refused === undefined ? `Opened ${tabs.map(tab => tab.title).join(', ')}.` : `Not shown: ${refused.reason}` }
   }).catch(($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
@@ -102,7 +124,9 @@ export const register: Register = on => {
     return result
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE_ID }, ($, e) => drawPane($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, ($, e) => drawReview($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey || !isBandWanted()) return next(e)
