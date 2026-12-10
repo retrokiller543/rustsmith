@@ -8,7 +8,7 @@ const ID_AND_TITLE = /^(T\d+)\s*[—–-]\s*(.+)$/
 const TIER = /\btier:\s*(junior|standard|senior)\b/
 const DEPENDS = /\bdepends on:\s*([T\d,\s]+)/
 const QUESTIONS = /^## Open questions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m
-const BULLET = /^\s*(?:[-*]|\d+\.)\s+(.+)$/
+const BULLET = /^(\s*)(?:[-*]|\d+\.)\s+(.+)$/
 const SETTLED = /^none\.?$|answered:|^~~/i
 
 function readTask(mark: string, head: string, rest: string): PlanTask {
@@ -24,14 +24,35 @@ function readTask(mark: string, head: string, rest: string): PlanTask {
   }
 }
 
+/** Each bullet of a section as one line, with the indented lines below it (wrapped text, nested lists) joined on. */
+function bullets(section: string): string[] {
+  const found: string[][] = []
+  let indent: number | null = null
+  let isOpen = false
+
+  for (const line of section.split('\n')) {
+    const bullet = BULLET.exec(line)
+    const depth = line.length - line.trimStart().length
+
+    if (bullet !== null && (indent === null || (bullet[1]?.length ?? 0) <= indent)) {
+      indent = bullet[1]?.length ?? 0
+      isOpen = true
+      found.push([bullet[2] ?? ''])
+    } else if (isOpen && line.trim() !== '') {
+      isOpen = depth > (indent ?? 0)
+
+      if (isOpen) found[found.length - 1]?.push(line)
+    }
+  }
+
+  return found.map(lines => lines.map(line => line.trim()).join(' '))
+}
+
 /** The bullets under `## Open questions` that are neither "None", struck through, nor marked `Answered:`. */
 export function openQuestions(text: string): string[] {
   const section = QUESTIONS.exec(text)?.[1] ?? ''
 
-  return section
-    .split('\n')
-    .map(line => BULLET.exec(line)?.[1]?.trim() ?? null)
-    .filter((line): line is string => line !== null && !SETTLED.test(line))
+  return bullets(section).filter(question => !SETTLED.test(question))
 }
 
 export function parsePlan(slug: string, text: string): PlanProgress {
