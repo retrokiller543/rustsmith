@@ -15,7 +15,7 @@ The work is split between two parties so that waiting costs nothing:
 - **You** do the thinking when woken: read what changed, prepare fixes and replies, and ask the user
   before anything leaves the machine.
 
-Read `workflow:forge` first; it says how to reach the forge and the rules for writing to it.
+Read `forge:forge` first; it says how to reach the forge and the rules for writing to it.
 
 ## Files
 
@@ -31,7 +31,7 @@ Never edit the events file. To stop watching, delete the request file; the mod t
 
 ## Starting
 
-1. Find the pull request through `workflow:forge`. Find its checkout first, in this order:
+1. Find the pull request through `forge:forge`. Find its checkout first, in this order:
    - the pull request the user named (`owner/repo#42`, a URL), and the checkout of its branch if
      there is one;
    - the branch of the checkout the work happened in, which may be a worktree such as
@@ -67,7 +67,7 @@ Never edit the events file. To stop watching, delete the request file; the mod t
    and that they can carry on. If the band shows a problem instead (no repository found, no origin
    remote, no `gh` or `tea` login), fix that entry in the request file and check again.
 5. **If neither appears** (mods are off, or the session runs headless), say so and fall back to
-   `/loop` with no interval. Each iteration reads the pull request through `workflow:forge`
+   `/loop` with no interval. Each iteration reads the pull request through `forge:forge`
    itself and does the tick below, waiting longer between iterations while nothing changes.
 
 To watch another pull request, add an entry to `pulls`; keep the others. To stop watching one,

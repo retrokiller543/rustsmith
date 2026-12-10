@@ -1,0 +1,6 @@
+{
+  "name": "forge",
+  "description": "Reach a repository's forge - GitHub through gh, Forgejo or Gitea through tea and fj - plus git conventions for branches, commits and pull request titles.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith"
+}

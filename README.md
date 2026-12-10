@@ -1,7 +1,8 @@
 # rustsmith
 
-A Claude Code plugin marketplace with house rules, patterns and pitfalls for working in Rust, and a
-language-agnostic workflow plugin for planning, delegating and reviewing code changes.
+A Claude Code plugin marketplace with house rules, patterns and pitfalls for working in Rust, , a
+language-agnostic workflow plugin for planning, delegating and reviewing code changes, and a
+`forge` plugin for GitHub and Forgejo plus git conventions.
 
 ## Install
 
@@ -19,10 +20,12 @@ claude plugin install rust-project@rustsmith
 claude plugin install rust-serialization@rustsmith
 ```
 
-The workflow plugin stands alone and works in any language:
+The workflow plugin works in any language and installs `forge` as a dependency. `forge` also
+works alone:
 
 ```bash
 claude plugin install workflow@rustsmith
+claude plugin install forge@rustsmith
 ```
 
 To enable a plugin for one project only, pass `--scope project`.
@@ -58,7 +61,8 @@ update.
 | `workflow:implement` | building an approved plan task by task, then gating it with a review |
 | `workflow:review` | running the project's tools and checking its rules on a change |
 | `workflow:review-gate` | a review with a findings ledger that must pass before commit or PR |
-| `workflow:forge` | reading and writing issues, PRs and CI on GitHub (`gh`) or Forgejo (`tea`, `fj`) |
+| `forge:forge` | reading and writing issues, PRs and CI on GitHub (`gh`) or Forgejo (`tea`, `fj`) |
+| `forge:git` | branch names, base branches, Conventional Commits, PR titles and closing lines, identity |
 | `workflow:watch-pr` | following a pull request until merged: review comments, red CI, cleanup |
 
 ## Workflow plugin
@@ -149,10 +153,10 @@ plugins/workflow/hooks/work/  the /work sidebar (hooks module and its tests)
   goes in `references/`. Niche topics get their own skill.
 - `rust-core` holds everyday Rust and works alone. When it names an optional skill, make clear that
   the skill may be absent.
-- Every other plugin declares `rust-core` as a dependency. Across plugins, name the skill; relative
+- Every other Rust plugin declares `rust-core` as a dependency; `workflow` depends on `forge`. Across plugins, name the skill; relative
   links cannot reach another plugin.
 - The `workflow` plugin stays language- and forge-agnostic: anything specific to GitHub or Forgejo
-  goes in `workflow:forge` or the matching `hooks/work/*.ts` adapter.
+  goes in the `forge` plugin or the matching `hooks/work/*.ts` adapter.
 - Write rules that hold for any Rust project. No project names, hosts, internal details or terms
   that only make sense in one codebase.
 - Date or version-qualify anything observed with a particular tool release.

@@ -81,5 +81,5 @@ Then walk the acceptance criteria one by one: met (and how) or not met (and why)
 - **Acceptance criteria:** status of each
 - **Review:** pass or blocked; fixed · deferred · rejected; ledger path
 - **Open:** deferred findings, unanswered questions, things implementers noticed
-- **Next steps** (only on request): commit by the project's conventions (Conventional
-  Commits if it has none), push, open the pull request via `workflow:forge`
+- **Next steps** (only on request): commit and push as `forge:git` describes, open the pull
+  request via `forge:forge`
