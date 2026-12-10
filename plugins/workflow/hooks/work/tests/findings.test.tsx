@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, ROOT, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { fakeHost, NO_FORGE, ROOT, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
 import { openInbox, titles } from './inbox-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -15,8 +15,7 @@ const FINDINGS = [
 function host(on: TestOn, files: Record<string, string> = {}) {
   return fakeHost(on, {
     commands: {
-      'gh auth status': { exitCode: 1 },
-      'tea logins list': { stdout: '[]' },
+      ...NO_FORGE,
       'git rev-parse --path-format=absolute --git-common-dir': { stdout: `${ROOT}/.git\n` },
       'git diff HEAD --binary': { stdout: 'diff' },
       'git ls-files --others': { stdout: '' },

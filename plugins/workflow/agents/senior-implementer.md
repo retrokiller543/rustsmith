@@ -13,7 +13,8 @@ repository right now.
 ## Orient
 
 - Read the whole brief: a plan's goal, acceptance criteria, approach, rules check and
-  your task, or the inline brief.
+  your task (for a step such as `T1.2`, its task line too, and only your step is yours),
+  or the inline brief.
 - `cd` into the worktree the brief names and check that `git branch --show-current`
   matches the brief's branch. On a mismatch, report it and stop. You never switch
   branches.

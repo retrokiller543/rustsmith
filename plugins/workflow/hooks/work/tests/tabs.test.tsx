@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { parsePlan } from '../plan'
 import { parseGate, parseReview, readResult } from '../records'
 import { briefOf } from '../view/shared'
-import { BRANCH, fakeHost, PANE, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, openTab, spawnImplementer, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
 
 const HEAD = '3f2c9e1'
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -62,17 +62,6 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function openTab($: TestEngine, tab: 'review' | 'tasks') {
-  await $.command.run({
-    command: 'work',
-    args: tab,
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: true, columns: 160 },
-  })
-
-  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
-}
-
 /** What openReview writes into the records: a stale fingerprint, or other findings or gate rows. */
 type Records = { isStale?: boolean; results?: object[]; rows?: object[] }
 
@@ -80,7 +69,7 @@ async function openReview($: TestEngine, on: TestOn, { isStale = false, results 
   const fingerprint = isStale ? '0000' : await sha256(DIFF + UNTRACKED)
 
   fakeHost(on, {
-    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    commands: NO_FORGE,
     commandsIn: WORKTREE_GIT,
     heads: { [TREE]: HEAD },
     files: {
@@ -104,7 +93,7 @@ test('a plan reads into tasks with their tier and what they wait for', () => {
   const plan = parsePlan('2026-12-05-tz', PLAN)
 
   expect([plan.done, plan.total]).toEqual([1, 4])
-  expect(plan.tasks[1]).toEqual({ id: 'T2', title: 'format offsets', done: false, tier: 'junior', dependsOn: ['T1'] })
+  expect(plan.tasks[1]).toEqual({ id: 'T2', title: 'format offsets', done: false, tier: 'junior', dependsOn: ['T1'], parent: null })
   expect(plan.tasks[2]?.tier).toBe('senior')
   expect(plan.tasks[3]).toMatchObject({ id: 'Review', title: '', tier: 'standard' })
 })
@@ -141,20 +130,11 @@ test('a review of an older working tree is marked stale', async ($, on) => {
 
 test('the tasks tab marks done, ready, waiting and running tasks', async ($, on) => {
   fakeHost(on, {
-    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
   })
   await startSession($)
-  await $.agent.spawn({
-    tool_use_id: 't1',
-    prompt: `**Worktree:** ${TREE}\nBuild T2 of the plan`,
-    description: 'format offsets',
-    subagentType: 'workflow:junior-implementer',
-    parentModel: 'claude-opus-5-5',
-    provider: { plugin: 'workflow', tier: 'user' },
-    background: false,
-    fork: false,
-  })
+  await spawnImplementer($, 'Build T2 of the plan', 'format offsets')
 
   const ui = await openTab($, 'tasks')
 

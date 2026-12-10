@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, REQUEST, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, REQUEST, startSession, TREE } from './fixtures'
 import { ask, openInbox, pick, titles, write } from './inbox-kit'
 
 const PLAN = [
@@ -45,7 +45,7 @@ const WATCH = {
 
 function host() {
   return {
-    commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } },
+    commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
     files: {
       [`${RECORDS}/review.json`]: JSON.stringify(REVIEW),

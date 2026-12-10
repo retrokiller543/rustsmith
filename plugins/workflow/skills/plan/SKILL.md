@@ -101,28 +101,63 @@ Each unresolved point and who answers it, or "None". One bullet per question: th
 
 ## Tasks
 
-- [ ] **T1 — <single focused change>** (rules) — files: `…`; reuse: `…`;
-  done when: <passing test | command output | behaviour>
-- [ ] **T2 — …** (…) — tier: junior; depends on: T1; …
+- [ ] **T1 — <one reviewable piece>** (rules) — done when: <test command | behaviour>
+  - [ ] **T1.1 — <contract: types and signatures>** — tier: junior; files: `…`;
+    copy: `<file>` `<symbol>`; adds: `<exact signatures>`; done when: <command>
+  - [ ] **T1.2 — <one function or file>** — tier: junior; depends on: T1.1; files: `…`;
+    tests: `<input>` → `<expected>`, …; done when: <command>
+  - [ ] **T1.3 — …** — tier: junior; depends on: T1.1; files: `…` (beside T1.2)
+- [ ] **T2 — <a piece with no steps>** — tier: standard; depends on: T1; files: `…`;
+  done when: …
 - [ ] **Review** — `workflow:review` passes on the whole change
 ```
 
 ### Writing tasks
 
-An implementer receives only the plan and its task ID, so each task has to stand on its
-own for the tier that will build it.
+The goal is a plan that is fast to build without losing quality: as much as possible built
+in parallel, by juniors, because the plan already made every decision. Planning time spent
+deciding beats implementation time spent guessing.
 
-- Default to **a single task**. Split only at real seams: work that must land in
-  sequence, work on disjoint files that can run in parallel, or a part that deserves its
-  own commit and review. Smaller is not a reason.
-- A task names its files, what to reuse, and the rules it must respect; anything its
-  tier is not allowed to decide is already decided in the plan.
-- A task has a concrete done-when. Behaviour changes ship with a test.
-- `depends on:` marks ordering. Independent tasks with disjoint files can run together.
-- Tier is standard unless stated. Write `tier: junior` only when nothing is left open,
-  and `tier: senior` (with the reason) only when the task stays hard or open after
-  planning. Deciding more in the plan beats raising the tier; see
-  `workflow:orchestrate` for the criteria.
+Tasks come in two layers. Keep the `- [ ]` lines, bold IDs and indentation exactly as
+shown: the `/work` sidebar reads them.
+Fields (`tier:`, `depends on:`) may wrap onto indented lines under the bold ID.
+
+- A **task** (`T1`) is one reviewable piece: a commit, or one pull request of a stack. Its
+  done-when checks the pieces together. The lead verifies it once all its steps are ticked.
+- A **step** (`T1.2`), indented under its task, is one implementer's work. A task small
+  enough for one implementer needs no steps.
+
+`depends on:` names tasks or steps. A step also waits for whatever its task depends on.
+
+**Split for juniors.** A step is `tier: junior` when it meets `workflow:orchestrate`'s
+junior criteria. Make it meet them by deciding in the plan:
+
+- the exact files the step owns, and the existing file and symbol to copy;
+- every new name, signature, type and error variant, written out;
+- the test cases as input and expected output, and the test names;
+- the command that proves it done.
+
+**Shape for parallel work.**
+
+- **Contract first.** When several steps meet at shared types or signatures, one early
+  step lands them (stubs that compile). The steps that fill them in then run side by side.
+- **One owner per file.** Within a wave, no two steps touch the same file. Give the shared
+  wiring (a module list, a registry, a re-export) to one step, usually the last.
+- **Wide, not deep.** Prefer many steps that wait only on the contract over a chain where
+  each waits on the one before.
+- A step is about one file, or one function and its tests: small enough for its done-when
+  to prove it alone.
+
+**Keep quality.** Some work stays with a stronger tier: an algorithm whose shape is found
+while writing it, a change across many modules, concurrency, migrations, security-sensitive
+paths, or a bug whose cause is unknown. Write those as `tier: standard` or `tier: senior`
+(with the reason) instead of splitting them into pieces that each guess. Don't split one
+cohesive function across steps. Don't split below what a step can verify alone. If a few
+minutes of reading cannot make a step junior-ready, mark it standard rather than leave a
+gap for a junior to fill.
+
+A task or step names the rules it must respect. Behaviour changes ship with a test. Tier is
+standard unless stated; write it on every step.
 
 The final review, open questions and deviations stay with the lead agent, not a task.
 

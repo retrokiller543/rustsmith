@@ -1,9 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, startSession, TREE } from './fixtures'
 import { ask, openInbox, titles } from './inbox-kit'
 
-const COMMANDS = { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } }
 // Long enough that the part of an item's key naming the plan fills an element key by itself.
 const LONG_SLUG = '2026-12-10-a-plan-slug-long-enough-to-push-the-question-past-the-cut'
 const PLAN = ['# P', '', `**Branch:** ${BRANCH}`, '', '## Open questions', '', '- Select all?', '- Keep rows?', '', '## Tasks'].join('\n')
@@ -23,7 +22,7 @@ const REVIEW = {
 
 // The engine refuses a whole tree that repeats a key, which leaves the tab on its last drawing.
 test('plan questions whose keys only differ past the cut are all drawn, beside new questions', async ($, on) => {
-  fakeHost(on, { commands: COMMANDS, plans: { [LONG_SLUG]: PLAN } })
+  fakeHost(on, { commands: NO_FORGE, plans: { [LONG_SLUG]: PLAN } })
   await startSession($)
 
   const ui = await openInbox($)
@@ -34,7 +33,7 @@ test('plan questions whose keys only differ past the cut are all drawn, beside n
 })
 
 test('two manual findings of one rule in one file are both drawn', async ($, on) => {
-  fakeHost(on, { commands: COMMANDS, files: { [`${TREE}/.tasks/feat+42-tz/review.json`]: JSON.stringify(REVIEW) } })
+  fakeHost(on, { commands: NO_FORGE, files: { [`${TREE}/.tasks/feat+42-tz/review.json`]: JSON.stringify(REVIEW) } })
   await startSession($)
 
   const ui = await openInbox($)

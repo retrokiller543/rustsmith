@@ -1,14 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, ROOT, startSession, TREE } from './fixtures'
+import { fakeHost, NO_FORGE, ROOT, startSession, TREE } from './fixtures'
 import { openInbox, titles } from './inbox-kit'
 
 // The engine accepts only a string, an array or nothing as the `result` of a plugin's tool. The test
 // engine does not check that, so these assert it directly.
 const HOST = {
   commands: {
-    'gh auth status': { exitCode: 1 },
-    'tea logins list': { stdout: '[]' },
+    ...NO_FORGE,
     'git rev-parse --path-format=absolute --git-common-dir': { stdout: `${ROOT}/.git\n` },
     'git diff HEAD --binary': { stdout: 'diff' },
     'git ls-files --others': { stdout: '' },

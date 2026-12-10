@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { TASK_ID_SOURCE } from './plan'
 import type { RunStatus, Tier } from './state'
 import { board, checkoutAt, repaint } from './state'
 
@@ -8,7 +9,7 @@ const TIER_BY_AGENT: Record<string, Tier> = {
   implementer: 'standard',
   'senior-implementer': 'senior',
 }
-const TASK_ID = /\bT\d+\b/
+const TASK_ID = new RegExp(`\\b${TASK_ID_SOURCE}\\b`)
 const WORKTREE_LINE = /\*\*Worktree:\*\*\s*(\S+)/
 const PATH_FIELDS = ['file_path', 'path', 'notebook_path', 'cwd'] as const
 const FORGET_AFTER_MS = 10 * 60_000

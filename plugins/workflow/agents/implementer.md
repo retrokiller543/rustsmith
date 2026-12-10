@@ -11,7 +11,8 @@ holes, not missing design. Other agents may be editing the same repository in pa
 ## Orient
 
 - Read the brief end to end: for a plan, its goal, acceptance criteria, approach, rules
-  check and your task; otherwise the inline brief.
+  check and your task (for a step such as `T1.2`, its task line too, and only your step
+  is yours); otherwise the inline brief.
 - `cd` into the worktree the brief names and check that `git branch --show-current`
   matches the brief's branch. On a mismatch, report it and stop. You never switch
   branches.

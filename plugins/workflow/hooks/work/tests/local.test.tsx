@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { parseOrigin } from '../origin'
-import { BRANCH, fakeHost, openSidebar, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, openSidebar, spawnImplementer, startSession, TREE } from './fixtures'
 
 const PLAN = [
   '# Timezone offsets',
@@ -34,8 +34,7 @@ test('a worktree shows its local changes, plan progress and the implementer work
   fakeHost(on, {
     commands: {
       'git remote get-url origin': { stdout: 'git@code.example.org:team/app.git\n' },
-      'gh auth status': { exitCode: 1 },
-      'tea logins list': { stdout: '[]' },
+      ...NO_FORGE,
     },
     plans: { '2026-12-05-tz': PLAN },
     changes: 2,
@@ -43,16 +42,7 @@ test('a worktree shows its local changes, plan progress and the implementer work
   })
 
   await startSession($)
-  await $.agent.spawn({
-    tool_use_id: 't1',
-    prompt: `**Worktree:** ${TREE}\nBuild T2 of the plan`,
-    description: 'format offsets',
-    subagentType: 'workflow:junior-implementer',
-    parentModel: 'claude-opus-5-5',
-    provider: { plugin: 'workflow', tier: 'user' },
-    background: false,
-    fork: false,
-  })
+  await spawnImplementer($, 'Build T2 of the plan', 'format offsets')
 
   const ui = await openSidebar($)
 

@@ -60,11 +60,12 @@ deliberately rough.
 Everything else is **standard**.
 
 If a few minutes of your own reading would make a brief concrete enough for a cheaper
-tier, do that instead of escalating. Inside a plan, the task's `tier:` field wins.
+tier, do that instead of escalating. Inside a plan, the `tier:` field of the task or step
+(`T1.2`) wins.
 
 ## Brief the agent
 
-For a plan task, the brief is the plan itself: pass the plan path, the task ID, the
+For a plan task or step, the brief is the plan itself: pass the plan path, its ID, the
 worktree's absolute path, and anything earlier tasks changed that this one depends on.
 
 Without a plan, put this in the prompt:
