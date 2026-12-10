@@ -8,6 +8,7 @@ import { refreshLocal } from '../local'
 import { drawInbox } from '../view/inbox'
 import { EMPTY_DRAFTS, discardDrafts, sendAnswers, setDraft } from './answers'
 import { collectInbox } from './collect'
+import { EMPTY_EXPANDED, toggleExpanded } from './expanded'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
 import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions } from './questions'
@@ -98,8 +99,11 @@ export function registerInboxHooks(on: On) {
     const book: QuestionBook = (await read($, { plugin: 'workflow', key: 'questions' })) ?? EMPTY_QUESTIONS
     const drafts: Draft[] = (await read($, { plugin: 'workflow', key: 'drafts' })) ?? EMPTY_DRAFTS
 
-    return drawInbox($.ui.resolve(e), collectInbox(book), drafts, {
+    const expanded: string[] = (await read($, { plugin: 'workflow', key: 'expanded' })) ?? EMPTY_EXPANDED
+
+    return drawInbox($.ui.resolve(e), collectInbox(book), drafts, expanded, {
       draft: (item, answer) => void setDraft($, item.key, answer),
+      toggle: item => void toggleExpanded($, item.key),
       send: () => void send($, false),
       yolo: () => void send($, true),
       discard: () => void discardDrafts($),

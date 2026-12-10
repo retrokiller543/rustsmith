@@ -69,7 +69,7 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
     'GENERAL-18 src/tz.rs decide whether the retry path needs a test',
     'Should offsets accept `Z`? (user)',
   ])
-  expect((await ui.find({ type: 'Text', text: /Renamed in/ }))?.text).toBe('  Renamed in the next push.')
+  expect((await ui.find({ type: 'Text', text: /Renamed in/ }))?.text).toBe('Renamed in the next push.')
   await ui.unmount()
 })
 

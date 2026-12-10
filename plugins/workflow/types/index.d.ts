@@ -18,6 +18,7 @@ export type Draft = { key: string; answer: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    workflow: { questions: QuestionBook; drafts: Draft[] }
+    /** `expanded` holds the keys of the Needs you items whose context the person unfolded. */
+    workflow: { questions: QuestionBook; drafts: Draft[]; expanded: string[] }
   }
 }
