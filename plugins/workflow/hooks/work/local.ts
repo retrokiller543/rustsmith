@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
 import { readText } from './cli'
+import { loadRemembered } from './decisions'
 import { messageOf } from './errors'
+import { loadGateDigests } from './gate/digest'
 import { sweepGoneBranches } from './inbox/cleanup'
 import { syncQuestions } from './inbox/questions'
 import { findPlan } from './plan'
@@ -137,6 +139,24 @@ async function noticeQuestions($: EngineInterface, checkouts: readonly Checkout[
   for (const message of failures) noticeQuestionsFailure($, `Questions files could not be loaded: ${message}`)
 }
 
+/** A load from the mod's store answering null, or what the person is told when it fails, after `what` and the repository. */
+function outcomeOf(load: Promise<void>, what: string, repo: string): Promise<string | null> {
+  return load.then(
+    () => null,
+    (error: unknown) => `${what}: ${repo}: ${messageOf(error)}`,
+  )
+}
+
+/** Loads each repository's remembered decisions and gate digests, and tells the person once per distinct message about a store that could not be read. */
+async function noticeStored($: EngineInterface, repos: readonly string[]) {
+  const remembered = repos.map(repo => outcomeOf(loadRemembered($, repo), 'Remembered decisions could not be loaded', repo))
+  const gates = repos.map(repo => outcomeOf(loadGateDigests($, repo), 'Gate records could not be checked', repo))
+
+  for (const message of await Promise.all([...remembered, ...gates])) {
+    if (message !== null) noticeQuestionsFailure($, message)
+  }
+}
+
 export async function refreshLocal($: EngineInterface) {
   const cwd = await $.session.cwd()
   const folders = [...new Set([cwd, startDir ?? cwd])]
@@ -145,6 +165,7 @@ export async function refreshLocal($: EngineInterface) {
 
   board.searched = folders
   board.checkouts = await Promise.all(checkouts)
+  await noticeStored($, [...new Set(board.checkouts.map(checkout => checkout.repo))])
   await noticeQuestions($, board.checkouts)
   repaint($)
 }

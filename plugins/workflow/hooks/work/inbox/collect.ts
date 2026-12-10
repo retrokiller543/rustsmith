@@ -1,6 +1,10 @@
 import type { Question, QuestionBook } from '../../../types'
-import type { DecisionKind } from '../decisions'
-import { gateKey, reviewKey } from '../decisions'
+import type { AnswerHome, DecisionKind } from '../decisions'
+import { gateKey, rememberedIn, reviewKey } from '../decisions'
+import { sameAsBefore, similarDecision } from '../findings/similar'
+import { writtenGate } from '../gate/digest'
+import { isOpenGate, sameFinding } from '../gate/model'
+import { oneLine } from '../one-line'
 import type { ReviewResult } from '../records'
 import type { Checkout } from '../state'
 import { board } from '../state'
@@ -8,8 +12,15 @@ import { board } from '../state'
 /** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, or a watch draft awaiting approval. */
 export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval'
 
-/** What answering an item settles for good: a review line or gate row in a worktree's `decisions.json`. */
-export type Settles = { worktree: string; branch: string | null; kind: DecisionKind; key: string; id: string; subject: string; question: string }
+/** What one decision is about: its key, the rule or row id, the file or finding, and the question asked. */
+export type Subject = { key: string; id: string; subject: string; question: string }
+
+/**
+ * What answering an item settles for good: a review line or gate row in a worktree's
+ * `decisions.json`. A gate row with a rule also settles the review line it stands for, so that
+ * line is not asked again once the gate closes.
+ */
+export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null }
 
 /** One thing the person has to answer or decide. */
 export type InboxItem = {
@@ -72,31 +83,44 @@ function manualItems(checkout: Checkout, branch: string): InboxItem[] {
   const { review, decisions } = checkout.records
   const decided = new Set(decisions.map(decision => decision.key))
   const staleNote = review?.freshness === 'stale' ? ' (stale review)' : ''
-  const waiting = (review?.results ?? []).filter(result => result.status === 'manual' && !decided.has(reviewKey(result.id, result.file)))
+  const gate = writtenGate(checkout)
+  const gateRows = gate !== null && isOpenGate(gate.state) ? gate.rows : []
+  const waiting = (review?.results ?? []).filter(
+    result => result.status === 'manual' && !decided.has(reviewKey(result.id, result.file)) && !gateRows.some(row => sameFinding(row, result.id, result.file)),
+  )
 
-  return waiting.map(result => ({
-    key: `m:${checkout.path}:${reviewKey(result.id, result.file)}`,
-    kind: 'manual',
-    branch: checkout.branch,
-    title: `${result.id}${where(result)} ${result.text}`.trim(),
-    detail: `${result.by} on ${branch} needs your call${staleNote}`,
-    shorthands: [...SHORTHANDS.manual],
-    prompt: `Review finding ${result.id}${where(result)} in ${branch} ("${result.text}")`,
-    question: null,
-    settles: {
-      worktree: checkout.path,
+  return waiting.map(result => {
+    const similar = similarDecision(result.id, result.text, rememberedIn(checkout.repo))
+    const before = similar === null ? '' : ` · same rule on ${similar.branch ?? 'detached HEAD'}: "${similar.question}"`
+
+    return {
+      key: `m:${checkout.path}:${reviewKey(result.id, result.file)}`,
+      kind: 'manual' as const,
       branch: checkout.branch,
-      kind: 'review',
-      key: reviewKey(result.id, result.file),
-      id: result.id,
-      subject: result.file ?? '',
-      question: result.text,
-    },
-  }))
+      title: oneLine(`${result.id}${where(result)} ${result.text}`),
+      detail: oneLine(`${result.by} on ${branch} needs your call${staleNote}${before}`),
+      shorthands: similar === null ? [...SHORTHANDS.manual] : [sameAsBefore(similar.answer), ...SHORTHANDS.manual],
+      prompt: oneLine(`Review finding ${result.id}${where(result)} in ${branch} ("${result.text}")`),
+      question: null,
+      settles: {
+        repo: checkout.repo,
+        worktree: checkout.path,
+        branch: checkout.branch,
+        kind: 'review' as const,
+        key: reviewKey(result.id, result.file),
+        id: result.id,
+        subject: result.file ?? '',
+        question: result.text,
+        standsFor: null,
+      },
+    }
+  })
 }
 
+/** The rows of a checkout's gate that wait on the person; none from a `gate.json` the gate tool did not write as it is. */
 function gateItems(checkout: Checkout, branch: string): InboxItem[] {
-  const { gate, decisions } = checkout.records
+  const { decisions } = checkout.records
+  const gate = writtenGate(checkout)
   const decided = new Set(decisions.map(decision => decision.key))
   const undecided = (gate?.rows ?? []).filter(row => row.disposition === 'needs-decision' && !decided.has(gateKey(row.id, row.finding)))
 
@@ -104,12 +128,13 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
     key: `g:${checkout.path}:${gateKey(row.id, row.finding)}`,
     kind: 'decision',
     branch: checkout.branch,
-    title: `${row.id} ${row.finding}`,
+    title: oneLine(`${row.id} ${row.finding}`),
     detail: `gate of ${branch}: fix, defer or reject`,
     shorthands: [...SHORTHANDS.decision],
-    prompt: `Gate row ${row.id} in ${branch} ("${row.finding}")`,
+    prompt: oneLine(`Gate row ${row.id} in ${branch} ("${row.finding}")`),
     question: null,
     settles: {
+      repo: checkout.repo,
       worktree: checkout.path,
       branch: checkout.branch,
       kind: 'gate',
@@ -117,6 +142,7 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
       id: row.id,
       subject: row.finding,
       question: row.finding,
+      standsFor: row.rule === null ? null : { key: reviewKey(row.rule, row.file), id: row.rule, subject: row.file ?? '', question: row.finding },
     },
   }))
 }

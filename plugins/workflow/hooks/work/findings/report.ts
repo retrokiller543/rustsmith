@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Decision } from '../decisions'
 import { readDecisions } from '../decisions'
-import { capture, readJson, recordsDir, writeRecord } from '../record-files'
+import { capture, foreignWorktree, readJson, recordsDir, writeRecord } from '../record-files'
 import { queue } from '../queue'
 import { fingerprint } from '../records'
 import { checkoutAt } from '../state'
@@ -43,7 +43,7 @@ export function decidedNote(decisions: readonly Decision[]): string | null {
   ].join('\n')
 }
 
-async function rootOf($: EngineInterface, path: string): Promise<string | null> {
+export async function rootOf($: EngineInterface, path: string): Promise<string | null> {
   const known = checkoutAt(path)?.path
 
   if (known !== undefined) return known
@@ -51,7 +51,7 @@ async function rootOf($: EngineInterface, path: string): Promise<string | null> 
   return (await capture($, ['git', 'rev-parse', '--show-toplevel'], path))?.trim() || null
 }
 
-async function branchOf($: EngineInterface, worktree: string): Promise<string | null> {
+export async function branchOf($: EngineInterface, worktree: string): Promise<string | null> {
   const known = checkoutAt(worktree)
 
   if (known !== null) return known.branch
@@ -61,11 +61,16 @@ async function branchOf($: EngineInterface, worktree: string): Promise<string | 
 
 async function land($: EngineInterface, report: Report, worktree: string): Promise<Landed> {
   const branch = await branchOf($, worktree)
-  const head = (await capture($, ['git', 'rev-parse', 'HEAD'], worktree))?.trim() ?? ''
-  const print = (await fingerprint($, worktree)) ?? ''
+  const head = (await capture($, ['git', 'rev-parse', 'HEAD'], worktree))?.trim() || null
+  const print = await fingerprint($, worktree)
   const at = new Date(await $.clock.now()).toISOString()
   const decisions = await readDecisions($, worktree, branch)
   const previous = readReviewFile(await readJson($, `${recordsDir(worktree, branch)}/${RECORD}`))
+
+  if (head === null) throw new Error(`git could not read the HEAD of ${worktree}.`)
+
+  if (print === null) throw new Error(`git could not read the fingerprint of ${worktree}.`)
+
   const review = mergeReview(previous, report, { branch, head, fingerprint: print, at }, decisions)
 
   await writeRecord($, worktree, branch, RECORD, review)
@@ -85,6 +90,10 @@ export async function recordReport($: EngineInterface, input: Record<string, unk
   const worktree = await rootOf($, asked)
 
   if (worktree === null) throw new Error(`${asked} is not inside a git worktree; pass worktree.`)
+
+  const foreign = await foreignWorktree($, worktree)
+
+  if (foreign !== null) throw new Error(foreign)
 
   const landed = await serially(() => land($, report, worktree))
   const order = workOrder(by, landed.branch, report.results, landed.decisions)

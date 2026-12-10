@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, startSession, TREE } from './fixtures'
+import { keptGate } from './gate-kit'
 import { ask, openInbox, pick, titles, write } from './inbox-kit'
 
 const PLAN = [
@@ -43,20 +44,25 @@ const WATCH = {
   pending: [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename to parse_offset', draft: 'Renamed in the next push.' }],
 }
 
-function host() {
+/** A host with a plan question, a watch draft, a manual review line and a gate the gate tool wrote; `files` adds to its files. */
+async function host(files: Record<string, string> = {}) {
+  const gate = JSON.stringify(GATE)
+
   return {
     commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
     files: {
       [`${RECORDS}/review.json`]: JSON.stringify(REVIEW),
-      [`${RECORDS}/gate.json`]: JSON.stringify(GATE),
+      [`${RECORDS}/gate.json`]: gate,
       [REQUEST]: JSON.stringify(WATCH),
+      ...files,
     },
+    store: await keptGate(gate),
   }
 }
 
 test('the Needs you tab gathers questions, approvals, gate decisions, manual review lines and plan questions', async ($, on) => {
-  fakeHost(on, host())
+  fakeHost(on, await host())
   await startSession($)
   await ask($, 'Name the flag --tz or --zone?', { worktree: TREE, options: ['--tz', '--zone'] })
 
@@ -78,7 +84,7 @@ const GATE_ROW = `g:${TREE}:gate:F1:GENERAL-4 unwrap in parse`
 const DECISIONS = `${RECORDS}/decisions.json`
 
 test('answers are drafted per item and sent together as one message', async ($, on) => {
-  const trace = fakeHost(on, host())
+  const trace = fakeHost(on, await host())
 
   await startSession($)
   await ask($, 'Name the flag --tz or --zone?', { options: ['--tz', '--zone'] })
@@ -110,7 +116,7 @@ test('answers are drafted per item and sent together as one message', async ($, 
 })
 
 test('YOLO sends the drafted answers and hands the rest to the agent once; later questions wait again', async ($, on) => {
-  const trace = fakeHost(on, host())
+  const trace = fakeHost(on, await host())
 
   await startSession($)
   await ask($, 'Name the flag --tz or --zone?', { options: ['--tz', '--zone'] })
@@ -132,7 +138,7 @@ test('YOLO sends the drafted answers and hands the rest to the agent once; later
       '- Open question in plan 2026-12-05-tz ("Should offsets accept `Z`? (user)")',
       '',
       "Don't ask me about any of them. In your next reply, list what you chose for each, one line each.",
-      'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call in the row.',
+      'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call with the `gate` tool, action `decide`.',
     ].join('\n'),
   ])
   expect(JSON.parse(trace.files.get(DECISIONS) ?? '{}').decisions.map((decision: { answer: string }) => decision.answer)).toEqual([
@@ -150,7 +156,7 @@ test('YOLO sends the drafted answers and hands the rest to the agent once; later
 test('a decided review line stays off the tab after a reload', async ($, on) => {
   const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'q', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
 
-  fakeHost(on, { ...host(), files: { ...host().files, [DECISIONS]: JSON.stringify(decided) } })
+  fakeHost(on, await host({ [DECISIONS]: JSON.stringify(decided) }))
   await startSession($)
 
   const ui = await openInbox($)
@@ -160,7 +166,7 @@ test('a decided review line stays off the tab after a reload', async ($, on) => 
 })
 
 test('a new item raises one notification; what was there at load does not', async ($, on) => {
-  const trace = fakeHost(on, host())
+  const trace = fakeHost(on, await host())
 
   await startSession($)
   await (await openInbox($)).unmount()

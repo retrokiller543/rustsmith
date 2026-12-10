@@ -6,18 +6,19 @@ without asking the session. The records are state, not history: each run replace
 
 ## Where
 
-`<worktree>/.tasks/<branch, / replaced by +>/`, kept out of git through `info/exclude`
+`<worktree>/.tasks/<branch, / replaced by +>/`, kept out of git through `info/exclude` by the mod
 (see `workflow:review-gate`). Detached HEAD: `.tasks/detached/`.
 
 | File | Writer | Holds |
 |---|---|---|
 | `review.json` | the `/work` mod from `report_findings` calls, else `workflow:review` | the last review of this worktree |
-| `gate.json` | `workflow:review-gate` | the last gate: its state and the findings ledger |
-| `review-findings.md` | `workflow:review-gate` | the same ledger as a table, for people; regenerate it whenever `gate.json` changes |
+| `gate.json` | the `/work` mod from `gate` calls, only | the last gate: its state and the findings ledger |
+| `review-findings.md` | the `/work` mod from `gate` calls | the same ledger as a table, for people; rewritten whenever `gate.json` changes |
 | `decisions.json` | the `/work` mod | the user's answers to manual review lines and gate rows |
 
-Write a file whole (to `<name>.tmp`, then `mv` over it), so a reader never sees half of
-one. Write JSON with two-space indentation.
+The mod writes each file whole, so a reader never sees half of one. When
+`workflow:review` writes `review.json` itself, it does the same: to `<name>.tmp`, then
+`mv` over it, JSON with two-space indentation.
 
 ## Fingerprint
 
@@ -78,6 +79,13 @@ longer matches the worktree is stale.
 
 ## gate.json
 
+Only the `gate` tool writes `gate.json`. Each time, it first keeps the SHA-256 of the exact
+text it writes in the mod's own store (key `workflow:gate:<main worktree>`, one entry per
+branch), which no agent can write. A `gate.json` whose digest differs from the kept one,
+or with none kept (a hand-written file or one an older skill wrote), is refused by every
+`gate` action except `open`, which starts a fresh ledger over it. Such a file also puts no
+rows in **Needs you** and hides no manual review line there.
+
 ```json
 {
   "version": 1,
@@ -89,19 +97,41 @@ longer matches the worktree is stale.
   "issue": "#42",
   "state": "fixing",
   "rows": [
-    { "id": "F1", "finding": "GENERAL-2 src/sync.rs:88 error from flush() discarded", "disposition": "fixed", "reason": "propagated with context", "verification": "resolved" },
-    { "id": "F2", "finding": "GENERAL-18 src/sync.rs retry path untested", "disposition": "needs-decision", "reason": "", "verification": null }
+    { "id": "F1", "rule": "GENERAL-2", "file": "src/sync.rs", "line": 88, "status": "fail", "finding": "GENERAL-2 src/sync.rs:88 error from flush() discarded", "disposition": "fixed", "reason": "propagated with context", "verification": "resolved" },
+    { "id": "F2", "rule": "GENERAL-18", "file": "src/sync.rs", "line": null, "status": "manual", "finding": "GENERAL-18 src/sync.rs retry path untested", "disposition": "needs-decision", "reason": "", "verification": null }
   ]
 }
 ```
 
 - `kind`: `code` or `plan`.
+- `head`, `fingerprint`: the worktree as the last `open` or `verify` saw it; `decide`
+  and `fixing` keep them. A `code` gate closes only while the worktree still matches
+  them and its review is current.
+- `issue`: one line.
 - `state`: `ledger` (rows written, decisions outstanding), `fixing`, `verifying`, `pass`
   or `blocked`.
 - `disposition`: `needs-decision`, `fixed`, `incorporated` (plans), `deferred` or
-  `rejected`. `deferred` and `rejected` always carry a `reason`.
+  `rejected`. A row starts `fixed` (`incorporated` on plans) when its finding was a
+  FAIL, else `needs-decision`. `deferred` and `rejected` always carry a `reason`. A
+  `needs-decision` row takes a disposition only once the user answered it in the
+  **Needs you** tab, or left it to the agent there. `decide` reads that answer from the
+  mod's own store, never from `decisions.json`, which an agent could write. Any other
+  value reads as `needs-decision`.
+- `finding`: one line; the mod makes every line break in a finding a space.
+- `rule`, `file`, `line`: where the finding points; `null` when it does not. Gates
+  written by older skills lack them and read as `null`, but the `gate` tool refuses such
+  a gate until it is opened again (see above). Rows without a rule, as on plan gates, are
+  verified through `verdicts`.
+- `status`: how the review reported the finding: `fail`, `manual` or `not-checked`;
+  `null` on rows older skills wrote. On verify, a row with a rule stays open while the
+  new review fails its rule in the same file or reports it not checked, whatever the
+  row's own status. A rule reported MANUAL again never keeps a row open. `verify` is
+  refused while the review reports the rule of a row that is not `deferred` or
+  `rejected` nowhere, in any status or file: run the reviewers that own it, then call
+  `verify` again.
 - `verification`: `null` until the verifying review, then `resolved`,
-  `partially-resolved` or `not-addressed`.
+  `partially-resolved` or `not-addressed`; any other value reads as `null`. `deferred`
+  and `rejected` rows keep `null`: they count as settled at close.
 - Row IDs are `F1`, `F2`, … in the order the findings were logged; a finding the
   verification adds takes the next number.
 
@@ -121,5 +151,18 @@ answer to the same key replaces the older.
 ```
 
 - `key`: `review:<rule id>:<file or empty>` or `gate:<row id>:<finding>`.
+- An answer to a gate row that has a rule is also recorded under the `review` key of its
+  rule and file, so the review line the row stood for is not asked again once the gate
+  closes.
 - A decided manual line is not asked again: the mod tells each reviewer it starts what was
   decided, and keeps a repeat off the tab and out of the verdict.
+
+`decisions.json` is the copy people and reviewers read. The answers to gate rows, YOLO
+included, are kept first in the mod's own store, keyed by branch and the repository's main
+worktree, and `decide` reads only that. When the store cannot take them, the user is told
+in a toast and the rows stay unanswered on the tab.
+
+The mod also keeps each answer in its own store, keyed by the repository's main worktree,
+so other branches of the repository are offered it as "Same as before" when a similar
+line of the same rule waits on them. YOLO answers are not kept there. A write there that
+fails is reported in a toast.

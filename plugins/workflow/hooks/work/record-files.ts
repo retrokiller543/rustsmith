@@ -20,12 +20,18 @@ export function recordsDir(worktree: string, branch: string | null): string {
   return `${recordsRoot(worktree)}/${branch === null ? DETACHED : branchFolder(branch)}`
 }
 
-export async function readJson($: EngineInterface, path: string): Promise<unknown> {
+/** A record's text as JSON; null when it is not JSON. */
+export function parseJson(text: string): unknown {
   try {
-    return JSON.parse(await $.fs.read(path)) as unknown
+    return JSON.parse(text) as unknown
   } catch {
     return null
   }
+}
+
+/** A record as JSON; null when it is missing, cannot be read or is not JSON, all of which a reader treats as no record. */
+export async function readJson($: EngineInterface, path: string): Promise<unknown> {
+  return $.fs.read(path).then(parseJson, () => null)
 }
 
 /** Runs a command in a directory; its output, or null when it failed, was cut short or could not run. */
@@ -39,11 +45,27 @@ export async function capture($: EngineInterface, argv: readonly string[], cwd: 
   }
 }
 
+/** The absolute path of the git directory every worktree of a path's repository shares, or null when git cannot name it. */
+export async function commonDirOf($: EngineInterface, path: string): Promise<string | null> {
+  return (await capture($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], path))?.trim() || null
+}
+
+/** Why the mod refuses to work on a worktree an agent named: null when it belongs to the repository of the session's directory. */
+export async function foreignWorktree($: EngineInterface, worktree: string): Promise<string | null> {
+  const cwd = await $.session.cwd()
+  const mine = await commonDirOf($, cwd)
+  const theirs = await commonDirOf($, worktree)
+
+  if (mine === null) return `git could not name the repository of this session's directory ${cwd}.`
+
+  return mine === theirs ? null : `${worktree} is not a worktree of this session's repository.`
+}
+
 /** Keeps `.tasks/` out of git through the repository's `info/exclude`, as `workflow:review-gate` does; rejects when git cannot name the repository's common directory or the file cannot be read or written. */
 export async function excludeRecords($: EngineInterface, worktree: string) {
-  const common = (await capture($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], worktree))?.trim()
+  const common = await commonDirOf($, worktree)
 
-  if (common === undefined || common === '') throw new Error(`git could not name the common directory of ${worktree}`)
+  if (common === null) throw new Error(`git could not name the common directory of ${worktree}`)
 
   const path = `${common}/info/exclude`
   const current = (await $.fs.exists(path)) ? await $.fs.read(path) : ''
@@ -67,10 +89,18 @@ export async function writeWhole($: EngineInterface, path: string, text: string)
     })
 }
 
+/** The exact text a record is written as. */
+export function recordText(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`
+}
+
+/** Writes a record's text whole, through a temporary file, so a reader never sees half of one. */
+export async function writeRecordText($: EngineInterface, worktree: string, branch: string | null, name: string, text: string) {
+  await excludeRecords($, worktree).catch(() => undefined)
+  await writeWhole($, `${recordsDir(worktree, branch)}/${name}`, text)
+}
+
 /** Writes a record whole, through a temporary file, so a reader never sees half of one. */
 export async function writeRecord($: EngineInterface, worktree: string, branch: string | null, name: string, value: unknown) {
-  const path = `${recordsDir(worktree, branch)}/${name}`
-
-  await excludeRecords($, worktree).catch(() => undefined)
-  await writeWhole($, path, `${JSON.stringify(value, null, 2)}\n`)
+  await writeRecordText($, worktree, branch, name, recordText(value))
 }

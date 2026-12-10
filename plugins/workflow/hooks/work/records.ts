@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Decision } from './decisions'
 import { readDecisions } from './decisions'
-import { capture, readJson, recordsDir } from './record-files'
+import { capture, parseJson, readJson, recordsDir } from './record-files'
 
 /** How one rule or tool finding of a review came out. */
 export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked'
@@ -32,8 +32,28 @@ export type ReviewRecord = {
 /** Where a review gate stands. */
 export type GateState = 'ledger' | 'fixing' | 'verifying' | 'pass' | 'blocked'
 
+/** How a review result that did not pass came out: what a gate row is opened from. */
+export type FindingStatus = Exclude<ResultStatus, 'pass'>
+
+/** What became of a gate row: waiting on the person, fixed (incorporated on plans), deferred or rejected. */
+export type Disposition = 'needs-decision' | 'fixed' | 'incorporated' | 'deferred' | 'rejected'
+
+/** What the verifying review found of a fixed or incorporated row. */
+export type Verification = 'resolved' | 'partially-resolved' | 'not-addressed'
+
 /** One finding of a gate's ledger and what became of it. */
-export type GateRow = { id: string; finding: string; disposition: string; reason: string; verification: string | null }
+export type GateRow = {
+  id: string
+  rule: string | null
+  file: string | null
+  line: number | null
+  /** How the review reported the finding; null on rows an older skill wrote. */
+  status: FindingStatus | null
+  finding: string
+  disposition: Disposition
+  reason: string
+  verification: Verification | null
+}
 
 /** The last `workflow:review-gate` of a worktree, as `gate.json` records it. */
 export type GateRecord = {
@@ -49,14 +69,20 @@ export type GateRecord = {
 /** Whether a record still describes the worktree: the same commit and the same uncommitted change. */
 export type Freshness = 'current' | 'stale' | 'unknown'
 
-/** A worktree's review and gate records, each with whether it is still current, and the person's decisions on them. */
+/** A `gate.json` as read: the gate it holds, null when it holds none, and the SHA-256 of its text, which tells whether the gate tool wrote it. */
+export type ReadGate = { gate: GateRecord | null; digest: string }
+
+/** A worktree's review and gate records, each with whether it is still current, and the person's decisions on them; the gate carries the digest of its file. */
 export type Records = {
   review: (ReviewRecord & { freshness: Freshness }) | null
-  gate: (GateRecord & { freshness: Freshness }) | null
+  gate: (GateRecord & { freshness: Freshness; digest: string }) | null
   decisions: Decision[]
 }
 
 export const STATUSES: readonly ResultStatus[] = ['fail', 'manual', 'pass', 'not-checked']
+export const FINDING_STATUSES: readonly FindingStatus[] = ['fail', 'manual', 'not-checked']
+export const DISPOSITIONS: readonly Disposition[] = ['fixed', 'incorporated', 'deferred', 'rejected', 'needs-decision']
+export const VERIFICATIONS: readonly Verification[] = ['resolved', 'partially-resolved', 'not-addressed']
 const VERDICTS: readonly ReviewRecord['verdict'][] = ['clear', 'failing', 'empty']
 const GATE_STATES: readonly GateState[] = ['ledger', 'fixing', 'verifying', 'pass', 'blocked']
 
@@ -107,15 +133,20 @@ export function parseReview(raw: unknown): ReviewRecord | null {
   }
 }
 
+/** One row of `gate.json`: an unknown disposition reads as needs-decision and an unknown verification as null, so a gate an older skill wrote still reads. */
 function readRow(raw: unknown): GateRow | null {
   if (!isRecord(raw) || typeof raw.id !== 'string') return null
 
   return {
     id: raw.id,
+    rule: typeof raw.rule === 'string' ? raw.rule : null,
+    file: typeof raw.file === 'string' ? raw.file : null,
+    line: Number.isInteger(raw.line) ? (raw.line as number) : null,
+    status: oneOf(raw.status, FINDING_STATUSES),
     finding: text(raw.finding),
-    disposition: text(raw.disposition),
+    disposition: oneOf(raw.disposition, DISPOSITIONS) ?? 'needs-decision',
     reason: text(raw.reason),
-    verification: typeof raw.verification === 'string' ? raw.verification : null,
+    verification: oneOf(raw.verification, VERIFICATIONS),
   }
 }
 
@@ -135,6 +166,20 @@ export function parseGate(raw: unknown): GateRecord | null {
   }
 }
 
+/** The SHA-256 of a text, as lowercase hex. */
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** Reads a `gate.json` and the digest of its text; null when it is missing or cannot be read, which a reader treats as no gate. */
+export async function readGate($: EngineInterface, path: string): Promise<ReadGate | null> {
+  const text = await $.fs.read(path).catch(() => null)
+
+  return text === null ? null : { gate: parseGate(parseJson(text)), digest: await sha256Hex(text) }
+}
+
 /** Pathspecs that keep `.tasks/`, where the mod writes its questions files and the skills their records, out of the fingerprint, even before `info/exclude` has it. */
 const FINGERPRINT_PATHS = ['--', '.', ':(exclude).tasks/']
 
@@ -145,9 +190,7 @@ export async function fingerprint($: EngineInterface, worktree: string): Promise
 
   if (diff === null || untracked === null) return null
 
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(diff + untracked))
-
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(diff + untracked)
 }
 
 function freshnessOf(record: { head: string; fingerprint: string }, head: string | null, print: string | null): Freshness {
@@ -162,13 +205,14 @@ function freshnessOf(record: { head: string; fingerprint: string }, head: string
 export async function readRecords($: EngineInterface, worktree: string, branch: string | null, head: string | null): Promise<Records> {
   const dir = recordsDir(worktree, branch)
   const review = parseReview(await readJson($, `${dir}/review.json`))
-  const gate = parseGate(await readJson($, `${dir}/gate.json`))
+  const read = await readGate($, `${dir}/gate.json`)
+  const gate = read?.gate ?? null
   const needsPrint = [review, gate].some(record => record !== null && record.head === head)
   const print = needsPrint ? await fingerprint($, worktree) : null
 
   return {
     review: review === null ? null : { ...review, freshness: freshnessOf(review, head, print) },
-    gate: gate === null ? null : { ...gate, freshness: freshnessOf(gate, head, print) },
+    gate: gate === null || read === null ? null : { ...gate, freshness: freshnessOf(gate, head, print), digest: read.digest },
     decisions: await readDecisions($, worktree, branch),
   }
 }

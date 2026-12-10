@@ -1,6 +1,6 @@
 # Let the workflow mod do the bookkeeping from plan to pull request
 
-**Branch:** feat/20/21-preload-rules-limits
+**Branch:** feat/20/22-gate-ledger
 **Issue:** #17 (epic #20)
 
 ## Goal
@@ -487,17 +487,305 @@ PR 2, #21: rules preloaded, implementer limits enforced
 
 PR 3, #22: the gate ledger in the mod, similar decisions
 
-- [ ] **T5 — `gate` tool writes the ledger** — files: new `gate/` (tool, model,
-  markdown), `records.ts`, `inbox/collect.ts`, `skills/review-gate/SKILL.md`,
-  `review/references/records.md`; reuse: `readReviewFile`, `fingerprint`,
-  `writeRecord`; done when: tests walk open → decide → fixing → verify → close to `pass`
-  and to `blocked`, a `deferred` row without a reason is refused, and the written
-  `gate.json` reads back through `records.ts`
-- [ ] **T6 — Decisions across branches and similar-decision suggestions** — depends on:
-  T5; files: `decisions.ts`, new `findings/similar.ts`, `findings/report.ts`,
-  `inbox/collect.ts`, `register.tsx`; done when: tests show a decision kept in `$.store`,
-  a similar one on another branch offered as "Same as before: …", a different rule ID
-  never matched, and the reviewer note listing exact matches only
+- [x] **T5 — `gate` tool writes the ledger** (GENERAL tests, compatibility: `gate.json` keeps
+  `version: 1` and a gate the old skill wrote still reads) — depends on: T4; done when:
+  tests walk open → decide → fixing → verify → close to `pass` and to `blocked`, a
+  `deferred` row without a reason is refused, and the written `gate.json` reads back
+  through `records.ts`
+  - [x] **T5.1 — Contract: gate types, row fields, stubs** — tier: junior; files:
+    `records.ts`, new `gate/model.ts`, new `gate/open.ts`, new `gate/decide.ts`, new
+    `gate/verify.ts`, new `gate/markdown.ts`, new `tests/gate-model.test.ts`; copy:
+    `records.ts` `readResult` (reading optional fields), `tests/plan-questions.test.ts`
+    (pure test file); adds:
+    `records.ts`: `GateRow = { id: string; rule: string | null; file: string | null; line: number | null; finding: string; disposition: string; reason: string; verification: string | null }`,
+    `readRow` reads `rule` and `file` (string, else null), `line` (integer, else null),
+    `reason` (`text()`).
+    `gate/model.ts`:
+    `type Disposition = 'needs-decision' | 'fixed' | 'incorporated' | 'deferred' | 'rejected'`,
+    `type Verification = 'resolved' | 'partially-resolved' | 'not-addressed'`,
+    `const DISPOSITIONS: readonly Disposition[] = ['fixed', 'incorporated', 'deferred', 'rejected', 'needs-decision']`,
+    `const VERIFICATIONS: readonly Verification[] = ['resolved', 'partially-resolved', 'not-addressed']`,
+    `const GATE_ACTIONS = ['open', 'decide', 'fixing', 'verify', 'close'] as const`,
+    `type GateAction = (typeof GATE_ACTIONS)[number]`,
+    `type GateFinding = { rule: string | null; file: string | null; line: number | null; status: Exclude<ResultStatus, 'pass'>; text: string }`,
+    `type Ledger = Pick<GateRecord, 'kind' | 'issue' | 'state' | 'rows'>`,
+    `type Verdict = { row: string; verification: string }`,
+    `type GateStep = { ok: true; ledger: Ledger } | { ok: false; reason: string }`,
+    `type GateFile = Ledger & { version: 1; branch: string | null; head: string; fingerprint: string; at: string }`,
+    and these implemented here:
+    `findingText(finding: GateFinding): string` (rule, then `file` or `file:line`, then
+    text, empty parts left out, joined by one space);
+    `newRow(id: string, finding: GateFinding, kind: Ledger['kind']): GateRow` (status
+    `fail` → `fixed` on code, `incorporated` on plan; `manual` and `not-checked` →
+    `needs-decision`; `reason: ''`, `verification: null`);
+    `closedRefusal(state: GateState): string | null` (`pass`/`blocked` →
+    `The gate is <state>; open a new one with action open.`, else null);
+    `missingRow(rows: readonly GateRow[], id: string): string` (`No row F9; the rows are F1, F2.`,
+    or `No row F9; the ledger is empty.`).
+    Stubs that `throw new Error('not implemented')`:
+    `open.ts`: `findingsOf(results: readonly ReviewResult[]): GateFinding[]`,
+    `openLedger(kind: Ledger['kind'], issue: string | null, findings: readonly GateFinding[]): Ledger`;
+    `decide.ts`: `decide(ledger: Ledger, row: string, disposition: string, reason: string): GateStep`,
+    `startFixing(ledger: Ledger): GateStep`, `closeLedger(ledger: Ledger): GateStep`;
+    `verify.ts`: `verify(ledger: Ledger, findings: readonly GateFinding[], verdicts: readonly Verdict[]): GateStep`;
+    `markdown.ts`: `ledgerFileName(kind: Ledger['kind']): string`,
+    `renderLedger(gate: GateFile): string`, `ledgerSummary(gate: GateFile, path: string): string`;
+    tests: `findingText` `{GENERAL-2, src/tz.rs, 88, "error discarded"}` →
+    `GENERAL-2 src/tz.rs:88 error discarded`; `{P5, null, null, "reviewer not installed"}` →
+    `P5 reviewer not installed`; `{GENERAL-18, src/tz.rs, null, ""}` → `GENERAL-18 src/tz.rs`;
+    `{null, null, null, "T3 has no done-when"}` → `T3 has no done-when`; `newRow('F1', fail
+    GENERAL-2 src/tz.rs:88, 'code')` → `{ id: 'F1', rule: 'GENERAL-2', file: 'src/tz.rs', line: 88, finding: 'GENERAL-2 src/tz.rs:88 error discarded', disposition: 'fixed', reason: '', verification: null }`;
+    same on `'plan'` → `incorporated`; `manual` and `not-checked` → `needs-decision`;
+    `parseGate({ version: 1, state: 'ledger', rows: [{ id: 'F1', finding: 'x', disposition: 'fixed', verification: null }] }).rows[0]`
+    → `rule`, `file`, `line` null and `reason: ''` (test name: "a gate the skill wrote
+    still reads"); done when: `claude plugin test plugins/workflow` passes and
+    `tsc -p <the brief's tsconfig>` is clean (a `noEmit` config outside the repository; `tsc -p plugins/workflow` would write .js files into it)
+  - [x] **T5.2 — `findingsOf` and `openLedger`** — tier: junior; depends on: T5.1; files:
+    `gate/open.ts`, new `tests/gate-open.test.ts`; copy: `findings/model.ts` `workOrder`
+    (filtering results by status); rules: `findingsOf` keeps every result whose status
+    is not `pass`, in order, as `{ rule: id, file, line, status, text }`; `openLedger`
+    numbers rows `F1…` in order through `newRow`, state `ledger`; tests: results
+    `[GENERAL-2 fail src/tz.rs:88 "error discarded", GENERAL-13 pass, GENERAL-18 manual src/tz.rs "retry untested", P5 not-checked "reviewer not installed"]`
+    → `findingsOf` gives 3; `openLedger('code', '#42', those)` → rows F1 `fixed`
+    `GENERAL-2 src/tz.rs:88 error discarded`, F2 `needs-decision`
+    `GENERAL-18 src/tz.rs retry untested`, F3 `needs-decision` `P5 reviewer not installed`,
+    state `ledger`, issue `#42`; `openLedger('plan', null, [fail, rule null, "T3 has no done-when"])`
+    → F1 `incorporated`; `openLedger('code', null, [])` → rows `[]`, state `ledger`;
+    done when: `claude plugin test plugins/workflow` passes
+  - [x] **T5.3 — `decide`, `startFixing`, `closeLedger`** — tier: junior; depends on: T5.1;
+    files: `gate/decide.ts`, new `tests/gate-decide.test.ts`; copy:
+    `findings/model.ts` `mergeReview` (returns new objects, never mutates); rules, checked
+    in this order:
+    `decide`: `closedRefusal(state)`; unknown row → `missingRow`; disposition not in
+    `DISPOSITIONS` → `Unknown disposition "<d>"; use one of fixed, incorporated, deferred, rejected, needs-decision.`;
+    `incorporated` on a code gate → `incorporated is for plan gates; use fixed.`;
+    `deferred`/`rejected` with a blank reason → `<d> needs a reason: why the remaining risk is acceptable here.`;
+    else that row gets the disposition and `reason.trim()`, state unchanged.
+    `startFixing`: `closedRefusal`; any `needs-decision` row →
+    `Still waiting on a decision: F2, F3. Record each with action decide first.`; else
+    state `fixing`.
+    `closeLedger`: `closedRefusal`; `pass` when state is `verifying` and every row is
+    settled (`deferred`/`rejected`; or `fixed`/`incorporated` with verification
+    `resolved`), else `blocked`;
+    tests: ledger F1 `fixed`, F2 `needs-decision` (state `ledger`):
+    `decide(F2, 'deferred', 'tracked in #50')` → F2 deferred with that reason, state
+    `ledger`; `decide(F2, 'deferred', '  ')` → refused `deferred needs a reason…`;
+    `decide(F2, 'rejected', '')` → refused; `decide(F9, 'fixed', '')` → `No row F9; the rows are F1, F2.`;
+    `decide(F1, 'skip', '')` → unknown-disposition refusal; `decide(F1, 'incorporated', '')`
+    on code → refused; on a `pass` gate → `The gate is pass; open a new one with action open.`;
+    `startFixing` with F2 `needs-decision` → `Still waiting on a decision: F2. …`; after F2
+    deferred → state `fixing`; `closeLedger` in `verifying` with F1 `fixed`/`resolved`, F2
+    `deferred`/null → `pass`; F1 `not-addressed` → `blocked`; state `fixing` with all
+    resolved → `blocked`; empty rows in `verifying` → `pass`; on `blocked` → refused;
+    done when: `claude plugin test plugins/workflow` passes
+  - [x] **T5.4 — `verify`** — tier: junior; depends on: T5.1; files: `gate/verify.ts`, new
+    `tests/gate-verify.test.ts`; copy: `findings/model.ts` `mergeReview`;
+    rules, in order: `closedRefusal`; state not `fixing`/`verifying` →
+    `Call fixing before verify.`; each verdict: unknown row → `missingRow`; a row with a
+    rule → `F1 is checked against the review; give verdicts only for rows without a rule.`;
+    verification not in `VERIFICATIONS` →
+    `Unknown verification "<v>"; use resolved, partially-resolved or not-addressed.`.
+    Then each existing row: `deferred`/`rejected` → verification unchanged; rule set →
+    `not-addressed` if any finding has the same `rule` and `file` (line ignored), else
+    `resolved`; no rule → its verdict if given, else unchanged. Each finding with a rule
+    and no existing row of the same `rule` and `file`, and each finding without a rule,
+    becomes `newRow('F<n>', finding, kind)`, n continuing past the highest existing
+    `F<n>`. State `verifying`;
+    tests: code ledger in `fixing`, F1 `fixed` GENERAL-2 src/tz.rs:88, F2 `deferred`
+    GENERAL-18 src/tz.rs: findings `[GENERAL-18 manual src/tz.rs]` → F1 `resolved`, F2
+    verification null, 2 rows, state `verifying`; `[GENERAL-2 fail src/tz.rs:90]` → F1
+    `not-addressed`; `[GENERAL-7 fail src/io.rs:3 "leak"]` → F1 `resolved`, new F3 `fixed`
+    `GENERAL-7 src/io.rs:3 leak`; same ledger in `ledger` → `Call fixing before verify.`;
+    in `verifying`, a second call with `[]` turns an earlier `not-addressed` into
+    `resolved`; plan ledger F1 `incorporated` (no rule) with verdict
+    `{F1, partially-resolved}` → F1 `partially-resolved`; verdict for code F1 → refused;
+    verdict `{F9, resolved}` → `No row F9; …`; verdict `{F1, done}` on the plan ledger →
+    unknown-verification refusal; done when: `claude plugin test plugins/workflow` passes
+  - [x] **T5.5 — `review-findings.md` rendering** — tier: junior; depends on: T5.1; files:
+    `gate/markdown.ts`, new `tests/gate-markdown.test.ts`; copy:
+    `findings/model.ts` `workOrder` (sections joined); rules: `ledgerFileName` code →
+    `review-findings.md`, plan → `plan-review-findings.md`. `renderLedger`: heading
+    `# Review gate: <branch, or "detached HEAD">`, blank line, `State: **<state>** · <kind> · issue <issue> · head <first 7 of head> · <at>`
+    (issue part left out when null), blank line, table
+    `| ID | Finding | Disposition | Reason | Verification |` / `|---|---|---|---|---|`, one
+    row per gate row as `| ${cells.join(' | ')} |` (cells with whitespace runs made one
+    space and `|` escaped as `\|`; null verification `—`), blank line, counts line, final
+    newline. Counts: for each of fixed, incorporated, deferred, rejected, needs-decision
+    with a non-zero count, `<name> <n>` (`needs decision` with a space), joined ` · `.
+    No rows: the table and counts are replaced by `No findings.`. `ledgerSummary`:
+    `Gate <state>: <counts>. Ledger: <path>`, then `- <id> <verification ?? disposition> <finding>`
+    per row (unescaped), then, when n rows are `needs-decision`,
+    `<n> row(s) wait(s) on the person in Needs you (F2, F3); record each answer with action decide.`;
+    tests: gate `{ kind: 'code', branch: 'feat/42-tz', head: 'abc1234def', at: '2026-12-10T16:55:00.000Z', issue: '#42', state: 'fixing' }`
+    with F1 `GENERAL-2 src/tz.rs:88 a | b` fixed/resolved and F2
+    `GENERAL-18 src/tz.rs retry untested` deferred "tracked in #50" → exactly
+    `# Review gate: feat/42-tz\n\nState: **fixing** · code · issue #42 · head abc1234 · 2026-12-10T16:55:00.000Z\n\n| ID | Finding | Disposition | Reason | Verification |\n|---|---|---|---|---|\n| F1 | GENERAL-2 src/tz.rs:88 a \| b | fixed |  | resolved |\n| F2 | GENERAL-18 src/tz.rs retry untested | deferred | tracked in #50 | — |\n\nfixed 1 · deferred 1\n`;
+    branch null and issue null → `# Review gate: detached HEAD` and no issue part; no
+    rows → ends `No findings.\n`; `ledgerSummary(gate, '/t/review-findings.md')` first
+    line `Gate fixing: fixed 1 · deferred 1. Ledger: /t/review-findings.md`; with F2
+    `needs-decision` the last line is
+    `1 row waits on the person in Needs you (F2); record each answer with action decide.`;
+    done when: `claude plugin test plugins/workflow` passes
+  - [x] **T5.6 — `gate` tool, its hook and registration** — tier: standard (I/O across
+    records, fingerprint and the fake host); depends on: T5.2, T5.3, T5.4, T5.5; files: new
+    `gate/tool.ts`, new `gate/register.ts`, `findings/report.ts` (only `export` on
+    `rootOf` and `branchOf`), `register.tsx`, new `tests/gate.test.tsx`; copy:
+    `findings/report.ts` `land`/`recordReport` (worktree, head, fingerprint, queue),
+    `inbox/register.tsx` `registerInboxTools` and the `REPORT_NAME` `tool.run` hook,
+    `tests/findings.test.tsx` `host()`; adds:
+    `GATE_TOOL = 'gate'`, `GATE_NAME = 'mcp__workflow__gate'`, `GATE_SCHEMA` (`action`
+    enum `GATE_ACTIONS` required; `worktree`; `kind` `code|plan`, open only; `issue`,
+    open only; `findings` `[{ id?, status: fail|manual|not-checked, text }]`, plan gates
+    only, on open and with only the new findings on verify; `row`, `disposition` enum
+    `DISPOSITIONS`, `reason` for decide; `verdicts` `[{ row, verification }]` for verify
+    of rows without a rule),
+    `type GateReply = { ok: true; text: string } | { ok: false; reason: string }`,
+    `runGate($: EngineInterface, input: Record<string, unknown>): Promise<GateReply>`,
+    `registerGateTool($: EngineInterface): Promise<void>`, `registerGateHooks(on: On): void`.
+    `runGate`: unknown action → `action must be one of open, decide, fixing, verify, close.`;
+    worktree from `input.worktree` or the session's cwd through `rootOf` (null →
+    `<path> is not inside a git worktree; pass worktree.`); then inside a module
+    `queue()`: branch, `git rev-parse HEAD`, `fingerprint`, `parseGate(gate.json)`,
+    `readReviewFile(review.json)`; a code `open` or `verify` without a review whose
+    head and fingerprint match →
+    `There is no current review of <worktree>: review.json is missing or older than the worktree. Run workflow:review, then call gate again.`;
+    any action but `open` without a gate →
+    `No gate is open in <worktree>; call gate with action open first.`; dispatch to the
+    T5.2–T5.4 functions (code findings from `findingsOf(review.results)`, plan findings
+    from `input.findings`); on `ok`, write `gate.json` with `writeRecord` as
+    `{ version: 1, kind, branch, head, fingerprint, at, issue, state, rows }` (`at` from
+    `$.clock.now()` as ISO), then `writeWhole` the `ledgerFileName(kind)` file beside it
+    with `renderLedger`, and answer `ledgerSummary`. Hook: `noticeInbox` before, then
+    `runGate`, then `refreshLocal` and `noticeInbox`; `ok` → `{ result: text }`, refused →
+    `{ deny: reason }`; `.catch` → `{ deny: 'gate failed: <message>' }`. `register.tsx`:
+    `await registerGateTool($).catch(ignore)` in `session.start` after
+    `registerInboxTools`, `registerGateHooks(on)` after `registerInboxHooks(on)`;
+    tests (review.json seeded with head `abc` and fingerprint `await sha256('diff')`):
+    "the gate walks from open to pass" (open → F1 fixed GENERAL-2, F2 needs-decision
+    GENERAL-18, `review-findings.md` contains `| F2 |`; decide F2 deferred "tracked in #50";
+    fixing; review.json replaced by GENERAL-2 pass, GENERAL-18 manual; verify; close →
+    result starts `Gate pass`, and `parseGate` of `gate.json` gives state `pass`, F1
+    `resolved`, F2 reason `tracked in #50`, head `abc`); "a fix that did not land blocks
+    the gate" (re-review still GENERAL-2 fail → F1 `not-addressed`, close → `Gate blocked`);
+    "a deferred row without a reason is refused" (deny text matches
+    `/deferred needs a reason/`, `gate.json` F2 still `needs-decision`); "a gate is not
+    opened on a stale review" (review head `old` → deny matches `/no current review/`, no
+    `gate.json`); "a gate the skill wrote can still be closed" (legacy `gate.json` without
+    rule fields, close → `blocked`); done when: `claude plugin test plugins/workflow`
+    passes and `tsc -p <the brief's tsconfig>` is clean (a `noEmit` config outside the repository; `tsc -p plugins/workflow` would write .js files into it)
+  - [x] **T5.7 — Skill text and record format** — tier: standard (prose); depends on:
+    T5.1; files: `skills/review-gate/SKILL.md`, `skills/review/references/records.md`,
+    `inbox/yolo.ts`, `tests/inbox.test.tsx`; rewrite: Steps become
+    which `gate` action to call when (open after the review, decide for each row not
+    fixed and for each answer from Needs you, fixing, verify after the same review on the
+    same scope, close once more after at most one extra fix-and-verify round); drop the
+    hand-written JSON, `info/exclude` and file-regeneration instructions; keep "What the
+    caller supplies", "How findings are judged" and "Return". In `records.md`, the
+    writer of `gate.json` and `review-findings.md` is the `/work` mod from `gate` calls;
+    rows gain `rule`, `file`, `line` (absent in gates older skills wrote); `fail` rows
+    start `fixed` (`incorporated` on plans), others `needs-decision`; `deferred` and
+    `rejected` rows keep `verification: null`. `inbox/yolo.ts` `YOLO_RULES[1]` becomes
+    ``'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call with the `gate` tool, action `decide`.'``
+    and the YOLO test's expected text changes to match; done when:
+    `claude plugin test plugins/workflow` passes and `grep -n 'gate.json' skills/review-gate/SKILL.md`
+    shows no instruction to write it by hand
+  - [x] **T5.8 — One question per finding on Needs you** — tier: junior; depends on: T5.1;
+    files: `inbox/collect.ts`, new `tests/gate-inbox.test.tsx`; copy: `tests/inbox.test.tsx`
+    (host, open the inbox, read the titles); rule: `manualItems` leaves out a manual review
+    result when the worktree's `gate` has a row whose `rule` equals the result's `id` and
+    whose `file` equals the result's `file`: the gate row is the one the person answers.
+    A gate without `rule` fields (written by the old skill) hides nothing; tests: review
+    with manual GENERAL-18 `src/tz.rs` and a gate row F2 `rule: 'GENERAL-18'`,
+    `file: 'src/tz.rs'`, `needs-decision` → the tab lists `F2 …` and no
+    `GENERAL-18 src/tz.rs …` item; the same gate row without `rule`/`file` → both are
+    listed; a gate row for GENERAL-18 `src/io.rs` → both are listed; done when:
+    `claude plugin test plugins/workflow` passes
+- [x] **T6 — Decisions across branches and similar-decision suggestions** (GENERAL tests,
+  compatibility: `decisions.json` keeps `version: 1`; `[manual]` rules are never settled by
+  a match, it is only a shorthand the person presses) — done when: tests
+  show a decision kept in `$.store`, a similar one on another branch offered as "Same as
+  before: …", a different rule ID never matched, and the reviewer note listing exact
+  matches only
+  - [x] **T6.1 — Similarity as a pure function** — tier: junior; files: new
+    `findings/similar.ts`, new `tests/similar.test.ts`; copy: `tests/plan-questions.test.ts`;
+    adds: `const SIMILAR_AT_LEAST = 0.5`, `const SAME_AS_BEFORE = 'Same as before: '`,
+    `words(text: string): Set<string>` (`text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []`,
+    keep tokens of 3 or more characters),
+    `jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number` (|a∩b| / |a∪b|, 0
+    when the union is empty),
+    `similarDecision<T extends Pick<Decision, 'kind' | 'id' | 'question'>>(rule: string, question: string, past: readonly T[]): T | null`
+    (only `kind === 'review'` with `id === rule`; score `jaccard(words(question), words(past.question))`;
+    keep score ≥ `SIMILAR_AT_LEAST`; highest score wins, a tie goes to the later entry),
+    `sameAsBefore(answer: string): string` (strips any leading `SAME_AS_BEFORE`, then
+    prefixes it once); tests: `words('Error from flush() discarded — propagate it with context')`
+    → `error, from, flush, discarded, propagate, with, context`; `words('Ünïcode café OK')`
+    → `ünïcode, café`; `words('')` → none; `jaccard({a,b},{b,c})` → 1/3; empty and empty
+    → 0; equal sets → 1; `similarDecision('GENERAL-18', 'new retry path has no test — decide whether it needs one', [review GENERAL-18 'retry path has no test — decide whether it needs one'])`
+    → that decision (8/9); same text under GENERAL-17 → null; same text with
+    `kind: 'gate'` and `id: 'GENERAL-18'` → null; `'upload loop has no test'` against
+    `'new retry path has no test'` → null (2/7); `'alpha beta'` against
+    `'alpha beta gamma delta'` → match (exactly 0.5); two equal-scoring decisions
+    answered `ignore` then `fix it` → the `fix it` one; `'alpha beta gamma delta eta'`
+    against an exact copy (1.0) listed before `'alpha beta gamma delta zeta theta'` (4/7)
+    → the exact copy; `sameAsBefore('ignore')` → `Same as before: ignore`;
+    `sameAsBefore('Same as before: ignore')` → `Same as before: ignore`; done when:
+    `claude plugin test plugins/workflow` passes
+  - [x] **T6.2 — Decisions kept in `$.store` per repository** — tier: junior; files:
+    `decisions.ts`, `inbox/yolo.ts`, new `tests/remembered.test.ts`; copy:
+    the `$.store` API in the engine types (`get`/`set` of one key),
+    `decisions.ts` `parseDecisions`/`recordDecisions`, `queue.ts` `queue`; adds:
+    `export const YOLO_ANSWER = 'left to the agent (yolo)'` moved here (`yolo.ts`
+    imports it and re-exports it with `export { YOLO_ANSWER }`),
+    `type RememberedDecision = Decision & { branch: string | null }`,
+    `const REMEMBERED_LIMIT = 500`,
+    `rememberedKey(repo: string): string` → `workflow:decisions:<repo>`,
+    `parseRemembered(raw: unknown): RememberedDecision[]` (`{ version: 1, decisions }`,
+    each through `readDecision`, `branch` a string else null; anything else → `[]`),
+    `mergeRemembered(old: readonly RememberedDecision[], added: readonly RememberedDecision[]): RememberedDecision[]`
+    (drop `added` whose answer is `YOLO_ANSWER`; drop `old` entries with the same `key`
+    and `branch` as a kept added one; append; keep the last `REMEMBERED_LIMIT`),
+    `loadRemembered($: EngineInterface, repo: string): Promise<void>` (reads the key into a
+    module cache), `rememberedIn(repo: string): readonly RememberedDecision[]` (cache, or
+    `[]`), `rememberDecisions($: EngineInterface, repo: string, branch: string | null, added: readonly Decision[]): Promise<void>`
+    (in a module `queue()`: get, `mergeRemembered`, `set` `{ version: 1, decisions }`,
+    update the cache). `recordDecisions` then calls
+    `rememberDecisions($, checkoutAt(worktree)?.repo ?? worktree, branch, added)` after
+    `writeRecord`, with `.catch(() => undefined)` and a comment saying `decisions.json`
+    already holds them; tests: `parseRemembered` of two valid entries, one with
+    `branch: 'feat/7-sync'` and one without, plus `{ key: 1 }` → 2 entries, branches
+    `feat/7-sync` and null; `version: 2` → `[]`; `undefined` → `[]`; `mergeRemembered`
+    same key and branch → the newer answer only, at the end; same key on another branch →
+    both kept; an added `YOLO_ANSWER` → not added; 500 old + 1 added → 500, the first old
+    one gone; done when: `claude plugin test plugins/workflow` passes
+  - [x] **T6.3 — Suggestions on Needs you, store loaded on refresh** — tier: standard
+    (integration through the fake host); depends on: T6.1, T6.2, T5.8 (shares `inbox/collect.ts`); files: `inbox/collect.ts`,
+    `local.ts`, `tests/fixtures.ts`, `skills/review/references/records.md`, new
+    `tests/similar-decisions.test.tsx`; copy: `tests/inbox.test.tsx` `host()` and its
+    `pick`/send flow, `tests/findings.test.tsx` `spawnReviewer`; changes:
+    `manualItems` looks up `similarDecision(result.id, result.text, rememberedIn(checkout.repo))`;
+    when found, `shorthands` is `[sameAsBefore(answer), 'fix it', 'ignore']` and `detail`
+    gains `` · same rule on <branch, or "detached HEAD">: "<question>"``; nothing is
+    recorded until the person sends. `refreshLocal`, after `board.checkouts` is set:
+    `await Promise.all(<distinct checkout.repo>.map(repo => loadRemembered($, repo).catch(() => undefined)))`.
+    `fixtures.ts`: `Host.store?: Record<string, unknown>` seeds the store map, and
+    `Trace.store: Map<string, unknown>` exposes it. `records.md` `decisions.json`
+    section: the mod also keeps each answer in its own store, keyed by the repository's
+    main worktree, so other branches are offered it as "Same as before"; YOLO answers are
+    not kept there; tests (store seeded with
+    `workflow:decisions:/work/app` → GENERAL-18 `src/sync.rs` on `feat/7-sync`, question
+    `retry path has no test — decide whether it needs one`, answer `ignore`; TREE's
+    review has manual GENERAL-18 `src/tz.rs`
+    `new retry path has no test — decide whether it needs one`): "a similar answer from
+    another branch is offered, not applied" (before pressing, no `decisions.json` and the
+    item is on the tab; `pick` index 0 then send → prompt line ends
+    `: Same as before: ignore`); "a decision is kept in the store for every branch" (no
+    seed; `pick` index 1, send → `trace.store` key holds
+    `{ key: 'review:GENERAL-18:src/tz.rs', branch: 'feat/42-tz', answer: 'ignore' }`);
+    "a different rule is never matched" (seed under GENERAL-17 → index 0 sends `fix it`);
+    "the reviewer is told only the worktree's own decisions" (seeded store, no
+    `decisions.json` → spawned prompt lacks `Already decided`; with `decisions.json`
+    GENERAL-18 `src/tz.rs` → it lists `src/tz.rs` and not `src/sync.rs`); done when:
+    `claude plugin test plugins/workflow` passes and `tsc -p <the brief's tsconfig>` is clean (a `noEmit` config outside the repository; `tsc -p plugins/workflow` would write .js files into it)
 
 PR 4, #23: one-step pull request
 
@@ -611,3 +899,34 @@ PR 5, #24: task waves and the plan check
   calling agent's `cwd` (no grant for an unknown agent) and require the same git common dir
   as the session checkout. On a verdict the core already allows, only `session` grants
   match, so a `once` grant is kept for a command that asks.
+
+- PR 3 steps (planner, merged 2026-12-10), approach decisions that differ from the tasks
+  as first written: gate rows gain optional `rule`, `file` and `line`, and a gate the old
+  skill wrote verifies its rows through `verdicts`. Plan gates pass `findings` on open and
+  verify. A `fail` row starts `fixed` (`incorporated` on plans), and only MANUAL and NOT
+  CHECKED rows start `needs-decision`. `deferred` and `rejected` rows keep
+  `verification: null` and count as settled at close. The reviewer note needs no code
+  (`decidedNote` already lists only the worktree's own `decisions.json`), so T6 only tests
+  it. Similarity uses review decisions only, since gate rows are keyed by row ID. YOLO
+  answers stay out of the store, which keeps the last 500 decisions per repository.
+- Needs you duplication (decided under YOLO; the Needs you tab was unavailable to the
+  user): a manual review result that an open gate already holds as a row is left off the
+  tab, so the person answers it once, on the gate row (T5.8).
+- PR 3 review gate: gate rows also record the `status` of their finding (`fail`, `manual`
+  or `not-checked`; `null` on gates an older skill wrote), so `verify` can tell a manual
+  rule reported again (never keeps a decided row open) from a failure or an unchecked
+  rule (keeps it open). `decide` settles a `needs-decision` row only once decisions.json
+  holds the person's answer or a YOLO answer; the person's own answer is the reason when
+  none is given. `open` refuses over an open gate; only `open` and `verify` stamp head
+  and fingerprint, and `close` of a code gate needs the worktree unchanged since `verify`.
+  The gate tool and `report_findings` refuse a worktree of another repository.
+- PR 3 review gate, last round (decided under YOLO after the gate closed blocked, as the
+  user chose for PR 2: one last round, then ship). Gate answers are kept in the mod's
+  `$.store` (`workflow:gate-answers:<repo>`), written only by the Needs you pane; `decide`
+  trusts nothing else. Every `gate.json` the tool writes has its SHA-256 kept in
+  `$.store` (`workflow:gate:<repo>`); a `gate.json` without a matching digest is refused
+  by every action but `open` (which starts a fresh ledger) and gives no Needs you rows.
+  So T5's compatibility line now holds for the sidebar only: a gate the old skill wrote
+  is refused by the tool until opened again. Every gate action needs the /work board to
+  list the worktree (it refreshes once on demand). Finding text, prompts and details are
+  made one line (`one-line.ts`).

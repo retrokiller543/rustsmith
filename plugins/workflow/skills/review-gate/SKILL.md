@@ -17,39 +17,70 @@ review has run. Until then the caller does not commit, push or open a pull reque
 | issue | optional reference |
 | fixer | an implementer via `workflow:orchestrate`, or the lead agent once the user agrees |
 
-The gate's files live in `.tasks/<branch, / replaced by +>/` in the worktree: `gate.json`
-is the ledger, `review-findings.md` (`plan-review-findings.md` for plans) the same table
-for people, regenerated whenever `gate.json` changes. The format is in
-`workflow:review`'s [records reference](../review/references/records.md).
+The `gate` tool keeps the gate for you: it writes `gate.json` (the ledger) and
+`review-findings.md` (`plan-review-findings.md` for plans, the same table for people) in
+`.tasks/<branch, / replaced by +>/` of the worktree, and keeps `.tasks/` out of git. Never
+write those files by hand: the mod checks `gate.json` against the digest it kept of what it
+wrote, and refuses a hand-written or edited gate until you open it again, which starts a
+fresh ledger. The format is in `workflow:review`'s
+[records reference](../review/references/records.md).
 
-Keep `.tasks/` out of git without touching `.gitignore`: if `git check-ignore -q .tasks`
-fails, add `.tasks/` to the `info/exclude` file under `git rev-parse --git-common-dir`
-(which also covers worktrees).
+## The `gate` tool
+
+Every call takes an `action`, and optionally `worktree` (default: the session's
+directory). A refusal comes back as an error that says what to do; read it and call again.
+
+| Action | Inputs | What it does |
+|---|---|---|
+| `open` | `kind`, `issue` (one line); plan gates also `findings` | Opens the ledger, one row per finding. State `ledger`. Refused while a gate is still open: close it first |
+| `decide` | `row`, `disposition`, `reason` | Records a disposition on one row; refused on a `needs-decision` row the user has not answered |
+| `fixing` | none | Moves the gate to `fixing`; refused while a row is `needs-decision` |
+| `verify` | plan gates: new `findings`; rows without a rule: `verdicts` | Checks the rows against the new review. State `verifying`. Refused while the review leaves out the rule of an open row |
+| `close` | none | Sets `pass` or `blocked` |
+
+- `findings` on a plan gate is a list of `{ id, status, text }`, with `id` optional (the
+  plan reviewer's own label, put before the text) and `status` `fail`, `manual` or
+  `not-checked`.
+- `verdicts` is a list of `{ row, verification }`, with `verification` `resolved`,
+  `partially-resolved` or `not-addressed`. Give one only for a row that has no rule
+  (plan rows, and rows an older skill wrote). Code rows with a rule are checked against
+  the review by the tool.
+- A `code` `open`, `verify` or `close` needs a current review of the worktree. If the
+  tool says there is none, run `workflow:review` and call again. `close` also needs the
+  worktree as the last `verify` saw it: after any change, review and `verify` again.
 
 ## Steps
 
-Update `gate.json` (its `state`, `head`, `fingerprint` and rows) at every step, so the
-sidebar always shows where the gate stands.
+1. **Review.** `code`: run `workflow:review` on the scope. `plan`: run the named agent
+   and take its findings.
+2. **Open.** Call `gate` with `open`. For code the tool reads the findings from the
+   review: each FAIL, MANUAL and NOT CHECKED line becomes a row before anything is fixed.
+   FAIL rows start `fixed` (`incorporated` on plans); MANUAL and NOT CHECKED rows start
+   `needs-decision`.
+3. **Decide.** Show the ledger. Call `decide` for each FAIL row you do not want as it
+   started: `deferred` and `rejected` need a `reason`. A `needs-decision` row is never
+   decided by you, even when the answer looks obvious: it shows in the `/work`
+   **Needs you** tab, and the tool refuses `decide` on it until the user answered there.
+   Writing `decisions.json` yourself settles nothing: the tool reads the answers the tab
+   kept.
+   The answers arrive together in one message, one line per item, such as
+   `- Gate row F1 in <branch> ("<finding>"): defer`; record each with `decide`. The
+   `reason` may be left out on such a row: the user's answer becomes it. A row the user
+   left to you ("Decide these yourself") is decided by you, with your own `reason` for
+   `deferred` and `rejected`.
+4. **Fix.** Call `fixing`, then have the fixes made as the caller specified.
+5. **Verify.** Repeat the same review on the same scope, then call `verify`. Anything
+   new becomes a new row; decide it as in step 3. A review that reports the rule of an
+   open row nowhere cannot show it fixed, so `verify` refuses it and names those rules:
+   run the reviewers that own them, then call `verify` again.
+6. Fix whatever is new or not addressed, review and `verify` once more, then call
+   `close`. Still open after that, `close` gives `blocked`: stop and take it to the user.
+   No further loops. Otherwise call `close` as soon as every row is settled.
 
-1. **Review.** `code`: run `workflow:review` on the scope; each FAIL, MANUAL and NOT
-   CHECKED line becomes a finding, identified by rule ID (or tool rule) plus `file:line`.
-   `plan`: run the named agent and take its findings.
-2. **Ledger first.** Before fixing anything, write one row per finding:
-   `ID | finding | disposition | reason`. Dispositions are `fixed` (`incorporated` for
-   plans), `deferred` or `rejected`; MANUAL and NOT CHECKED items start as
-   `needs-decision`. State `ledger`.
-3. Show the ledger and get the user's call on every `needs-decision` row. A
-   `[manual]` rule is never decided by you, even when the answer looks obvious. Once
-   `gate.json` is written, each such row also shows in the `/work` **Needs you** tab. The
-   user's answers arrive together in one message, one line per item, such as
-   `- Gate row F1 in <branch> ("<finding>"): defer`; record each in its row.
-4. Have the fixes made as the caller specified, updating rows as they land. State
-   `fixing`.
-5. **Verify.** Repeat the same review on the same scope with the ledger at hand. Mark
-   each row `resolved`, `partially-resolved` or `not-addressed`; append anything new.
-   State `verifying`.
-6. Fix whatever is new or not addressed and verify one more time. Still open after that:
-   state `blocked`, stop and take it to the user. No further loops.
+A manual review finding that an open gate holds is answered once, on its gate row. The
+`/work` **Needs you** tab lists the row and not the review line; once the user's answer
+arrives, record it with `decide`, the `reason` left out unless you add to it. A row left
+to you needs your `reason`; a row with no answer yet is refused.
 
 ## How findings are judged
 
@@ -63,5 +94,5 @@ sidebar always shows where the gate stands.
 
 ## Return
 
-**pass** or **blocked** (also written as the final `state`), the counts
-(fixed · deferred · rejected), and the ledger path.
+**pass** or **blocked** (also the final `state`), the counts
+(fixed · deferred · rejected), and the ledger path the tool reported.
