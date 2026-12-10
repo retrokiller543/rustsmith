@@ -89,7 +89,8 @@ pasteable into a pull request description.
 ## 5. Record
 
 Write `review.json` for the worktree as [references/records.md](references/records.md)
-describes, every result line included, so the `/work` sidebar shows it. Write it even
+describes, every result line included, so the `/work` sidebar shows it. Each `manual` line
+also lands in the **Needs you** tab, where the user decides it. Write it even
 when the review was run on its own, not from the gate.
 
 ## 6. After the report

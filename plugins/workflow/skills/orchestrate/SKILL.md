@@ -31,7 +31,9 @@ Throughout this plugin, "the project's rules" means:
 
 Refer to a rule by its ID (`GENERAL-2`, `RUST-8`, `P3`); an un-numbered convention by file
 and a short label, e.g. `AGENTS.md: typed errors`. Each rule's enforcement tag says who
-checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by the user.
+checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by the user. To put a question to them without blocking work
+that doesn't depend on it, call `mcp__workflow__ask_user`. It shows in the `/work` **Needs you**
+tab with a push notification, and the answer comes back as `Answer to Q<n> (…): …`.
 
 ## Choose a tier
 

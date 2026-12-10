@@ -57,7 +57,9 @@ implementer.
    diff with the rules it cites.
 4. On a failure, relaunch the same tier with plan path, task ID and the failure output
    verbatim. A second failure on the same point promotes a junior task to standard;
-   for other tiers, stop and ask the user.
+   for other tiers, ask the user. When other tasks don't depend on it, leave the question
+   with `mcp__workflow__ask_user` (it lands in the `/work` **Needs you** tab and notifies
+   them) and carry on with those tasks; otherwise stop and ask.
 5. On success, tick the task in `plan.md`.
 6. If reality forced a different route (a wrong task, an extra file or step), append
    what changed and why to `## Deviations` and tell the user. If it touches the goal,

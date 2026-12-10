@@ -1,13 +1,29 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
+import { INBOX_PANE, noticeInbox, registerAskHooks, registerAskTools } from './ask'
 import { refreshForge } from './forge'
 import { refreshLocal, rememberStart } from './local'
 import { forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
-import { drawBand, drawPane, isBandWanted } from './view'
+import { drawBand, isBandWanted } from './view/band'
+import { drawReview } from './view/review'
+import { drawTasks } from './view/tasks'
+import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
-const PANE_ID = 'workflow-work'
 const COMMAND = 'work'
+const WORK_PANE = 'workflow-work'
+const REVIEW_PANE = 'workflow-review'
+const TASKS_PANE = 'workflow-tasks'
+
+/** One tab of the sidebar: the pane it is and its title. */
+type Tab = { id: string; title: string }
+
+const TABS: Record<string, Tab> = {
+  inbox: { id: INBOX_PANE, title: 'Needs you' },
+  work: { id: WORK_PANE, title: 'Work' },
+  review: { id: REVIEW_PANE, title: 'Review' },
+  tasks: { id: TASKS_PANE, title: 'Tasks' },
+}
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -21,16 +37,21 @@ function ignore() {
   return undefined
 }
 
-async function refreshEverything($: EngineInterface) {
+async function refreshLocalState($: EngineInterface) {
   await refreshLocal($)
+  await syncWatch($)
+  await noticeInbox($)
+}
+
+async function refreshEverything($: EngineInterface) {
+  await refreshLocalState($)
   await refreshForge($)
 }
 
 function startTimers($: EngineInterface) {
   localTimer ??= $.clock.every(LOCAL_EVERY_MS, () => {
     forgetFinishedRuns()
-    void refreshLocal($).catch(ignore)
-    void syncWatch($).catch(ignore)
+    void refreshLocalState($).catch(ignore)
   })
   forgeTimer ??= $.clock.every(FORGE_EVERY_MS, () => void refreshForge($).catch(ignore))
 }
@@ -42,22 +63,28 @@ export const register: Register = on => {
     rememberStart(e.cwd)
     await $.command.register({
       name: COMMAND,
-      description: 'Open a sidebar of worktrees, their pull requests and CI, plans and running implementers',
+      description: 'Open the work sidebar: what needs you, worktrees and pull requests, reviews and gates, and plan tasks',
+      argumentHint: '[inbox | work | review | tasks]',
     })
     void refreshEverything($).catch(ignore)
-    void syncWatch($).catch(ignore)
     startTimers($)
+    await registerAskTools($).catch(ignore)
 
     return result
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: COMMAND }, async $ => {
-    const opened = await $.ui.open({ id: PANE_ID, title: 'Work' })
+  on('command.run', { command: COMMAND }, async ($, e) => {
+    const shown = TABS[e.args.trim() || 'work']
+
+    if (shown === undefined) return { text: `Usage: /work [${Object.keys(TABS).join(' | ')}]` }
 
     await refreshEverything($).catch(ignore)
-    await syncWatch($).catch(ignore)
 
-    return { text: opened.isPlaced ? 'Work sidebar opened.' : `Work sidebar not shown: ${opened.reason}` }
+    for (const tab of Object.values(TABS)) await $.ui.open({ id: tab.id, title: tab.title })
+
+    const opened = await $.ui.open({ id: shown.id, title: shown.title, focus: true })
+
+    return { text: opened.isPlaced ? `Work sidebar opened on ${shown.title}.` : `Work sidebar not shown: ${opened.reason}` }
   }).catch(($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
@@ -96,13 +123,15 @@ export const register: Register = on => {
     const wasStale = isForgeStale
 
     isForgeStale = false
-    void (wasStale ? refreshEverything($) : refreshLocal($)).catch(ignore)
-    void syncWatch($).catch(ignore)
+    void (wasStale ? refreshEverything($) : refreshLocalState($)).catch(ignore)
 
     return result
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE_ID }, ($, e) => drawPane($.ui.resolve(e)))
+  registerAskHooks(on)
+  on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, ($, e) => drawReview($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey || !isBandWanted()) return next(e)

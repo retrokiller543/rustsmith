@@ -95,7 +95,9 @@ One path per line; for a repeated pattern, name it once with a few example paths
 
 ## Open questions
 
-Each unresolved point and who answers it, or "None".
+Each unresolved point and who answers it, or "None". One bullet per question: the `/work`
+**Needs you** tab lists every bullet that is not "None", struck through, or marked
+`Answered: <answer>`. Mark each one that way once it is settled.
 
 ## Tasks
 

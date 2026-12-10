@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import type { Records } from './records'
 import type { WatchView } from './watch/model'
 
 /** Which implementer subagent a running agent is. */
@@ -24,8 +25,11 @@ export type PullRequest = {
   ci: CiState | null
 }
 
-/** Task progress of the plan whose `**Branch:**` line names a worktree's branch. */
-export type PlanProgress = { slug: string; done: number; total: number }
+/** One task of a plan: its ID (`T3`, or `Review`), title, tier and the tasks it waits for. */
+export type PlanTask = { id: string; title: string; done: boolean; tier: Tier; dependsOn: string[] }
+
+/** The plan whose `**Branch:**` line names a worktree's branch: its tasks, how many are ticked, and its unanswered questions. */
+export type PlanProgress = { slug: string; done: number; total: number; tasks: PlanTask[]; questions: string[] }
 
 /** A git worktree of a repository the sidebar found, and its local state. */
 export type Checkout = {
@@ -38,6 +42,7 @@ export type Checkout = {
   changed: number
   unpushed: number
   plan: PlanProgress | null
+  records: Records
 }
 
 /** How an implementer subagent run ended, or that it still runs. */

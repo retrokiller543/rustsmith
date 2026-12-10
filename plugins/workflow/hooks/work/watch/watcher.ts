@@ -9,7 +9,7 @@ import type { WatchPaths } from './files'
 import { readLedger, readRequest, removeLedger, watchPaths, writeLedger } from './files'
 import { forgejoReader } from './forgejo'
 import { gitHubReader } from './github'
-import type { Ledger, PullLedger, Snapshot, WatchEvent, WatchRequest, WatchTarget } from './model'
+import type { Ledger, PendingItem, PullLedger, Snapshot, WatchEvent, WatchRequest, WatchTarget } from './model'
 import { emptyLedger, isEnded, keepOnly, observe } from './model'
 
 /** How often each open pull request's head (state, commit, CI) is read: one cheap call. */
@@ -141,6 +141,20 @@ function wakeText(request: WatchRequest, ledger: Ledger, paths: WatchPaths): str
   ].join(' ')
 }
 
+function readPending(raw: unknown): PendingItem | null {
+  const item = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null
+
+  if (item === null || !Number.isInteger(item.number)) return null
+
+  return {
+    number: item.number as number,
+    kind: typeof item.kind === 'string' ? item.kind : 'item',
+    summary: typeof item.summary === 'string' ? item.summary : '',
+    draft: typeof item.draft === 'string' ? item.draft : null,
+    files: Array.isArray(item.files) ? item.files.filter(file => typeof file === 'string') : [],
+  }
+}
+
 function show(request: WatchRequest, ledger: Ledger) {
   board.watch = {
     pulls: request.pulls.map(target => {
@@ -156,6 +170,7 @@ function show(request: WatchRequest, ledger: Ledger) {
       }
     }),
     pending: request.pending.length,
+    items: request.pending.map(readPending).filter(item => item !== null),
   }
 }
 

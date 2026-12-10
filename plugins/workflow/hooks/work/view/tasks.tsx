@@ -1,0 +1,84 @@
+import type { Checkout, PlanTask, Run } from '../state'
+import { board } from '../state'
+import { type Elements, type Tone, RUN_TONE, runsIn } from './shared'
+
+/** Where a task stands: ticked, being built, ready to start, or waiting on another task. */
+type TaskState = 'done' | 'running' | 'ready' | 'waiting'
+
+const LOOK: Record<TaskState, { mark: string; tone: Tone | undefined }> = {
+  done: { mark: '✓', tone: 'success' },
+  running: { mark: '●', tone: 'warning' },
+  ready: { mark: '○', tone: undefined },
+  waiting: { mark: '·', tone: undefined },
+}
+
+function runFor(task: PlanTask, runs: readonly Run[]): Run | null {
+  const matching = runs.filter(run => run.label === task.id || run.label.startsWith(`${task.id} `))
+
+  return matching.find(run => run.status === 'running') ?? matching[matching.length - 1] ?? null
+}
+
+function stateOf(task: PlanTask, tasks: readonly PlanTask[], run: Run | null): TaskState {
+  const isWaiting = task.dependsOn.some(id => tasks.find(other => other.id === id)?.done === false)
+
+  if (task.done) return 'done'
+
+  if (run?.status === 'running') return 'running'
+
+  return isWaiting ? 'waiting' : 'ready'
+}
+
+function taskRow({ Box, Text }: Elements, task: PlanTask, tasks: readonly PlanTask[], runs: readonly Run[]) {
+  const run = runFor(task, runs)
+  const state = stateOf(task, tasks, run)
+  const look = LOOK[state]
+  const details = [
+    task.tier === 'standard' ? null : task.tier,
+    state === 'waiting' ? `after ${task.dependsOn.join(', ')}` : null,
+  ].filter(part => part !== null)
+
+  return (
+    <Box key={`task-${task.id}`} flexDirection="column">
+      <Box>
+        <Text color={look.tone}>{`  ${look.mark} `}</Text>
+        <Text bold={state === 'running'} dimColor={state === 'done' || state === 'waiting'}>
+          {task.title === '' ? task.id : `${task.id} ${task.title}`}
+        </Text>
+        {details.length > 0 && <Text dimColor>{` · ${details.join(' · ')}`}</Text>}
+      </Box>
+      {run !== null && state !== 'done' && (
+        <Text color={RUN_TONE[run.status]}>{`      ${run.tier} · ${run.status === 'running' ? (run.lastTool ?? 'starting') : run.status}`}</Text>
+      )}
+    </Box>
+  )
+}
+
+function planBlock(elements: Elements, checkout: Checkout) {
+  const { Box, Text } = elements
+  const plan = checkout.plan
+
+  if (plan === null) return null
+
+  return (
+    <Box key={`plan-${checkout.path}`} flexDirection="column" marginBottom={1}>
+      <Box>
+        <Text bold={checkout.isCurrent}>{checkout.branch ?? '(detached HEAD)'}</Text>
+        <Text dimColor>{`  ${plan.slug} · ${plan.done}/${plan.total}`}</Text>
+      </Box>
+      {plan.tasks.map(task => taskRow(elements, task, plan.tasks, runsIn(checkout.path)))}
+    </Box>
+  )
+}
+
+/** The Tasks tab: each worktree's plan, task by task, with the implementer building each. */
+export function drawTasks(elements: Elements) {
+  const { Box, Text } = elements
+  const planned = board.checkouts.filter(checkout => checkout.plan !== null)
+
+  return (
+    <Box flexDirection="column">
+      {planned.length === 0 && <Text dimColor>No worktree has a plan. Write one with workflow:plan.</Text>}
+      {planned.map(checkout => planBlock(elements, checkout))}
+    </Box>
+  )
+}

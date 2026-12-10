@@ -39,7 +39,10 @@ sidebar always shows where the gate stands.
    plans), `deferred` or `rejected`; MANUAL and NOT CHECKED items start as
    `needs-decision`. State `ledger`.
 3. Show the ledger and get the user's call on every `needs-decision` row. A
-   `[manual]` rule is never decided by you, even when the answer looks obvious.
+   `[manual]` rule is never decided by you, even when the answer looks obvious. Once
+   `gate.json` is written, each such row also shows in the `/work` **Needs you** tab. An
+   answer from there arrives as `Decision on gate row F1 (<finding>) in <branch>: …`;
+   record it in the row.
 4. Have the fixes made as the caller specified, updating rows as they land. State
    `fixing`.
 5. **Verify.** Repeat the same review on the same scope with the ledger at hand. Mark

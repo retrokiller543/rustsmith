@@ -132,16 +132,31 @@ kept out of git through `.git/info/exclude`.
 
 ### The `/work` sidebar
 
-The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. It opens a sidebar
-listing every git worktree of the session's repository, showing for each one:
+The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. It always opens all
+four tabs. The argument (`inbox`, `work`, `review` or `tasks`, default `work`) only picks the tab
+that has focus.
 
-- its branch, uncommitted and unpushed counts, and the progress of the `docs/plans/` plan whose
-  `**Branch:**` line names it;
-- your pull request from that branch, with its state, comment count and combined CI result;
-- the implementer subagents running in it, with their tier, task, latest tool and age.
+| Tab | Shows, per worktree of the session's repository |
+|---|---|
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`. Answer each one in place, with an offered option or your own text. The answer is sent to the session as your message. |
+| **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
+| **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line with file and line, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
+| **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
 
-When more than one worktree, a pull request or a running implementer exists, a one-line summary
-also shows above the prompt.
+The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in
+`<worktree>/.tasks/<branch>/` (see `skills/review/references/records.md`). A record whose commit
+or working-tree fingerprint no longer matches the worktree is marked stale, so a review never
+looks current after the code moved on.
+
+Each new item in **Needs you** raises a push notification, and a toast inside the session. What is
+already waiting when the session starts or reloads is listed without a notification. Agents call
+`mcp__workflow__ask_user` to leave a question there without stopping. They keep working on what
+doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters. Dismissing
+or answering a review or plan item hides it until the session reloads. Settle it for good by
+recording the decision: re-run the review, or mark the plan bullet `Answered:`.
+
+When more than one worktree, a pull request, a running implementer or a review record exists, a
+one-line summary also shows above the prompt, counting failing and open reviews.
 
 A session started outside a repository, for example in a folder holding several checkouts, lists
 the repositories right below that folder, each under its own heading with its own forge. The

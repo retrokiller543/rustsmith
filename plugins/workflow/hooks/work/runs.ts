@@ -26,7 +26,7 @@ function checkoutIn(prompt: string): string | null {
   const named = WORKTREE_LINE.exec(prompt)?.[1]
   const byLength = [...board.checkouts].sort((a, b) => b.path.length - a.path.length)
 
-  if (named !== undefined) return checkoutAt(named)?.path ?? null
+  if (named !== undefined) return checkoutAt(named)?.path ?? named
 
   return byLength.find(checkout => prompt.includes(checkout.path))?.path ?? null
 }
