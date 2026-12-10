@@ -59,8 +59,8 @@ General rules for every bot:
 
 ## Writing
 
-- Post or resolve only after the user approved that specific text and action, or a
-  `forge:grant` grant covers it (say which).
+- Post only after the user approved that specific text, or a `forge:grant` grant covers
+  it (say which). Resolve only with the user's approval: grants never cover resolving.
 - End everything you post with a blank line and `<!-- workflow:watch-pr -->`, so a watcher
   never wakes on your own post. Add it when posting, not in the draft shown.
 - **Reply in a thread:** GitHub `gh api repos/{owner}/{repo}/pulls/N/comments/<databaseId>/replies -F body=@-`
