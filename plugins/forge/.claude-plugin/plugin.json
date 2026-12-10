@@ -1,6 +1,7 @@
 {
   "name": "forge",
-  "description": "Reach a repository's forge - GitHub through gh, Forgejo or Gitea through tea and fj - plus git conventions for branches, commits and pull request titles.",
+  "description": "Reach a repository's forge - GitHub through gh, Forgejo or Gitea through tea and fj - plus git conventions and session grants that let approved forge commands run without asking again.",
   "author": { "name": "retrokiller543" },
-  "repository": "https://github.com/retrokiller543/rustsmith"
+  "repository": "https://github.com/retrokiller543/rustsmith",
+  "types": "./types/index.d.ts"
 }

@@ -1,0 +1,96 @@
+import { expect, test } from 'claude-code/testing'
+
+import { readIntent } from '../intent'
+import { findGrant, refusal } from '../model'
+import { readCommand } from '../shell'
+import { wordsToInput } from '../spec'
+
+const REPO = 'github.com/acme/shop'
+
+function intentOf(command: string) {
+  const plain = readCommand(command)
+
+  return plain === null ? null : readIntent(plain.argv)
+}
+
+test('plain forge writes read as intents, with their flags', () => {
+  expect(intentOf("gh pr comment 12 --body 'Fixed in abc123.'")).toEqual({
+    action: 'comment',
+    subject: 'pull',
+    number: 12,
+    repo: { kind: 'remote', name: null },
+    branch: null,
+    cwd: null,
+    summary: 'gh pr comment 12',
+  })
+  expect(intentOf('gh api repos/acme/shop/pulls/12/comments/99/replies -f body=done')?.repo).toEqual({
+    kind: 'gh',
+    name: 'acme/shop',
+    host: 'github.com',
+  })
+  expect(intentOf('cd /work/app && git push -u origin feat/42-tz')).toMatchObject({
+    action: 'push',
+    branch: 'feat/42-tz',
+    repo: { kind: 'remote', name: 'origin' },
+  })
+  expect(intentOf('gh pr create --title "feat: tz" --base master')?.action).toBe('open-pr')
+  expect(intentOf('tea issues create --title "bug: tz" -r team/app')?.repo).toEqual({ kind: 'tea', name: 'team/app' })
+  expect(intentOf("gh pr comment 12 --body-file - <<'EOF'\nThanks!\nEOF")?.number).toBe(12)
+})
+
+test('anything chained, expanded, forced or destructive is not an intent', () => {
+  const refused = [
+    'gh pr comment 12 --body hi && gh pr merge 12',
+    'gh pr comment 12 --body "$(cat notes)"',
+    'gh pr comment 12 --delete-last',
+    'gh pr merge 12',
+    'gh api repos/acme/shop/pulls/12/comments/99 -X PATCH -f body=x',
+    'gh api graphql -f query=mutation',
+    'git push --force origin feat/x',
+    'git push origin +feat/x',
+    'git push origin :feat/x',
+    'git push origin feat/x; rm -rf /',
+    'gh issue close 4',
+    'tea comment 4 hi --login other',
+    'gh pr comment 12 --body hi # trailing',
+  ]
+
+  for (const command of refused) expect(intentOf(command)).toBeNull()
+})
+
+test('a grant matches only its action, repository and target', () => {
+  const grants = [
+    { id: 'G1', action: 'comment', target: { kind: 'watched' }, span: 'session', note: '', grantedAt: 0, uses: 0 },
+    { id: 'G2', action: 'push', target: { kind: 'branch', repo: REPO, branch: 'feat/x' }, span: 'once', note: '', grantedAt: 0, uses: 0 },
+  ] as const
+  const watched = new Set([`${REPO}#12`])
+  const comment = { action: 'comment', subject: 'pull', number: 12, repo: REPO, branch: null, summary: '' } as const
+
+  expect(findGrant(grants, comment, watched)?.id).toBe('G1')
+  expect(findGrant(grants, { ...comment, number: 13 }, watched)).toBeNull()
+  expect(findGrant(grants, { ...comment, repo: 'github.com/acme/other' }, watched)).toBeNull()
+  expect(findGrant(grants, { ...comment, action: 'push', branch: 'feat/x' }, watched)?.id).toBe('G2')
+  expect(findGrant(grants, { ...comment, action: 'push', branch: 'feat/y' }, watched)).toBeNull()
+})
+
+test('grants on protected branches or mismatched targets are refused', () => {
+  expect(refusal('push', { kind: 'branch', repo: REPO, branch: 'master' })).toMatch(/protected/)
+  expect(refusal('push', { kind: 'repo', repo: REPO })).toMatch(/branch targets/)
+  expect(refusal('comment', { kind: 'watched' })).toBeNull()
+})
+
+test('command words read into grant input', () => {
+  expect(wordsToInput(['comment', 'pr', '12', 'once'], 'n')).toEqual({
+    action: 'comment',
+    target: 'pr',
+    note: 'n',
+    span: 'once',
+    repo: undefined,
+    number: 12,
+  })
+  expect(wordsToInput(['push', 'branch', 'feat/x', 'in', 'github.com/acme/shop'], 'n')).toMatchObject({
+    branch: 'feat/x',
+    repo: 'github.com/acme/shop',
+  })
+  expect(wordsToInput(['create-issue', 'repo', 'git.example.org/team/app'], 'n').repo).toBe('git.example.org/team/app')
+})

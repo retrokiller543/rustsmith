@@ -67,6 +67,7 @@ update.
 | `workflow:review-gate` | a review with a findings ledger that must pass before commit or PR |
 | `forge:forge` | reading and writing issues, PRs and CI on GitHub (`gh`) or Forgejo (`tea`, `fj`) |
 | `forge:git` | branch names, base branches, Conventional Commits, PR titles and closing lines, identity |
+| `forge:grant` | standing approvals for comments, pushes, pull requests and issues this session (`/grants`) |
 | `rules:constitution` | the general rules (`GENERAL-#`), enforcement tags and `P#` project rules |
 | `rules:author` | adding, retagging or retiring a rule, numbering a project's rules, writing reviewers |
 | `issues:issue` | reading an issue in full; commenting, closing, labels, assignee, parent and blocked-by links |
@@ -77,6 +78,25 @@ update.
 | `pulls:review-pr` | helping review someone else's pull request: risk, parts to read, rules, findings |
 | `pulls:debug-ci` | why a GitHub or Forgejo Actions run is red, reproduced locally |
 | `workflow:watch-pr` | following a pull request until merged: review comments, red CI, cleanup |
+
+## Grants
+
+`forge` carries a small mod that keeps standing approvals for the session, such as "reply on the
+pull requests you are watching" or "push this branch whenever you need to". Claude records one
+with the `mcp__forge__grant` tool when you ask for it, and you confirm it in a permission dialog.
+You can also type it yourself:
+
+```text
+/grants add comment watched
+/grants add push branch
+/grants revoke all
+```
+
+A grant only lets through plain commands of its action, repository and target (`gh pr comment`,
+`git push` of that branch, `gh pr create`, `gh issue create` and their `tea` forms). Merges,
+force pushes, closing, deleting, resolving threads and pushes to protected branches are never
+grantable. `/grants` opens a pane with each grant, its recent uses and a button to revoke it.
+The full rules are in `forge:grant`.
 
 ## Workflow plugin
 
@@ -173,6 +193,7 @@ plugins/<plugin>/
 plugins/rust-core/hooks/  session-start reminder for Rust projects
 plugins/workflow/agents/  implementer and reviewer subagents
 plugins/workflow/hooks/work/  the /work sidebar (hooks module and its tests)
+plugins/forge/hooks/grants/   session grants: /grants pane and the permission check
 ```
 
 ## Editing

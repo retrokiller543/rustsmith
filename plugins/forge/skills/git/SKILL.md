@@ -93,4 +93,5 @@ user or the repository names. If they differ, ask which one to use, and commit w
    never `.env*` files, credentials, `.tasks/` or build output.
 4. No `--no-verify`. Amend only commits that are not pushed. No force pushes unless the
    user asks for that push, and then only `--force-with-lease`.
-5. Commit, push and open pull requests only when the user asked for it.
+5. Commit, push and open pull requests only when the user asked for it, or a
+   `forge:grant` grant covers the push or pull request (say which).
