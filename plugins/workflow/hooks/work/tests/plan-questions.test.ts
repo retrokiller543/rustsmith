@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { openQuestions } from '../plan'
+import { openQuestions, parsePlan } from '../plan'
 
 const plan = (...lines: string[]) => ['# P', '', '## Open questions', '', ...lines, '', '## Tasks', '', '- [ ] **T1 — x**'].join('\n')
 
@@ -36,4 +36,30 @@ test('"None" and text outside a bullet are not questions', () => {
   expect(openQuestions(plan('None.'))).toEqual([])
   expect(openQuestions(plan('- None'))).toEqual([])
   expect(openQuestions(plan('- Keep the flag?', '', 'A note about the list.'))).toEqual(['Keep the flag?'])
+})
+
+test('an example inside a fenced code block is neither a question nor a task', () => {
+  const text = [
+    '# P',
+    '',
+    '## Approach',
+    '',
+    '```markdown',
+    '## Open questions',
+    '',
+    '- **Q4**: Does select-all cover only the current page?',
+    '- [ ] **T9 — example task**',
+    '```',
+    '',
+    '## Open questions',
+    '',
+    '- Stack on #19?',
+    '',
+    '## Tasks',
+    '',
+    '- [ ] **T1 — x**',
+  ].join('\n')
+
+  expect(openQuestions(text)).toEqual(['Stack on #19?'])
+  expect(parsePlan('p', text).tasks.map(task => task.id)).toEqual(['T1'])
 })

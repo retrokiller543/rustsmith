@@ -10,6 +10,7 @@ const DEPENDS = /\bdepends on:\s*([T\d,\s]+)/
 const QUESTIONS = /^## Open questions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m
 const BULLET = /^(\s*)(?:[-*]|\d+\.)\s+(.+)$/
 const SETTLED = /^none\.?$|answered:|^~~/i
+const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\S\n]*$|(?![\s\S]))/gm
 
 function readTask(mark: string, head: string, rest: string): PlanTask {
   const named = ID_AND_TITLE.exec(head.trim())
@@ -22,6 +23,11 @@ function readTask(mark: string, head: string, rest: string): PlanTask {
     tier: (TIER.exec(rest)?.[1] as Tier | undefined) ?? 'standard',
     dependsOn,
   }
+}
+
+/** The plan without its fenced code blocks, whose examples are neither questions nor tasks. */
+function prose(text: string): string {
+  return text.replace(FENCED, '')
 }
 
 /** Each bullet of a section as one line, with the indented lines below it (wrapped text, nested lists) joined on. */
@@ -50,13 +56,13 @@ function bullets(section: string): string[] {
 
 /** The bullets under `## Open questions` that are neither "None", struck through, nor marked `Answered:`. */
 export function openQuestions(text: string): string[] {
-  const section = QUESTIONS.exec(text)?.[1] ?? ''
+  const section = QUESTIONS.exec(prose(text))?.[1] ?? ''
 
   return bullets(section).filter(question => !SETTLED.test(question))
 }
 
 export function parsePlan(slug: string, text: string): PlanProgress {
-  const tasks = [...text.matchAll(TASK_LINE)].map(([, mark = ' ', head = '', rest = '']) => readTask(mark, head, rest))
+  const tasks = [...prose(text).matchAll(TASK_LINE)].map(([, mark = ' ', head = '', rest = '']) => readTask(mark, head, rest))
 
   return { slug, done: tasks.filter(task => task.done).length, total: tasks.length, tasks, questions: openQuestions(text) }
 }
