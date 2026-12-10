@@ -27,6 +27,10 @@ fix it if the fix is low-risk and verifiable. Otherwise note a concrete follow-u
 
 ## Core rules
 
+The numbered, reviewable form of these rules is `rust-core:constitution` (`RUST-#`), which
+`workflow:review` checks through `rust-core:reviewer`. Cite rules by that ID. This section and the
+references explain them.
+
 ### Layout and comments
 
 - Blank line after every block statement (`if`, `for`, `match`, `while`, `loop`, block closures).
