@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a code change by running the project's own verification tools (format check, lint, type-check, tests, configured scanners) and checking the diff against the project's rules (AGENTS.md / CLAUDE.md, installed rule skills) through the workflow:reviewer subagent plus any other installed reviewer subagents that fit; produces one PASS / FAIL / MANUAL report per tool and per rule. Use when asked to review changes, a diff or a branch, from workflow:review-gate, and before calling a change done or opening a pull request.
+description: Review a code change in two halves - run the project's own verification tools (format check, lint, type-check, tests, configured scanners), then check the diff against every numbered rule it can affect (GENERAL-#, language constitutions such as RUST-#, the project's P# rules and any un-numbered AGENTS.md / CLAUDE.md rules) through the reviewer subagents each rule's enforcement tag routes it to. Reports PASS / FAIL / MANUAL per tool and per rule ID, and records the result in the worktree for the /work sidebar. Use when asked to review changes, a diff or a branch, from workflow:review-gate, and before calling a change done or opening a pull request.
 ---
 
 # Review
@@ -8,65 +8,91 @@ description: Review a code change by running the project's own verification tool
 Two halves: the project's tools, then the project's rules. Report everything, edit
 nothing; offer fixes only after the report.
 
-## What to review
+## 1. What to review
 
 Unless told otherwise, the change set is everything uncommitted: staged, unstaged and
-untracked. A named branch adds its commits since the merge base with its base branch
-(the remote's default branch when no base is given and none is obvious). A path
-restricts the set. Print the file list. If it is empty, say there was nothing to
-review; an empty set is not a pass.
+untracked. A named branch adds its commits since the merge base with its base branch (the
+remote's default branch when no base is given and none is obvious). A commit range is
+taken as given. A path restricts the set. Print the file list. If it is empty, say there
+was nothing to review, record `verdict: empty`, and stop: an empty set is not a pass.
 
-## Tools
+## 2. Tools
 
-Never skip this part: conventions that a tool enforces are only checked here.
+Never skip this half: conventions a tool enforces are only checked here.
 
-Find the commands in the project's instructions, its build files (`justfile`,
-`Makefile`, Cargo aliases, `package.json` scripts) or its CI workflows
-(`.github/workflows/`, `.forgejo/workflows/`, `.gitea/workflows/`). Prefer the exact
-invocation CI uses, and run for the affected code:
+Find the commands in the project's instructions, its build files (`justfile`, `Makefile`,
+Cargo aliases, `package.json` scripts) or its CI workflows (`.github/workflows/`,
+`.forgejo/workflows/`, `.gitea/workflows/`). Prefer the exact invocation CI uses, and run
+for the affected code:
 
 - formatter in check mode, and linter;
 - compiler or type checker;
 - any static analysis or security scanner the project configures;
 - the tests that cover the change.
 
-Each finding is reported under the tool and the tool's own rule name, with `file:line`.
-A kind of tool the project lacks, or one that could not run, is listed as such, never
-as clean.
+Each finding is reported under the tool and the tool's own rule name, with `file:line`. A
+kind of tool the project lacks, or one that could not run, is listed as such, never as
+clean.
 
-## Rules
+## 3. Rules
 
-Collect the rules from the sources in `workflow:orchestrate` ("Where rules come
-from"), including nested instruction files in the changed directories, with each rule's
-ID or short label and its full text. Leave out what a tool already enforces.
+**Collect.** Load `rules:constitution`, then the constitution skill of every other
+installed plugin whose code the change touches (`rust-core:constitution` for Rust files,
+and so on). Read the `P#` rules in the project's `AGENTS.md`, root and nested in the
+changed directories. Un-numbered conventions in `AGENTS.md` / `CLAUDE.md` /
+`CONTRIBUTING.md` become `[review]` rules labelled by file and topic
+(`AGENTS.md: typed errors`). If `rules:constitution` is not installed, collect only the
+project's files, route everything to whatever reviewer is installed, and say the rules
+plugin is missing.
 
-Then, in parallel and in one message:
+**Route** each rule by its tag, as the constitution's Enforcement section defines:
 
-- always `workflow:reviewer`, given the change set and every collected rule;
-- any other installed reviewer subagent whose description fits the change (security,
-  type design, a language plugin's reviewer), given the change set and the rules in its
-  area. In doubt, include it.
+| Tag | Reviewer |
+|---|---|
+| `[review]`, `[manual]` in `<plugin>:constitution` | `<plugin>:reviewer` |
+| `[review]`, `[manual]` on `GENERAL-#`, `P#` or an un-numbered rule | `rules:reviewer` |
+| `[review: <plugin>:<agent>]` | that agent |
 
-Subagents only know what the prompt tells them, so include everything.
+A rule whose reviewer is not installed is **not checked**: list it as such, never pass it.
 
-## Report
+**Run** in parallel, in one message:
 
-One merged block, FAIL first, then MANUAL, then PASS:
+- always `rules:reviewer`;
+- every other reviewer that owns at least one rule the change could affect, judged by
+  its description and its rules; in doubt, run it.
+
+Subagents see only their prompt: give each the change set (file list, and how to get the
+diff), and the full text of every rule it owns, with ID and tag. Nothing else.
+
+## 4. Report
+
+One merged block, FAIL first, then MANUAL, NOT CHECKED, then PASS; rules by ID, tool
+findings by tool and rule name:
 
 ```
-clippy                  FAIL    src/tz.rs:17          clippy::redundant_clone — drop .clone()
-test                    FAIL    tz::parses_negative   left: Err, right: Ok(-0130)
-AGENTS.md: typed errors FAIL    src/tz.rs:40          returns anyhow::Error — use OffsetError
-AGENTS.md: tests        MANUAL  src/tz.rs             fallback path untested — decide if needed
-AGENTS.md: no unwrap    PASS
+GENERAL-2    FAIL         src/sync.rs:88       error from flush() discarded — propagate it with context
+clippy       FAIL         src/sync.rs:17       clippy::redundant_clone — drop .clone()
+test         FAIL         sync::retries_once   left: 2, right: 1
+GENERAL-18   MANUAL       src/sync.rs          new retry path has no test — decide whether it needs one
+P5           NOT CHECKED                       web:a11y-reviewer not installed
+RUST-8       PASS
+N/A: Security (GENERAL-7 to GENERAL-10)
 Tools: fmt (cargo fmt --all -- --check), clippy (CI flags), test (cargo nextest run)
 Not run: no security scanner configured
+Reviewers: rules:reviewer, rust-core:reviewer
 ```
 
-Name which tools and reviewers ran and why any did not. Finish with one line: all
-clear, or how many failures and manual decisions remain. The block is meant to be
+Say which tools and reviewers ran and why any did not. Finish with one line: all clear, or
+how many failures, manual decisions and unchecked rules remain. The block is meant to be
 pasteable into a pull request description.
 
-## After the report
+## 5. Record
 
-When something failed, offer to fix it. Fixing is never part of the review.
+Write `review.json` for the worktree as [references/records.md](references/records.md)
+describes, every result line included, so the `/work` sidebar shows it. Write it even
+when the review was run on its own, not from the gate.
+
+## 6. After the report
+
+When something failed, offer to fix it. Fixing is never part of the review. A finding
+that keeps coming back and is not yet a rule can become one: offer `rules:author`.

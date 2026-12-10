@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Write an implementation plan before any code - starting from a GitHub or Forgejo issue (#42, owner/repo#42, an issue URL) or a free-form description - by reading the issue, the affected code and all applicable rules (AGENTS.md / CLAUDE.md, installed rule skills), then recording goal, acceptance criteria, approach, rules check and implementer-ready tasks with their tier (workflow:orchestrate) in docs/plans/YYYY-MM-DD-slug/plan.md on the plan's own branch, using a git worktree when that branch is not checked out. Use when asked to plan, spec or design a change, or to save a plan approved in plan mode. Build it afterwards with workflow:implement.
+description: Write an implementation plan before any code - starting from a GitHub or Forgejo issue (#42, owner/repo#42, an issue URL) or a free-form description - by reading the issue, the affected code and all applicable rules (numbered constitutions, P# rules in AGENTS.md, CLAUDE.md), then recording goal, acceptance criteria, approach, rules check and implementer-ready tasks with their tier (workflow:orchestrate) in docs/plans/YYYY-MM-DD-slug/plan.md on the plan's own branch, using a git worktree when that branch is not checked out. Use when asked to plan, spec or design a change, or to save a plan approved in plan mode. Build it afterwards with workflow:implement.
 argument-hint: <issue | description>
 ---
 
@@ -83,9 +83,10 @@ Only the chosen route. Mention compatibility, ordering and rollout where they ma
 
 ## Rules check
 
-One line per affected rule saying how the plan satisfies it, e.g.
-`AGENTS.md: typed errors — parse_offset returns OffsetError`. Settle any conflict here,
-or write "no rules affected".
+One line per affected rule, by ID, saying how the plan satisfies it, e.g.
+`GENERAL-3 — parse_offset returns OffsetError`. A `[manual]` rule the change touches
+becomes an open question for the user unless they already decided it. Settle any
+conflict here, or write "no rules affected".
 
 ## Files to touch
 

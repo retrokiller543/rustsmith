@@ -1,0 +1,6 @@
+{
+  "name": "rules",
+  "description": "Numbered rules with enforcement tags - a general constitution, project rules in AGENTS.md, and the read-only reviewer subagents the tags route each rule to.",
+  "author": { "name": "retrokiller543" },
+  "repository": "https://github.com/retrokiller543/rustsmith"
+}

@@ -1,0 +1,48 @@
+# Reviewer subagents
+
+Copy the shape of an existing one: `rules:reviewer` (`plugins/rules/agents/reviewer.md`)
+for a default reviewer, `rules:security-reviewer` for a focused one that takes rules from
+any plugin.
+
+## Default or focused?
+
+- **Default:** `agents/reviewer.md`, `name: reviewer`, addressed as `<plugin>:reviewer`.
+  Every plugin whose constitution has `[review]` or `[manual]` rules needs one. It checks
+  that constitution's `[review]` and `[manual]` rules.
+- **Focused:** `agents/<focus>-reviewer.md`, addressed as `<plugin>:<focus>-reviewer`. It
+  checks only rules tagged `[review: <plugin>:<focus>-reviewer]`, from any constitution.
+  Worth it only when a set of rules needs a different way of reading the code, such as
+  tracing untrusted input.
+
+## Frontmatter
+
+```yaml
+---
+name: reviewer
+description: Checks changes to <code it covers> against the <Name> constitution's [review] and [manual] rules (<PREFIX>-#: <topics>). Run by workflow:review. Read-only.
+tools: Read, Grep, Glob, Bash
+---
+```
+
+- `tools` is always `Read, Grep, Glob, Bash`: reviewers never edit.
+- The description says **which rules** and **which changes**: `workflow:review` reads it
+  to decide whether to run the reviewer.
+
+## Body
+
+In this order:
+
+1. One line on what it checks, and "Do not edit files."
+2. **Your rules:** they arrive in the prompt; which tags are its own; with none, say so
+   and stop; skip rules tagged for others.
+3. **Check:** rules only, never tool findings; read the rules, then the change set and
+   the code around it; rule by rule; `[review]` → PASS or FAIL, `[manual]` → MANUAL with
+   the question for a human.
+4. **Report:** `ID  PASS|FAIL|MANUAL  file:line  finding — fix`, then `N/A:` for skipped
+   topics, with an example using this plugin's IDs. Every FAIL has `file:line` and a fix.
+
+A reviewer holds **no criteria of its own**: never list rules in the agent file. To
+change what is checked, change the rules or their tags.
+
+Renaming a reviewer changes its address: update every tag naming it in the same change
+(`grep -rn '<plugin>:<old-name>' plugins`).

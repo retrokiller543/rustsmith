@@ -20,12 +20,13 @@ claude plugin install rust-project@rustsmith
 claude plugin install rust-serialization@rustsmith
 ```
 
-The workflow plugin works in any language and installs `forge` as a dependency. `forge` also
-works alone:
+The workflow plugin works in any language and installs `forge` and `rules` as dependencies. Both
+also work alone:
 
 ```bash
 claude plugin install workflow@rustsmith
 claude plugin install forge@rustsmith
+claude plugin install rules@rustsmith
 ```
 
 To enable a plugin for one project only, pass `--scope project`.
@@ -63,6 +64,8 @@ update.
 | `workflow:review-gate` | a review with a findings ledger that must pass before commit or PR |
 | `forge:forge` | reading and writing issues, PRs and CI on GitHub (`gh`) or Forgejo (`tea`, `fj`) |
 | `forge:git` | branch names, base branches, Conventional Commits, PR titles and closing lines, identity |
+| `rules:constitution` | the general rules (`GENERAL-#`), enforcement tags and `P#` project rules |
+| `rules:author` | adding, retagging or retiring a rule, numbering a project's rules, writing reviewers |
 | `workflow:watch-pr` | following a pull request until merged: review comments, red CI, cleanup |
 
 ## Workflow plugin
@@ -79,8 +82,23 @@ build a brief without guessing:
 | `workflow:implementer` | Sonnet | files, approach, rules, done-when | small gaps the code makes obvious |
 | `workflow:senior-implementer` | Opus | goal, constraints, done-when | the design, or returns questions first |
 
-`workflow:reviewer` checks a diff against the rules the review skill hands it. Rules come from the
-project's `AGENTS.md` / `CLAUDE.md` and any installed rule skill, such as `rust-core:rust`.
+## Rules plugin
+
+Every rule has a permanent ID and ends in one enforcement tag that routes it:
+
+| Tag | Checked by |
+|---|---|
+| `[review]` | the default reviewer of the rule's plugin, `<plugin>:reviewer` (`rules:reviewer` for `GENERAL-#` and `P#`) |
+| `[review: <plugin>:<agent>]` | that reviewer, e.g. `rules:security-reviewer` |
+| `[manual]` | the user; reviewers raise it and never pass or fail it |
+
+`rules:constitution` holds `GENERAL-#`; a language plugin adds its own constitution (`RUST-#`); a
+project numbers its own rules `P#` in `AGENTS.md`. Reviewers are read-only and hold no criteria of
+their own. `workflow:review` runs the project's tools, then every reviewer that owns a rule the
+change can affect, and reports PASS, FAIL, MANUAL or NOT CHECKED per rule ID. A rule whose
+reviewer is not installed is never counted as passed. Each review and gate also leaves `review.json` and `gate.json` in
+`.tasks/<branch>/` of the worktree (format in `plugins/workflow/skills/review/references/records.md`),
+kept out of git through `.git/info/exclude`.
 
 ### The `/work` sidebar
 
