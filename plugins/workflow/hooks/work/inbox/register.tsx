@@ -21,8 +21,9 @@ const ASK_NAME = 'mcp__workflow__ask_user'
 const CLOSE_NAME = 'mcp__workflow__close_question'
 const REPORT_NAME = 'mcp__workflow__report_findings'
 
-function reply(text: string, result: unknown) {
-  return { result, content: [{ type: 'text' as const, text }] }
+/** A plugin tool's `result` is checked as an MCP tool's output: a string or content blocks, never an object. */
+function reply(text: string) {
+  return { result: text }
 }
 
 /** Checks for new items needing the person and notifies about them. */
@@ -73,14 +74,14 @@ export function registerInboxHooks(on: On) {
 
     await noticeInbox($)
 
-    return reply(`Asked as ${question.id}; the person was notified. Carry on with what does not depend on it.`, question)
+    return reply(`Asked as ${question.id}; the person was notified. Carry on with what does not depend on it.`)
   }).catch(() => ({ deny: 'ask_user could not record the question; ask it in the chat instead.' }))
 
   on('tool.run', { tool: CLOSE_NAME }, async ($, e) => {
     const id = typeof e.id === 'string' ? e.id : ''
     const wasOpen = await closeQuestion($, id)
 
-    return reply(wasOpen ? `${id} closed.` : `${id} was not open.`, { closed: wasOpen })
+    return reply(wasOpen ? `${id} closed.` : `${id} was not open.`)
   }).catch(() => ({ deny: 'close_question failed; the question stays on the tab.' }))
 
   on('tool.run', { tool: REPORT_NAME }, async ($, e) => {
@@ -90,8 +91,8 @@ export function registerInboxHooks(on: On) {
 
     await refreshAfter($)
 
-    return reply(text, { recorded: true })
-  }).catch(($, e) => ({ deny: `report_findings failed: ${e.error}. Report your findings as text instead.` }))
+    return reply(text)
+  }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
   on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, async ($, e) => {
     const book: QuestionBook = (await read($, { plugin: 'workflow', key: 'questions' })) ?? EMPTY_QUESTIONS
