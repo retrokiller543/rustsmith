@@ -89,7 +89,10 @@ export type PullView = {
 }
 
 /** What the sidebar and the band show about the watch. */
-export type WatchView = { pulls: PullView[]; pending: number }
+/** A fix or reply draft the watcher prepared and the person has not approved yet, as the request file lists it. */
+export type PendingItem = { number: number; kind: string; summary: string; draft: string | null; files: string[] }
+
+export type WatchView = { pulls: PullView[]; pending: number; items: PendingItem[] }
 
 const KEPT_EVENTS = 50
 const EXCERPT_LENGTH = 120

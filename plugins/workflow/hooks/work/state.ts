@@ -28,8 +28,8 @@ export type PullRequest = {
 /** One task of a plan: its ID (`T3`, or `Review`), title, tier and the tasks it waits for. */
 export type PlanTask = { id: string; title: string; done: boolean; tier: Tier; dependsOn: string[] }
 
-/** The plan whose `**Branch:**` line names a worktree's branch, with its tasks and how many are ticked. */
-export type PlanProgress = { slug: string; done: number; total: number; tasks: PlanTask[] }
+/** The plan whose `**Branch:**` line names a worktree's branch: its tasks, how many are ticked, and its unanswered questions. */
+export type PlanProgress = { slug: string; done: number; total: number; tasks: PlanTask[]; questions: string[] }
 
 /** A git worktree of a repository the sidebar found, and its local state. */
 export type Checkout = {

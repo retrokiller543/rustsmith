@@ -29,8 +29,8 @@ export type Host = {
   gitDirs?: string[]
 }
 
-/** What the plugin left behind on the fake host: files it wrote, toasts and prompts. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[] }
+/** What the plugin left behind on the fake host: files it wrote, toasts, prompts and notifications. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -70,9 +70,16 @@ function isUnder(path: string, root: string | null): boolean {
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const plans = host.plans ?? {}
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [] }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [] }
 
   on('command.register', () => ({ value: { command: 'work' } }))
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__workflow__${e.name}` } }))
+  on('clock.now', () => ({ value: 1_000 }))
+  on('ui.notify', (_, e) => {
+    trace.notifications.push(e.text)
+
+    return { value: { isSent: true as const, channel: 'client' as const } }
+  })
   on('session.cwd', () => ({ value: host.cwd ?? TREE }))
   on('session.id', () => ({ value: 's1' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -80,7 +87,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', (_, e, next) => (e.tool.startsWith('mcp__workflow__') ? next(e) : { result: {} }))
   on('vcs.list', (_, e) =>
     isUnder(e.path, engineRepo)
       ? [
