@@ -18,15 +18,20 @@ and pull requests. Design calls that belong to the user go to the user.
 
 Throughout this plugin, "the project's rules" means:
 
-- `AGENTS.md` / `CLAUDE.md` in the repository root and in the directories being changed,
-  and any conventions stated in `CONTRIBUTING.md`;
-- installed rule skills for the code at hand, e.g. `rust-core:rust` for Rust (optional:
-  when the skill is missing, the project files are the whole rule set);
+- the numbered constitutions: `rules:constitution` (`GENERAL-#`) and the constitution
+  skill of every installed plugin whose code the change touches, such as
+  `rust-core:constitution` (`RUST-#`). Each is optional; a missing one simply adds no
+  rules;
+- the project's `P#` rules and other conventions in `AGENTS.md` / `CLAUDE.md` (root and
+  in the directories being changed) and `CONTRIBUTING.md`;
+- the language skills behind the constitutions, for detail and examples (such as
+  `rust-core:rust`);
 - the checks the project actually runs (format, lint, type-check, tests), taken from its
   instructions, build files or CI.
 
-Refer to a rule by its ID if the project numbers them; otherwise by file and a short
-label, e.g. `AGENTS.md: typed errors`.
+Refer to a rule by its ID (`GENERAL-2`, `RUST-8`, `P3`); an un-numbered convention by file
+and a short label, e.g. `AGENTS.md: typed errors`. Each rule's enforcement tag says who
+checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by the user.
 
 ## Choose a tier
 

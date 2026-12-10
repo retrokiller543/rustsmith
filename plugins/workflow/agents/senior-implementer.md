@@ -17,9 +17,10 @@ repository right now.
 - `cd` into the worktree the brief names and check that `git branch --show-current`
   matches the brief's branch. On a mismatch, report it and stop. You never switch
   branches.
-- Learn the rules: `AGENTS.md` and `CLAUDE.md` at the root and beside the code you will
-  touch, plus any installed rule skill for the language (such as `rust-core:rust`, when
-  it exists).
+- Learn the rules (`workflow:orchestrate`, "Where rules come from"): the installed
+  constitutions for the code you touch (`rules:constitution`, and one per language such
+  as `rust-core:constitution`), the `P#` rules and conventions in `AGENTS.md` and
+  `CLAUDE.md` at the root and beside the code, and the language skill behind them.
 - Map the territory before deciding anything: the call sites, the data flow, the tests,
   and how similar problems are already solved in this codebase. Confirm each
   assumption against the code.
