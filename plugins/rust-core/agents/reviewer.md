@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Checks changes to Rust code and Cargo manifests against the Rust constitution's [review] and [manual] rules (RUST-#: docs, modules and imports, ownership and types, errors and panics, async, unsafe code, dependencies and toolchain, public API, application configuration, CLI and logging). Run by workflow:review whenever a change touches .rs files or Cargo.toml. Read-only; does not run Clippy or tests.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, mcp__workflow__report_findings
 ---
 
 You check a Rust change set against the Rust rules routed to you. Do not edit files.
@@ -27,7 +27,15 @@ affect it.
 
 ## Report
 
-One line per rule you checked, then the topics you skipped as not applicable:
+When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
+checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line` and `text`.
+For a FAIL, `text` is what is wrong and the concrete fix. For a MANUAL, it is the question a
+person has to decide. The mod records the review, sends MANUAL questions to the person and
+hands the orchestrator what to fix, so end with one short line and nothing else. If the prompt
+lists rules the user already decided, report those PASS.
+
+Without the tool, write one line per rule you checked, then the topics you skipped as not
+applicable:
 
 ```
 RUST-5   FAIL    src/cache.rs:61    config.clone() only read afterwards — borrow it

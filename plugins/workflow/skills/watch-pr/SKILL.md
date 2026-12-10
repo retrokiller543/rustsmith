@@ -112,8 +112,8 @@ Then:
 2. Set `handledThrough` to the highest `seq` you handled, even when nothing was worth doing.
    Skipping this leaves the band showing unread events.
 3. The `/work` **Needs you** tab lists each pending item, draft included, and sends a push
-   notification when it first appears; send none of your own. An answer given there reaches you as
-   `On the pending reply for #42 (rename to parse_offset): approve`.
+   notification when it first appears; send none of your own. Answers given there reach you
+   together in one message, such as `- Pending reply for #42 (rename to parse_offset): approve`.
 4. End the turn with a short list of what awaits approval: each fix with its files, and each reply
    draft quoted in full.
 

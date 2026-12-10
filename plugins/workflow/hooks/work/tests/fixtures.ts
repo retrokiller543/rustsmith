@@ -29,8 +29,8 @@ export type Host = {
   gitDirs?: string[]
 }
 
-/** What the plugin left behind on the fake host: files it wrote, toasts, prompts and notifications. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[] }
+/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -70,7 +70,7 @@ function isUnder(path: string, root: string | null): boolean {
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const plans = host.plans ?? {}
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [] }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [] }
 
   on('command.register', () => ({ value: { command: 'work' } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__workflow__${e.name}` } }))
@@ -86,7 +86,12 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('command.run', () => ({ text: '' }))
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'a1' }))
+  on('agent.spawn', (_, e) => {
+    trace.spawned.push(e.prompt)
+
+    return { model: 'claude-haiku-5-5', agentId: 'a1' }
+  })
+  on('agent.report', (_, e) => ({ text: e.text }))
   on('tool.call', (_, e, next) => (e.tool.startsWith('mcp__workflow__') ? next(e) : { result: {} }))
   on('vcs.list', (_, e) =>
     isUnder(e.path, engineRepo)
@@ -124,6 +129,16 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   })
   on('fs.write', (_, e) => {
     trace.files.set(e.path, e.text)
+
+    return { value: undefined }
+  })
+  on('fs.rename', (_, e) => {
+    const moved = trace.files.get(e.from)
+
+    if (moved === undefined) throw new Error(`no file ${e.from}`)
+
+    trace.files.set(e.to, moved)
+    trace.files.delete(e.from)
 
     return { value: undefined }
   })

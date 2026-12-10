@@ -138,7 +138,7 @@ that has focus.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
-| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`. Answer each one in place, with an offered option or your own text. The answer is sent to the session as your message. |
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
 | **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
 | **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line with file and line, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
 | **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
@@ -151,9 +151,22 @@ looks current after the code moved on.
 Each new item in **Needs you** raises a push notification, and a toast inside the session. What is
 already waiting when the session starts or reloads is listed without a notification. Agents call
 `mcp__workflow__ask_user` to leave a question there without stopping. They keep working on what
-doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters. Dismissing
-or answering a review or plan item hides it until the session reloads. Settle it for good by
-recording the decision: re-run the review, or mark the plan bullet `Answered:`.
+doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters.
+
+Answers wait in the tab until you press **Send**, so ten answers reach the agent as one message.
+**YOLO** is the one-shot alternative: it sends the answers you drafted and hands every other open
+item to the agent, to decide from what it knows of the project and your past answers in
+`decisions.json`. Those items count as answered; anything that arrives later waits for you again.
+Approvals stay yours: YOLO never decides what gets posted to a pull request.
+Answers to manual review lines and gate rows are kept in the worktree's
+`.tasks/<branch>/decisions.json`: a reviewer is told what you already decided, and a repeat of the
+same question stays off the tab. A plan question is settled by marking its bullet `Answered:`.
+
+Reviewers (`rules:reviewer`, `rules:security-reviewer`, `rust-core:reviewer`) report through
+`mcp__workflow__report_findings`. The mod writes `review.json` from those calls, sends each manual
+finding to **Needs you**, and replaces the reviewer's report to the orchestrator with a work order:
+what to fix, and only how many questions wait on you. The orchestrator never sees the manual
+questions, and the Tasks tab shows the plan's Review step as waiting on you until you answer.
 
 When more than one worktree, a pull request, a running implementer or a review record exists, a
 one-line summary also shows above the prompt, counting failing and open reviews.

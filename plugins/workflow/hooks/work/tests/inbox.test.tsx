@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, PANE, REQUEST, startSession, TREE, type TestEngine } from './fixtures'
+import { BRANCH, fakeHost, REQUEST, startSession, TREE } from './fixtures'
+import { ask, openInbox, pick, titles, write } from './inbox-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -54,27 +55,6 @@ function host() {
   }
 }
 
-async function ask($: TestEngine, question: string, extra: Record<string, unknown> = {}) {
-  await $.tool.call({ tool: 'mcp__workflow__ask_user', question, ...extra })
-}
-
-async function openInbox($: TestEngine) {
-  await $.command.run({
-    command: 'work',
-    args: 'inbox',
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: true, columns: 160 },
-  })
-
-  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you' } })
-}
-
-async function titles(ui: Awaited<ReturnType<typeof openInbox>>): Promise<string[]> {
-  const texts = await ui.findAll({ type: 'Text' })
-
-  return texts.filter(text => text.props.bold === true).map(text => text.text.trim())
-}
-
 test('the Needs you tab gathers questions, approvals, gate decisions, manual review lines and plan questions', async ($, on) => {
   fakeHost(on, host())
   await startSession($)
@@ -93,7 +73,11 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
   await ui.unmount()
 })
 
-test('an answer typed in the tab goes to the session as the person\'s message and closes the question', async ($, on) => {
+const MANUAL = `m:${TREE}:review:GENERAL-18:src/tz.rs`
+const GATE_ROW = `g:${TREE}:gate:F1:GENERAL-4 unwrap in parse`
+const DECISIONS = `${RECORDS}/decisions.json`
+
+test('answers are drafted per item and sent together as one message', async ($, on) => {
   const trace = fakeHost(on, host())
 
   await startSession($)
@@ -101,12 +85,77 @@ test('an answer typed in the tab goes to the session as the person\'s message an
 
   const ui = await openInbox($)
 
-  await ui.press({ key: 'option-q-Q1-1' })
-  expect(trace.prompts).toEqual(['Answer to Q1 ("Name the flag --tz or --zone?"): --zone'])
-  expect(await ui.find({ type: 'Text', text: /^ {2}Q1/ })).toBeUndefined()
+  await pick(ui, 'q:Q1', 1)
+  await pick(ui, MANUAL, 0)
+  await write(ui, GATE_ROW, 'defer it to the follow-up PR')
+  expect(trace.prompts).toEqual([])
+  expect((await ui.find({ type: 'Text', text: /answered$/ }))?.text).toBe('3 of 5 answered')
 
-  await ui.input({ key: 'answer-m-work-app-claude-worktrees-feat-42-tz-GENERAL-18-src-tz-rs-null', text: 'yes, add one' })
-  expect(trace.prompts[1]).toBe('On review finding GENERAL-18 src/tz.rs in feat/42-tz: yes, add one')
+  await ui.press({ key: 'send' })
+  expect(trace.prompts).toEqual([
+    [
+      'My answers from the Needs you tab:',
+      '',
+      '- Q1 ("Name the flag --tz or --zone?"): --zone',
+      '- Gate row F1 in feat/42-tz ("GENERAL-4 unwrap in parse"): defer it to the follow-up PR',
+      '- Review finding GENERAL-18 src/tz.rs in feat/42-tz ("decide whether the retry path needs a test"): fix it',
+    ].join('\n'),
+  ])
+  expect(JSON.parse(trace.files.get(DECISIONS) ?? '{}').decisions.map((decision: { key: string; answer: string }) => [decision.key, decision.answer])).toEqual([
+    ['gate:F1:GENERAL-4 unwrap in parse', 'defer it to the follow-up PR'],
+    ['review:GENERAL-18:src/tz.rs', 'fix it'],
+  ])
+  expect(await titles(ui)).toEqual(['#12 reply: rename to parse_offset', 'Should offsets accept `Z`? (user)'])
+  await ui.unmount()
+})
+
+test('YOLO sends the drafted answers and hands the rest to the agent once; later questions wait again', async ($, on) => {
+  const trace = fakeHost(on, host())
+
+  await startSession($)
+  await ask($, 'Name the flag --tz or --zone?', { options: ['--tz', '--zone'] })
+
+  const ui = await openInbox($)
+
+  await pick(ui, 'q:Q1', 0)
+  await ui.press({ key: 'yolo' })
+  expect(trace.prompts).toEqual([
+    [
+      'My answers from the Needs you tab:',
+      '',
+      '- Q1 ("Name the flag --tz or --zone?"): --tz',
+      '',
+      `Decide these yourself: pick what fits this project best, guided by how I answered similar questions before (my past answers: \`${DECISIONS}\`).`,
+      '',
+      '- Gate row F1 in feat/42-tz ("GENERAL-4 unwrap in parse")',
+      '- Review finding GENERAL-18 src/tz.rs in feat/42-tz ("decide whether the retry path needs a test")',
+      '- Open question in plan 2026-12-05-tz ("Should offsets accept `Z`? (user)")',
+      '',
+      "Don't ask me about any of them. In your next reply, list what you chose for each, one line each.",
+      'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call in the row.',
+    ].join('\n'),
+  ])
+  expect(JSON.parse(trace.files.get(DECISIONS) ?? '{}').decisions.map((decision: { answer: string }) => decision.answer)).toEqual([
+    'left to the agent (yolo)',
+    'left to the agent (yolo)',
+  ])
+  expect(await titles(ui)).toEqual(['#12 reply: rename to parse_offset'])
+
+  await ask($, 'Ship behind a feature flag?')
+  expect(await titles(ui)).toEqual(['Q2 Ship behind a feature flag?', '#12 reply: rename to parse_offset'])
+  expect(trace.notifications).toContain('Q2 Ship behind a feature flag?')
+  await ui.unmount()
+})
+
+test('a decided review line stays off the tab after a reload', async ($, on) => {
+  const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'q', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
+
+  fakeHost(on, { ...host(), files: { ...host().files, [DECISIONS]: JSON.stringify(decided) } })
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  expect(await titles(ui)).not.toContain('GENERAL-18 src/tz.rs decide whether the retry path needs a test')
   await ui.unmount()
 })
 

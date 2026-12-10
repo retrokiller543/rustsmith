@@ -1,0 +1,32 @@
+import type { EngineInterface } from 'claude-code'
+
+import type { QuestionBook } from '../../../types'
+import type { InboxItem } from './collect'
+import { collectInbox } from './collect'
+
+const NOTIFY_TITLE = 'Needs you'
+
+let seen: Set<string> | null = null
+
+function notifyText(fresh: readonly InboxItem[]): string {
+  const [first] = fresh
+
+  if (fresh.length === 1 && first !== undefined) return first.branch === null ? first.title : `${first.branch}: ${first.title}`
+
+  return `${fresh.length} things need you: ${fresh.map(item => item.title).join(' · ')}`
+}
+
+/** Notifies the person of items that were not there before; the first look after a load only remembers what it finds. */
+export async function noticeNew($: EngineInterface, book: QuestionBook) {
+  const items = collectInbox(book)
+  const fresh = seen === null ? [] : items.filter(item => !seen?.has(item.key))
+
+  seen = new Set(items.map(item => item.key))
+
+  if (fresh.length === 0) return
+
+  const text = notifyText(fresh)
+
+  $.ui.toast(text)
+  await $.ui.notify(text, { title: NOTIFY_TITLE }).catch(() => undefined)
+}

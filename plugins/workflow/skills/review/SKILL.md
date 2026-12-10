@@ -61,12 +61,28 @@ A rule whose reviewer is not installed is **not checked**: list it as such, neve
 - every other reviewer that owns at least one rule the change could affect, judged by
   its description and its rules; in doubt, run it.
 
-Subagents see only their prompt: give each the change set (file list, and how to get the
-diff), and the full text of every rule it owns, with ID and tag. Nothing else.
+Subagents see only their prompt: give each a `**Worktree:** <path>` line, the change set
+(file list, and how to get the diff), and the full text of every rule it owns, with ID and
+tag. Nothing else.
 
 ## 4. Report
 
-One merged block, FAIL first, then MANUAL, NOT CHECKED, then PASS; rules by ID, tool
+**With the `/work` mod** (the `mcp__workflow__report_findings` tool exists), the mod does
+the bookkeeping:
+
+1. Report the tools once yourself: `report_findings` with `tools` (each `name`, `command`,
+   `status`) and one finding per tool failure, `by: "tool:<name>"`.
+2. Each reviewer reports through the same tool, and its answer to you is a work order: what
+   to fix, what was not checked, and how many questions went to the user. Manual questions
+   are not in it. Never ask the user about them: they are in the **Needs you** tab, and
+   the answers arrive together as one message.
+3. Your report is the work orders merged: what to fix, what was not checked, and how many
+   questions wait on the user. The record holds the full table for a pull request
+   description; print it only when asked.
+
+The Review step is not done while a question waits on the user.
+
+**Without the mod**, write one merged block, FAIL first, then MANUAL, NOT CHECKED, then PASS; rules by ID, tool
 findings by tool and rule name:
 
 ```
@@ -88,10 +104,9 @@ pasteable into a pull request description.
 
 ## 5. Record
 
-Write `review.json` for the worktree as [references/records.md](references/records.md)
-describes, every result line included, so the `/work` sidebar shows it. Each `manual` line
-also lands in the **Needs you** tab, where the user decides it. Write it even
-when the review was run on its own, not from the gate.
+With the mod, `review.json` is written for you. Without it, write `review.json` for the
+worktree as [references/records.md](references/records.md) describes, every result line
+included. Write it even when the review was run on its own, not from the gate.
 
 ## 6. After the report
 
