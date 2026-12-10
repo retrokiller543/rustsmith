@@ -29,12 +29,15 @@ Read your rules in full, then the change set and the code around it. Follow untr
 input (request data, files, environment, command-line arguments, data from other
 services) from where it enters to where it is used, across files when it has to. Go rule
 by rule; skip a rule only when the changed lines cannot affect it. Decide PASS or FAIL
-from the code.
+from the code. When a verdict depends on something the code cannot tell (supported
+platforms, who calls this, deployment), report FAIL: state the assumption and give the fix
+that applies if it holds. The orchestrator then settles it, by fixing, deferring, or
+asking the user.
 
 ## Report
 
 When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
-checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line`, `summary` (one line of at most 60 characters naming the problem alone) and `text`
+checked: `id`, `status` (`fail`, `pass`, `not-checked`), `file`, `line`, `summary` (one line of at most 60 characters naming the problem alone) and `text`
 (for a FAIL: the path the input takes and the concrete fix). The mod records the review and
 hands the orchestrator what to fix, so end with one short line and nothing else.
 

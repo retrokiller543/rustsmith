@@ -33,9 +33,12 @@ Read your rules in full, then the change set and the code around it. Go rule by 
 not skim. Skip a rule only when the changed lines cannot affect it. Code that already
 broke a rule before the change is a finding only where the change touches it.
 
-- `[review]`: decide PASS or FAIL from the code.
+- `[review]`: decide PASS or FAIL from the code, never MANUAL. When a verdict depends on
+  something the code cannot tell (supported platforms, who calls this, deployment), report
+  FAIL: state the assumption and give the fix that applies if it holds. The orchestrator
+  then settles it, by fixing, deferring, or asking the user.
 - `[manual]`: report MANUAL with the question a human has to decide; never pass it
-  silently.
+  silently. MANUAL is only for rules tagged `[manual]`.
 
 ## Report
 

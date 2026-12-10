@@ -181,8 +181,9 @@ function count(results: readonly ReviewResult[], status: ResultStatus): number {
 }
 
 /**
- * What the orchestrator gets instead of a reviewer's own report: what to fix, and only that the
- * user holds the rest. Manual questions are not repeated; they went to the user.
+ * What the orchestrator gets instead of a reviewer's own report: what to fix, what was not
+ * checked, and the questions waiting on the user, listed so the lead knows what waits; the
+ * user answers them.
  */
 export function workOrder(by: string, branch: string | null, results: readonly ReviewResult[], decisions: readonly Decision[]): string {
   const failing = results.filter(result => result.status === 'fail')
@@ -194,7 +195,11 @@ export function workOrder(by: string, branch: string | null, results: readonly R
     failing.length > 0 ? ['Fix these:', ...failing.map(line)].join('\n') : 'Nothing to fix.',
     unchecked.length > 0 ? ['Not checked:', ...unchecked.map(line)].join('\n') : null,
     waiting.length > 0
-      ? `${waiting.length} question${waiting.length === 1 ? '' : 's'} went to the user's Needs you tab (${waiting.map(result => result.id).join(', ')}). The Review step stays open until their answers arrive as a message. Do not ask them yourself.`
+      ? [
+          'Questions for the user (already in their Needs you tab; their answers arrive as one message, do not ask them yourself):',
+          ...waiting.map(line),
+          'The Review step stays open until the answers arrive.',
+        ].join('\n')
       : null,
   ]
 

@@ -177,8 +177,10 @@ same question stays off the tab. A plan question is settled by marking its bulle
 Reviewers (`rules:reviewer`, `rules:security-reviewer`, `rust-core:reviewer`) report through
 `mcp__workflow__report_findings`. The mod writes `review.json` from those calls, sends each manual
 finding to **Needs you**, and replaces the reviewer's report to the orchestrator with a work order:
-what to fix, and only how many questions wait on you. The orchestrator never sees the manual
-questions, and the Tasks tab shows the plan's Review step as waiting on you until you answer.
+what to fix, what was not checked, and each question waiting on you, listed so the orchestrator
+knows what waits. It never asks them itself, and the Tasks tab shows the plan's Review step as
+waiting on you until you answer. Only `[manual]` rules become questions: a `[review]` rule is
+PASS or FAIL, and a verdict that rests on an assumption is a FAIL that states it.
 
 When more than one worktree, a pull request, a running implementer or a review record exists, a
 one-line summary also shows above the prompt, counting failing and open reviews.
