@@ -8,6 +8,7 @@ import { refreshLocal } from '../local'
 import { drawInbox } from '../view/inbox'
 import { EMPTY_DRAFTS, discardDrafts, sendAnswers, setDraft } from './answers'
 import { collectInbox } from './collect'
+import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
 import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions } from './questions'
 
@@ -55,10 +56,10 @@ async function refreshAfter($: EngineInterface) {
   await noticeInbox($)
 }
 
-async function send($: EngineInterface) {
-  const book: QuestionBook = await readQuestions($)
+async function send($: EngineInterface, isYolo: boolean) {
+  const items = collectInbox(await readQuestions($))
 
-  await sendAnswers($, collectInbox(book))
+  await (isYolo ? sendYolo($, items) : sendAnswers($, items))
   await refreshLocal($)
 }
 
@@ -98,7 +99,8 @@ export function registerInboxHooks(on: On) {
 
     return drawInbox($.ui.resolve(e), collectInbox(book), drafts, {
       draft: (item, answer) => void setDraft($, item.key, answer),
-      send: () => void send($),
+      send: () => void send($, false),
+      yolo: () => void send($, true),
       discard: () => void discardDrafts($),
     })
   })

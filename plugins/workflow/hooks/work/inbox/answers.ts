@@ -11,7 +11,7 @@ import { closeQuestion } from './questions'
 export const EMPTY_DRAFTS: Draft[] = []
 export const drafts = atom({ plugin: 'workflow', key: 'drafts' } as const, EMPTY_DRAFTS)
 
-const HEADING = 'My answers from the Needs you tab:'
+export const HEADING = 'My answers from the Needs you tab:'
 
 /** Sets, or with an empty answer clears, the unsent answer to one item. */
 export async function setDraft($: EngineInterface, key: string, answer: string) {
@@ -21,6 +21,10 @@ export async function setDraft($: EngineInterface, key: string, answer: string) 
     ...current.filter(draft => draft.key !== key),
     ...(trimmed === '' ? [] : [{ key, answer: trimmed }]),
   ])
+}
+
+export async function readDrafts($: EngineInterface): Promise<Draft[]> {
+  return read($, drafts)
 }
 
 export async function discardDrafts($: EngineInterface) {
@@ -45,7 +49,8 @@ function decisionOf(settles: Settles, answer: string, at: string): Decision {
   return { key: settles.key, kind: settles.kind, id: settles.id, subject: settles.subject, question: settles.question, answer, at }
 }
 
-async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string }[]) {
+/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree. */
+export async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string }[]) {
   const at = new Date(await $.clock.now()).toISOString()
   const byWorktree = new Map<string, { branch: string | null; decisions: Decision[] }>()
 

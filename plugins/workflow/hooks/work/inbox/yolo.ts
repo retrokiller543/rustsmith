@@ -1,0 +1,57 @@
+import type { EngineInterface } from 'claude-code'
+
+import { recordsDir } from '../record-files'
+import { discardDrafts, HEADING, pairDrafts, readDrafts, settle } from './answers'
+import type { InboxItem } from './collect'
+
+/** What a review line or gate row left to the agent is recorded as, so it is not asked again. */
+export const YOLO_ANSWER = 'left to the agent (yolo)'
+
+const YOLO_HEADING = 'Decide these yourself: pick what fits this project best, guided by how I answered similar questions before'
+const YOLO_RULES = [
+  "Don't ask me about any of them. In your next reply, list what you chose for each, one line each.",
+  'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call in the row.',
+]
+
+/** Whether YOLO may decide an item: everything but approvals, which post to the forge in the person's name. */
+export function isYoloable(item: InboxItem): boolean {
+  return item.kind !== 'approval'
+}
+
+function pastAnswers(items: readonly InboxItem[]): string {
+  const files = [...new Set(items.flatMap(item => (item.settles === null ? [] : [`${recordsDir(item.settles.worktree, item.settles.branch)}/decisions.json`])))]
+
+  return files.length === 0 ? '' : ` (my past answers: ${files.map(file => `\`${file}\``).join(', ')})`
+}
+
+/** The one message of a YOLO send: the answers the person drafted, then everything left to the agent. */
+export function composeYolo(answered: readonly { item: InboxItem; answer: string }[], left: readonly InboxItem[]): string {
+  const mine = answered.length === 0 ? [] : [HEADING, '', ...answered.map(({ item, answer }) => `- ${item.prompt}: ${answer}`), '']
+
+  return [
+    ...mine,
+    `${YOLO_HEADING}${pastAnswers(left)}.`,
+    '',
+    ...left.map(item => `- ${item.prompt}`),
+    '',
+    ...YOLO_RULES,
+  ].join('\n')
+}
+
+/**
+ * One shot: sends the drafted answers and hands every other open item except approvals to the
+ * agent to decide, as one message, marking them all answered. Items that arrive later wait for
+ * the person again. Answers how many items it settled.
+ */
+export async function sendYolo($: EngineInterface, items: readonly InboxItem[]): Promise<number> {
+  const answered = pairDrafts(items, await readDrafts($))
+  const left = items.filter(item => isYoloable(item) && !answered.some(pair => pair.item.key === item.key))
+
+  if (left.length === 0 && answered.length === 0) return 0
+
+  await settle($, [...answered, ...left.map(item => ({ item, answer: YOLO_ANSWER }))])
+  await discardDrafts($)
+  await $.prompt.submit({ text: composeYolo(answered, left), asUser: true })
+
+  return answered.length + left.length
+}

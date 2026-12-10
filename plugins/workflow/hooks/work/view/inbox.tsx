@@ -1,11 +1,13 @@
 import type { Draft } from '../../../types'
 import type { InboxItem, InboxKind } from '../inbox/collect'
+import { isYoloable } from '../inbox/yolo'
 import type { Elements, Tone } from './shared'
 
-/** What the tab's controls do: draft an answer to an item, send every draft as one message, or drop them. */
+/** What the tab's controls do: draft an answer to an item, send every draft as one message, leave the rest to the agent, or drop the drafts. */
 export type InboxActions = {
   draft: (item: InboxItem, answer: string) => void
   send: () => void
+  yolo: () => void
   discard: () => void
 }
 
@@ -61,15 +63,18 @@ function itemBlock({ Box, Text, Button, Input }: Elements, item: InboxItem, answ
   )
 }
 
-function sendBar({ Box, Text, Button }: Elements, ready: number, waiting: number, actions: InboxActions) {
-  if (ready === 0) return <Text dimColor>{`${waiting} waiting. Answers are kept here until you send them together.`}</Text>
+function sendBar({ Box, Text, Button }: Elements, ready: number, waiting: number, yoloable: number, actions: InboxActions) {
+  const status = ready === 0 ? `${waiting} waiting. Answers are kept here until you send them together.` : `${ready} of ${waiting} answered`
 
   return (
     <Box key="send-bar" flexDirection="column" marginBottom={1}>
-      <Text bold color="success">{`${ready} of ${waiting} answered`}</Text>
+      <Text bold={ready > 0} color={ready > 0 ? 'success' : undefined} dimColor={ready === 0}>
+        {status}
+      </Text>
       <Box>
-        <Button key="send" label={`Send ${ready} answer${ready === 1 ? '' : 's'}`} onPress={actions.send} />
-        <Button key="discard" label="Discard" onPress={actions.discard} />
+        {ready > 0 && <Button key="send" label={`Send ${ready} answer${ready === 1 ? '' : 's'}`} onPress={actions.send} />}
+        {yoloable > 0 && <Button key="yolo" label={`YOLO: let the agent decide ${yoloable}`} onPress={actions.yolo} />}
+        {ready > 0 && <Button key="discard" label="Discard" onPress={actions.discard} />}
       </Box>
     </Box>
   )
@@ -80,11 +85,12 @@ export function drawInbox(elements: Elements, items: readonly InboxItem[], draft
   const { Box, Text } = elements
   const answerOf = (item: InboxItem) => drafts.find(draft => draft.key === item.key)?.answer
   const ready = items.filter(item => answerOf(item) !== undefined).length
+  const yoloable = items.filter(item => isYoloable(item) && answerOf(item) === undefined).length
 
   return (
     <Box flexDirection="column">
       {items.length === 0 && <Text dimColor>Nothing needs you right now.</Text>}
-      {items.length > 0 && sendBar(elements, ready, items.length, actions)}
+      {items.length > 0 && sendBar(elements, ready, items.length, yoloable, actions)}
       {items.map(item => itemBlock(elements, item, answerOf(item), actions))}
     </Box>
   )
