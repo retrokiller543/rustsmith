@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Question, QuestionBook, Renumbered } from '../../../types'
 import { messageOf } from '../errors'
+import { excludeRecords } from '../record-files'
 import type { Checkout } from '../state'
 import { checkoutAt } from '../state'
 import type { Settling } from './store'
@@ -50,14 +51,16 @@ function worktreeOf(named: string | null): string | null {
   return named === null ? null : (checkoutAt(named)?.path ?? named)
 }
 
-/** Writes a question to its file: the question as written, or why it could not be (null when it has no file to go to). */
+/** Writes a question to its file once `.tasks/` is git-ignored: the question as written, or why it could not be (null when it has no file to go to). */
 async function tryAppend($: EngineInterface, file: string | null, question: Question, floor: number): Promise<{ written: Question | null; cause: string | undefined }> {
-  if (file === null) return { written: null, cause: undefined }
+  if (file === null || question.worktree === null) return { written: null, cause: undefined }
 
-  return appendQuestion($, file, question, floor).then(
-    written => ({ written, cause: undefined }),
-    (error: unknown) => ({ written: null, cause: messageOf(error) }),
-  )
+  return excludeRecords($, question.worktree)
+    .then(() => appendQuestion($, file, question, floor))
+    .then(
+      written => ({ written, cause: undefined }),
+      (error: unknown) => ({ written: null, cause: messageOf(error) }),
+    )
 }
 
 /** Records a question from the tool's input and, in a worktree, writes it to the project's questions file; null when it has no question text. `lookupFailure` is why the worktree could not be found, which then explains why it is not saved. */
@@ -66,7 +69,7 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
   const options = Array.isArray(input.options) ? input.options.map(text).filter(option => option !== '').slice(0, MAX_OPTIONS) : []
   const askedAt = await $.clock.now()
   const worktree = worktreeOf(text(input.worktree) || null)
-  const file = await fileFor($, worktree)
+  const file = fileFor(worktree)
 
   if (asked === '') return null
 
@@ -152,7 +155,7 @@ async function writeHeld($: EngineInterface, open: readonly Question[]): Promise
   const renamed: Renumbered[] = []
 
   for (const question of open) {
-    const file = question.file === undefined ? await fileFor($, question.worktree) : null
+    const file = question.file === undefined ? fileFor(question.worktree) : null
     const { written, cause } = await tryAppend($, file, question, numberOf(question))
 
     if (written !== null && written.id !== question.id) renamed.push({ worktree: question.worktree, from: question.id, to: written.id })

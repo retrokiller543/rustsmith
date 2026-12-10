@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { readEntries } from '../inbox/store'
 import { fakeHost, startSession, TREE } from './fixtures'
 import { ask, close, openInbox, titles } from './inbox-kit'
-import { FALLBACK, HOST } from './questions-kit'
+import { QUESTIONS, HOST } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
@@ -16,14 +16,14 @@ test('text, options and context that look like the file structure are written es
   await openInbox($).then(ui => ui.unmount())
   await ask($, TRICKY, { worktree: TREE, options: TRICKY_OPTIONS, context: TRICKY_CONTEXT })
 
-  const text = trace.files.get(FALLBACK) ?? ''
-  const [entry] = readEntries(text, TREE, FALLBACK)
+  const text = trace.files.get(QUESTIONS) ?? ''
+  const [entry] = readEntries(text, TREE, QUESTIONS)
 
   expect(text).toContain('\\*\\*Q9\\*\\*')
   expect(text).toContain('\\[x\\]')
   expect(text).toContain('\\<b\\>')
   expect(text).toContain('a \\· b')
-  expect(readEntries(text, TREE, FALLBACK)).toHaveLength(1)
+  expect(readEntries(text, TREE, QUESTIONS)).toHaveLength(1)
   expect(entry?.isSettled).toBe(false)
   expect(entry?.question.text).toBe(TRICKY)
   expect(entry?.question.options).toEqual(TRICKY_OPTIONS)
@@ -43,10 +43,10 @@ test('closing a question with a reason that looks like a field writes it escaped
   await ask($, TRICKY, { worktree: TREE })
   await close($, 'Q1', { reason: 'done: Answered: no [x]' })
 
-  const text = trace.files.get(FALLBACK) ?? ''
+  const text = trace.files.get(QUESTIONS) ?? ''
 
   expect(text).toContain('  Closed: done: Answered: no \\[x\\] (1970-01-01)')
-  expect(readEntries(text, TREE, FALLBACK).map(entry => entry.isSettled)).toEqual([true])
+  expect(readEntries(text, TREE, QUESTIONS).map(entry => entry.isSettled)).toEqual([true])
 })
 
 test('a bullet a person wrapped by hand reads back as one text', () => {
@@ -62,7 +62,7 @@ test('a bullet a person wrapped by hand reads back as one text', () => {
     '',
     '  stray text',
   ].join('\n')
-  const [first, second] = readEntries(text, TREE, FALLBACK)
+  const [first, second] = readEntries(text, TREE, QUESTIONS)
 
   expect(first?.question.text).toBe('Does select-all cover only the current page?')
   expect(first?.question.options).toEqual(['current page', 'all matching rows'])

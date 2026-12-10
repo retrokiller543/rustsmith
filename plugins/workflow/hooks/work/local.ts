@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { readText } from './cli'
 import { messageOf } from './errors'
+import { sweepGoneBranches } from './inbox/cleanup'
 import { syncQuestions } from './inbox/questions'
 import { findPlan } from './plan'
 import { readRecords } from './records'
@@ -118,19 +119,22 @@ async function watchedWorktrees($: EngineInterface): Promise<string[]> {
   return (request?.pulls ?? []).map(target => target.worktree).filter(worktree => worktree !== '')
 }
 
-/** Tells the person once per distinct message that the questions files could not be loaded; the refresh goes on without them. */
+/** Tells the person once per distinct message; the refresh goes on without what failed. */
 function noticeQuestionsFailure($: EngineInterface, message: string) {
   if (told.has(message)) return
 
   told.add(message)
-  $.ui.toast(`Questions files could not be loaded: ${message}`)
+  $.ui.toast(message)
 }
 
-/** Rebuilds the questions from their files and tells the person once per distinct message about the files that could not be loaded. */
+/** Removes the questions of gone branches, rebuilds the questions from their files, and tells the person once per distinct message about what failed. */
 async function noticeQuestions($: EngineInterface, checkouts: readonly Checkout[]) {
+  const removals = await sweepGoneBranches($, checkouts)
   const failures = await syncQuestions($, checkouts).catch((error: unknown) => [messageOf(error)])
 
-  for (const message of failures) noticeQuestionsFailure($, message)
+  for (const message of removals) noticeQuestionsFailure($, message)
+
+  for (const message of failures) noticeQuestionsFailure($, `Questions files could not be loaded: ${message}`)
 }
 
 export async function refreshLocal($: EngineInterface) {

@@ -1,13 +1,10 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import { messageOf } from './errors'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
 import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { refreshLocal, rememberStart } from './local'
-import { setStoresQuestions, storesQuestions } from './inbox/store'
-import type { Checkout } from './state'
 import { checkoutAt } from './state'
 import { checkoutIn, forgetFinishedRuns, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { drawBand, isBandWanted } from './view/band'
@@ -62,38 +59,6 @@ function startTimers($: EngineInterface) {
   forgeTimer ??= $.clock.every(FORGE_EVERY_MS, () => void refreshForge($).catch(ignore))
 }
 
-/** The checkout the session works in, after a refresh; why the refresh failed when it did, so a failure is not taken for "no repository". */
-async function sessionHome($: EngineInterface): Promise<{ home: Checkout | null; failure: string | null }> {
-  const failure = await refreshLocal($).then(() => null, (error: unknown) => messageOf(error))
-
-  return { home: failure === null ? checkoutAt(await $.session.cwd()) : null, failure }
-}
-
-function isSwitchWord(word: string | undefined): word is 'on' | 'off' | undefined {
-  return word === undefined || word === 'on' || word === 'off'
-}
-
-/** Sets the repository's questions switch when a state is given, and says what it now is. */
-async function describeSwitch($: EngineInterface, repo: string, word: 'on' | 'off' | undefined): Promise<string> {
-  if (word !== undefined) await setStoresQuestions($, repo, word === 'on')
-
-  return `Questions for ${repo} are ${(await storesQuestions($, repo)) ? 'written to files in the project (on)' : 'kept in memory only (off); questions already in files still show'}.`
-}
-
-/** Answers `/work questions [on|off]`: sets the session's repository when given a state, and says what it now is. */
-async function questionsSwitch($: EngineInterface, word: string | undefined): Promise<string> {
-  const isWord = isSwitchWord(word)
-  const { home, failure } = isWord ? await sessionHome($) : { home: null, failure: null }
-
-  if (!isWord) return 'Usage: /work questions [on | off]'
-
-  if (failure !== null) return `The questions setting cannot be read: the refresh failed (${failure}).`
-
-  if (home === null) return 'Not in a git repository: the questions setting cannot be found for this session.'
-
-  return describeSwitch($, home.repo, word)
-}
-
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -102,7 +67,7 @@ export const register: Register = on => {
     await $.command.register({
       name: COMMAND,
       description: 'Open the work sidebar: what needs you, worktrees and pull requests, reviews and gates, and plan tasks',
-      argumentHint: '[inbox | work | review | tasks | questions [on | off]]',
+      argumentHint: '[inbox | work | review | tasks]',
     })
     void refreshEverything($).catch(ignore)
     startTimers($)
@@ -112,10 +77,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: COMMAND }, async ($, e) => {
-    const words = e.args.trim().split(/\s+/)
     const shown = TABS[e.args.trim() || 'work']
-
-    if (words[0] === 'questions') return { text: await questionsSwitch($, words[1]) }
 
     if (shown === undefined) return { text: `Usage: /work [${Object.keys(TABS).join(' | ')}]` }
 

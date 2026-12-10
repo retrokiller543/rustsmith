@@ -257,3 +257,13 @@ PR 5, #24: task waves and the plan check
   tries). A write that rejects is stat-ed and written once more at the current version,
   as the engine docs advise, before the question counts as not saved. This replaces
   "Left as is" above for numbers; items and closes are now keyed by worktree and id.
+- Questions storage, decided by the user after T1/T2 shipped in #28 (2026-12-10): answered
+  questions must not pile up in the repository; anything worth keeping already lands in the
+  plan (`Answered:` under Open questions, Deviations). A worktree's questions now live in
+  `.tasks/<branch, / as +>/questions.md`, untracked through `info/exclude` (added before
+  the first write; a failure leaves the question "not saved"). The plan-file and
+  `docs/plans/questions/` paths and the `/work questions on|off` switch (T2) are gone; the
+  fingerprint excludes `.tasks/` instead. A detached HEAD keeps questions in memory. Once
+  per checkout and session the mod removes the `questions.md` of every `.tasks/` folder
+  whose branch no longer exists; a removed worktree takes its `.tasks/` along. The table
+  and fingerprint paragraph under Approach describe the T1/T2 design as first built.

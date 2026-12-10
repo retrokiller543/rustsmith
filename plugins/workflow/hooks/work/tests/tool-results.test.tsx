@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, NO_FORGE, ROOT, startSession, TREE } from './fixtures'
+import { COMMON_DIR_REPLY, EXCLUDE, fakeHost, NO_FORGE, startSession, TREE } from './fixtures'
 import { openInbox, titles } from './inbox-kit'
 
 // The engine accepts only a string, an array or nothing as the `result` of a plugin's tool. The test
@@ -8,14 +8,14 @@ import { openInbox, titles } from './inbox-kit'
 const HOST = {
   commands: {
     ...NO_FORGE,
-    'git rev-parse --path-format=absolute --git-common-dir': { stdout: `${ROOT}/.git\n` },
+    ...COMMON_DIR_REPLY,
     'git diff HEAD --binary': { stdout: 'diff' },
     'git ls-files --others': { stdout: '' },
     'git rev-parse --show-toplevel': { stdout: `${TREE}\n` },
   },
   commandsIn: { '/elsewhere': { 'git rev-parse --show-toplevel': { exitCode: 128 } } },
   heads: { [TREE]: 'abc' },
-  files: { [`${ROOT}/.git/info/exclude`]: '' },
+  files: { [EXCLUDE]: '' },
 }
 
 test('ask_user and close_question answer with text, and the question reaches the tab', async ($, on) => {

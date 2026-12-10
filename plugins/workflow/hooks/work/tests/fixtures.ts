@@ -23,6 +23,12 @@ export type Host = {
   cwd?: string
   /** The repository the engine answers `vcs.list` and `vcs.status` for; `ROOT` when left out, none when null. */
   engineRepo?: string | null
+  /** Path prefixes whose directories cannot be listed. */
+  unlistable?: string[]
+  /** A message the clock fails with when read. */
+  brokenClock?: string
+  /** Whether the primary worktree is on a detached HEAD. */
+  detachedRoot?: boolean
   /** The folders `fs.list` names inside a directory. */
   dirs?: Record<string, string[]>
   /** The folders holding a `.git`. */
@@ -37,8 +43,6 @@ export type Host = {
   torn?: string[]
   /** A file whose first write fails without storing anything. */
   flaky?: string
-  /** A message the switch of questions files fails with when read. */
-  brokenStore?: string
   /** A message the session's directory fails with when read, so a refresh fails. */
   brokenCwd?: string
   /** Another session's change to a file: the first conditional write to the path misses, and the file then holds this text. */
@@ -54,6 +58,15 @@ export const BRANCH = 'feat/42-tz'
 export const HOME = '/home/me'
 export const REQUEST = `${HOME}/.claude/workflow-watch/s1.json`
 export const LEDGER = `${HOME}/.claude/workflow-watch/s1.events.json`
+
+/** The git command whose reply names the repository's common directory. */
+export const COMMON_DIR = 'git rev-parse --path-format=absolute --git-common-dir'
+
+/** The reply that names the primary worktree's `.git` as the common directory. */
+export const COMMON_DIR_REPLY = { [COMMON_DIR]: { stdout: `${ROOT}/.git\n` } }
+
+/** The repository's `info/exclude`. */
+export const EXCLUDE = `${ROOT}/.git/info/exclude`
 
 /** Host commands for a checkout whose remote matches no forge: neither `gh` nor `tea` is signed in. */
 export const NO_FORGE = { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } }
@@ -98,10 +111,12 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
   on('command.register', () => ({ value: { command: 'work' } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__workflow__${e.name}` } }))
-  on('clock.now', () => ({ value: 1_000 }))
-  on('store.get', (_, e) => {
-    if (host.brokenStore !== undefined && e.key.startsWith('workflow:questions-in-files:')) throw new Error(host.brokenStore)
+  on('clock.now', () => {
+    if (host.brokenClock !== undefined) throw new Error(host.brokenClock)
 
+    return { value: 1_000 }
+  })
+  on('store.get', (_, e) => {
     return { value: stored.get(e.key) }
   })
   on('store.set', (_, e) => {
@@ -134,7 +149,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('vcs.list', (_, e) =>
     isUnder(e.path, engineRepo)
       ? [
-          { path: ROOT, vcs: 'git', branch: 'main' },
+          { path: ROOT, vcs: 'git', branch: host.detachedRoot === true ? undefined : 'main' },
           { path: TREE, vcs: 'git', branch: BRANCH },
         ]
       : [],
@@ -148,13 +163,15 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
       : { unknown: 'outside the workspace' },
   )
   on('fs.list', (_, e) => {
+    if ((host.unlistable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`list ${e.path} failed: EACCES`)
+
     const slugs = Object.keys(plans).filter(() => e.path === `${TREE}/docs/plans`)
     const names = [...slugs, ...(host.dirs?.[e.path] ?? [])]
 
     return { value: names.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
   on('fs.exists', (_, e) => ({
-    value: trace.files.has(e.path) || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))),
+    value: trace.files.has(e.path) || host.dirs?.[e.path] !== undefined || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))),
   }))
   on('fs.stat', (_, e) => {
     if (!trace.files.has(e.path)) throw new Error(`stat ${e.path} failed: ENOENT`)

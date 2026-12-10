@@ -4,10 +4,10 @@ import type { Question } from '../../../types'
 import { messageOf } from '../errors'
 import { questionSection } from '../plan'
 import { queue } from '../queue'
+import { recordsDir } from '../record-files'
 import type { Checkout } from '../state'
 import { checkoutAt } from '../state'
 
-const PLANS_DIR = 'docs/plans'
 const HEADING = '## Open questions'
 const WRITE_ATTEMPTS = 5
 const OPTION_SEPARATOR = ' · '
@@ -25,36 +25,12 @@ export type Settling = { word: 'Answered' | 'Closed'; text: string }
 /** Runs file work one piece at a time, so two writes of this session never interleave. */
 export const serially = queue()
 
-function switchKey(repo: string): string {
-  return `workflow:questions-in-files:${repo}`
-}
+/** The name of a worktree's questions file inside its records folder. */
+export const QUESTIONS_FILE = 'questions.md'
 
-/** Whether a repository's questions are written to files: on unless `/work questions off` switched it off. */
-export async function storesQuestions($: EngineInterface, repo: string): Promise<boolean> {
-  return (await $.store.get(switchKey(repo))) !== false
-}
-
-/** Switches a repository's questions files on or off, across sessions. */
-export async function setStoresQuestions($: EngineInterface, repo: string, isOn: boolean) {
-  await $.store.set(switchKey(repo), isOn)
-}
-
-function branchFile(checkout: Checkout): string | null {
-  return checkout.branch === null ? null : `${checkout.path}/${PLANS_DIR}/questions/${checkout.branch.replaceAll('/', '+')}.md`
-}
-
-function planFile(checkout: Checkout): string | null {
-  return checkout.plan === null ? null : `${checkout.path}/${PLANS_DIR}/${checkout.plan.slug}/questions.md`
-}
-
-/** The file a worktree's questions go to: its plan's `questions.md`, else one named for its branch; null on a detached HEAD without a plan. */
-export function questionsPath(checkout: Checkout): string | null {
-  return planFile(checkout) ?? branchFile(checkout)
-}
-
-/** Every file of a worktree that may hold questions. */
-function candidates(checkout: Checkout): string[] {
-  return [planFile(checkout), branchFile(checkout)].flatMap(path => path ?? [])
+/** The file a worktree's questions go to: `questions.md` in its branch's records folder; null on a detached HEAD. */
+function questionsPath(checkout: Checkout): string | null {
+  return checkout.branch === null ? null : `${recordsDir(checkout.path, checkout.branch)}/${QUESTIONS_FILE}`
 }
 
 function oneLine(text: string): string {
@@ -201,11 +177,11 @@ async function change($: EngineInterface, path: string, edit: (text: string | nu
   throw new Error(`${path} kept changing; gave up after ${WRITE_ATTEMPTS} tries`)
 }
 
-/** The worktree's questions file, when its questions are written to files: the worktree must be a known checkout whose repository has the switch on. */
-export async function fileFor($: EngineInterface, worktree: string | null): Promise<string | null> {
+/** The worktree's questions file: the worktree must be a known checkout on a branch. */
+export function fileFor(worktree: string | null): string | null {
   const home = worktree === null ? null : checkoutAt(worktree)
 
-  return home === null || !(await storesQuestions($, home.repo)) ? null : questionsPath(home)
+  return home === null ? null : questionsPath(home)
 }
 
 /** The lines with a bullet added at the end of the `## Open questions` section; the heading is added when missing. */
@@ -264,7 +240,7 @@ export async function settleInFile($: EngineInterface, path: string, id: string,
   })
 }
 
-/** What the files of the worktrees hold: the open questions, the highest question number in any of them, the files read, and the files that could not be. */
+/** What the questions files of the worktrees hold: the open questions, the highest question number in any of them, the files read, and the files that could not be. */
 export type Loaded = { open: Question[]; top: number; read: Set<string>; failures: string[] }
 
 /** Loads the files of the worktrees. A file that cannot be read is left out of `read`, so the questions held for it stay as they are, and is named in `failures` with its cause. */
@@ -272,22 +248,24 @@ export async function loadQuestions($: EngineInterface, checkouts: readonly Chec
   const loaded: Loaded = { open: [], top: 0, read: new Set(), failures: [] }
 
   for (const checkout of checkouts) {
-    for (const path of candidates(checkout)) {
-      const text = await readFile($, path).catch((error: unknown) => {
-        loaded.failures.push(`${path}: ${messageOf(error)}`)
+    const path = questionsPath(checkout)
+    const text =
+      path === null
+        ? null
+        : await readFile($, path).catch((error: unknown) => {
+            loaded.failures.push(`${path}: ${messageOf(error)}`)
 
-        return null
-      })
+            return null
+          })
 
-      if (text === null) continue
+    if (path === null || text === null) continue
 
-      loaded.read.add(path)
+    loaded.read.add(path)
 
-      for (const entry of readEntries(text, checkout.path, path)) {
-        loaded.top = Math.max(loaded.top, entry.n)
+    for (const entry of readEntries(text, checkout.path, path)) {
+      loaded.top = Math.max(loaded.top, entry.n)
 
-        if (!entry.isSettled) loaded.open.push(entry.question)
-      }
+      if (!entry.isSettled) loaded.open.push(entry.question)
     }
   }
 

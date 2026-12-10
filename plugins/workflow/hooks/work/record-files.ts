@@ -1,13 +1,23 @@
 import type { EngineInterface } from 'claude-code'
 
 const RECORDS_DIR = '.tasks'
-const DETACHED = 'detached'
+export const DETACHED = 'detached'
 const EXCLUDE_LINE = `/${RECORDS_DIR}/`
 const TIMEOUT_MS = 20_000
 
+/** The folder holding a worktree's records of every branch. */
+export function recordsRoot(worktree: string): string {
+  return `${worktree}/${RECORDS_DIR}`
+}
+
+/** The folder name a branch's records live under: the branch with `/` as `+`. */
+export function branchFolder(branch: string): string {
+  return branch.replaceAll('/', '+')
+}
+
 /** Where a worktree keeps its records for a branch: `.tasks/<branch, / as +>`, or `.tasks/detached`. */
 export function recordsDir(worktree: string, branch: string | null): string {
-  return `${worktree}/${RECORDS_DIR}/${branch === null ? DETACHED : branch.replaceAll('/', '+')}`
+  return `${recordsRoot(worktree)}/${branch === null ? DETACHED : branchFolder(branch)}`
 }
 
 export async function readJson($: EngineInterface, path: string): Promise<unknown> {
@@ -29,13 +39,16 @@ export async function capture($: EngineInterface, argv: readonly string[], cwd: 
   }
 }
 
-/** Keeps `.tasks/` out of git through the repository's `info/exclude`, as `workflow:review-gate` does. */
-async function excludeRecords($: EngineInterface, worktree: string) {
+/** Keeps `.tasks/` out of git through the repository's `info/exclude`, as `workflow:review-gate` does; rejects when git cannot name the repository's common directory or the file cannot be read or written. */
+export async function excludeRecords($: EngineInterface, worktree: string) {
   const common = (await capture($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], worktree))?.trim()
-  const path = `${common}/info/exclude`
-  const current = common === undefined || common === '' ? null : await $.fs.read(path).catch(() => '')
 
-  if (current === null || current.split('\n').some(line => line.trim() === EXCLUDE_LINE || line.trim() === RECORDS_DIR)) return
+  if (common === undefined || common === '') throw new Error(`git could not name the common directory of ${worktree}`)
+
+  const path = `${common}/info/exclude`
+  const current = (await $.fs.exists(path)) ? await $.fs.read(path) : ''
+
+  if (current.split('\n').some(line => line.trim() === EXCLUDE_LINE || line.trim() === RECORDS_DIR)) return
 
   await $.fs.write(path, `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}${EXCLUDE_LINE}\n`)
 }
