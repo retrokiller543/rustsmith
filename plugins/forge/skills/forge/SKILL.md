@@ -25,6 +25,9 @@ user asks for one.
 
 ## Reading
 
+For issues, `issues:issue` (when installed) covers reading and every issue write in more
+depth; the table below is the minimum.
+
 | Need | GitHub | Forgejo / Gitea |
 |---|---|---|
 | Issue with comments | `gh issue view N --comments` | `tea issues N --comments` |

@@ -42,6 +42,11 @@
       "name": "rules",
       "source": "./plugins/rules",
       "description": "Numbered rules with enforcement tags - a general constitution, project rules in AGENTS.md, and the read-only reviewer subagents the tags route each rule to."
+    },
+    {
+      "name": "issues",
+      "source": "./plugins/issues",
+      "description": "Host-neutral issue flows on GitHub and Forgejo - read an issue in full, comment, change its status, labels and assignee, create a well-formed bug or task, and break an issue into sub-issues."
     }
   ]
 }

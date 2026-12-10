@@ -15,8 +15,9 @@ checked against the rules) and **pieces** (tasks sized for one implementer each)
 
 ## Understand the request
 
-With an issue, load `forge:forge` and read it completely: body, comments, linked and
-parent issues. Its acceptance criteria become the plan's.
+With an issue, read it completely through `issues:issue` (or `forge:forge` when the
+`issues` plugin is not installed): body, comments, linked, parent and sub-issues. Its
+acceptance criteria become the plan's.
 
 With a description, take it as stated and ask once whether an issue exists; having none
 is fine.

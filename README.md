@@ -27,6 +27,7 @@ also work alone:
 claude plugin install workflow@rustsmith
 claude plugin install forge@rustsmith
 claude plugin install rules@rustsmith
+claude plugin install issues@rustsmith
 ```
 
 To enable a plugin for one project only, pass `--scope project`.
@@ -67,6 +68,9 @@ update.
 | `forge:git` | branch names, base branches, Conventional Commits, PR titles and closing lines, identity |
 | `rules:constitution` | the general rules (`GENERAL-#`), enforcement tags and `P#` project rules |
 | `rules:author` | adding, retagging or retiring a rule, numbering a project's rules, writing reviewers |
+| `issues:issue` | reading an issue in full; commenting, closing, labels, assignee, parent and blocked-by links |
+| `issues:create-issue` | filing a bug, feature or task from a description or screenshot, after a duplicate check |
+| `issues:breakdown-issue` | deciding whether an issue needs sub-issues, then drafting and linking them |
 | `workflow:watch-pr` | following a pull request until merged: review comments, red CI, cleanup |
 
 ## Workflow plugin
