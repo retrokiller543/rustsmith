@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { begin, descriptions, DONE, PLAN_PATH, RUN, STUCK, WAVES } from './tasks-kit'
+import { begin, descriptions, DONE, PLAN_PATH, RUN, STUCK, ticked, WAVES } from './tasks-kit'
 
 test("a second run_tasks while the first call's units are unticked starts nothing and holds back their overlap", async ($, on) => {
   const trace = await begin($, on, {}, WAVES)
@@ -48,7 +48,7 @@ test('a line ticked by hand stops counting as started, so its overlap can start'
   const trace = await begin($, on, {}, WAVES)
 
   await $.tool.call({ tool: RUN, plan: PLAN_PATH })
-  trace.files.set(PLAN_PATH, WAVES.replace('- [ ] **T1 ', '- [x] **T1 '))
+  trace.files.set(PLAN_PATH, ticked(WAVES, 'T1'))
   await $.tool.call({ tool: RUN, plan: PLAN_PATH })
 
   expect(descriptions(trace)).toEqual(['One', 'Two', 'Three'])
@@ -63,7 +63,7 @@ test('tasks naming a unit that is on record as started starts it again, and the 
   expect(descriptions(trace)).toEqual(['One', 'Two', 'One'])
 })
 
-test('a unit named in tasks is no obstacle to its own restart, but still holds back an overlap it was not named with', async ($, on) => {
+test('a unit named in tasks is no obstacle to its own restart, but still holds back an overlap named with it',async ($, on) => {
   const trace = await begin($, on, {}, WAVES)
 
   await $.tool.call({ tool: RUN, plan: PLAN_PATH })

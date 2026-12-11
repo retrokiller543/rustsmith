@@ -4,20 +4,21 @@ import { messageOf } from '../errors'
 import { refreshAfter } from '../inbox/register'
 import { text } from '../inbox/questions'
 import { change } from '../inbox/store'
-import { refreshLocal } from '../local'
-import { findPlan, parsePlan, UNIT_ID, workUnits } from '../plan'
+import { parsePlan, workUnits } from '../plan'
 import { queue } from '../queue'
 import type { PlanTask } from '../state'
 import { board, checkoutAt } from '../state'
 import { agentFor, branchOf, briefFor, descriptionFor } from './brief'
 import { checkPlan } from './check'
 import { filesOf, taskBlocks } from './files'
-import { collapsePath, isPlanFile, isPlanIn } from './plan-path'
+import { isPlanFile } from './plan-path'
 import { forgetUnit, noteAgent, noteStarted, openStarted } from './started'
+import type { Denied, Target } from './target'
+import { missing, movedSince, readChecked, resolvePlan } from './target'
 import type { TickResult } from './tick'
 import { tickTask } from './tick'
 import type { Wave } from './waves'
-import { pickWave, waitsFor } from './waves'
+import { isNamed, isOpenUnit, pickWave, waitsFor } from './waves'
 
 const RUN_TOOL = 'run_tasks'
 const DONE_TOOL = 'task_done'
@@ -51,80 +52,12 @@ export const TASK_DONE_SCHEMA = {
   required: ['task'],
 } as const
 
-/** The plan a tool works on: its file and the worktree it lives in. */
-type Target = { worktree: string; planPath: string }
-
-/** A tool call refused, with the reason given to the model. */
-type Denied = { deny: string }
-
 /** Runs `run_tasks` calls one at a time, so two calls never pick their waves from the same state. */
 const serially = queue()
 
 /** A plugin tool's `result` is checked as an MCP tool's output: a string or content blocks, never an object. */
 function reply(lines: readonly string[]) {
   return { result: lines.join('\n') }
-}
-
-/** What `fs.stat` answers for a path, links followed; null for a file that is gone, a failure otherwise. */
-async function resolved($: EngineInterface, path: string): Promise<{ realPath?: string } | null> {
-  return $.fs.stat(path, { resolve: true }).catch((error: unknown) => {
-    if (messageOf(error).includes('ENOENT')) return null
-
-    throw error
-  })
-}
-
-/** Why the plan file cannot be used, every link followed: it or its worktree has no real path, or it does not lie at `<worktree>/docs/plans/<slug>/plan.md` of the worktree's own real path; null when it can, and for a file that is not there yet, which `task_done` says does not exist. File-system failures propagate. */
-async function refusalFor($: EngineInterface, planPath: string, worktree: string): Promise<string | null> {
-  if (!(await $.fs.exists(planPath))) return null
-
-  const plan = await resolved($, planPath)
-  const home = await resolved($, worktree)
-
-  if (plan === null) return null
-
-  if (plan.realPath === undefined) return `${planPath} could not be resolved.`
-
-  if (home?.realPath === undefined) return `${worktree} could not be resolved.`
-
-  return isPlanIn(plan.realPath, home.realPath) ? null : `${planPath} is not a plan: a link leads it outside ${worktree}.`
-}
-
-/** The target for a plan file in a worktree, unless a link leads the file out of that worktree or its path cannot be resolved. */
-async function checked($: EngineInterface, worktree: string, planPath: string): Promise<Target | Denied> {
-  const refusal = await refusalFor($, planPath, worktree)
-
-  return refusal === null ? { worktree, planPath } : { deny: refusal }
-}
-
-/** The checkout at a path, once the session has read the worktrees if it did not know it; null when it is none. */
-async function knownCheckout($: EngineInterface, path: string) {
-  return checkoutAt(path) ?? (await refreshLocal($), checkoutAt(path))
-}
-
-/** Finds the plan from the path given, or from the worktree whose branch a plan names; why it cannot when it cannot. */
-async function resolvePlan($: EngineInterface, input: Record<string, unknown>, tool: string): Promise<Target | Denied> {
-  const named = text(input.plan)
-  const root = text(input.worktree)
-
-  if (named !== '') {
-    const planPath = collapsePath(named.startsWith('/') ? named : `${await $.session.cwd()}/${named}`)
-    const home = await knownCheckout($, planPath)
-
-    return home !== null && isPlanIn(planPath, home.path) ? checked($, home.path, planPath) : { deny: `${planPath} is not a plan: it is not <worktree>/docs/plans/<slug>/plan.md in a worktree this session knows.` }
-  }
-
-  if (root === '') return { deny: `${tool} needs plan (the plan.md path) or worktree.` }
-
-  const checkout = await knownCheckout($, root)
-
-  if (checkout === null) return { deny: `${root} is not a known worktree.` }
-
-  const plan = await findPlan($, checkout.path, checkout.branch)
-
-  if (plan === null) return { deny: `No plan under ${checkout.path}/docs/plans/ names the branch ${checkout.branch ?? '(detached HEAD)'}.` }
-
-  return checked($, checkout.path, `${checkout.path}/docs/plans/${plan.slug}/plan.md`)
 }
 
 /** The IDs `tasks` narrows the wave to, null when it is left out; a denial when it is anything but a non-empty list of non-empty strings. */
@@ -196,7 +129,10 @@ async function runTasks($: EngineInterface, input: Record<string, unknown>) {
 
   if (!(await $.agent.limits()).isBackgroundEnabled) return { deny: NO_BACKGROUND }
 
-  const planText = await $.fs.read(target.planPath)
+  const planText = await readChecked($, target)
+
+  if (typeof planText !== 'string') return planText
+
   const { tasks } = parsePlan('', planText)
 
   if (tasks.length === 0) return { deny: `${target.planPath} has no task lines.` }
@@ -204,11 +140,11 @@ async function runTasks($: EngineInterface, input: Record<string, unknown>) {
   const recorded = openStarted(target.worktree, tasks)
   const files = new Map([...taskBlocks(planText)].map(([key, block]) => [key, filesOf(block)]))
   const only = narrowed.only ?? []
-  const isRestarted = (id: string) => only.includes(id) || only.includes(tasks.find(task => task.id === id)?.parent ?? '')
+  const isRestarted = (id: string) => isNamed({ id, parent: tasks.find(task => task.id === id)?.parent ?? null }, only)
   const running = new Set([...runningIn(target.worktree), ...recorded.filter(id => !isRestarted(id))])
   const wave = pickWave({ tasks, files, running, only: narrowed.only })
   const unknown = only.filter(id => !tasks.some(task => task.id === id))
-  const pending = workUnits(tasks).filter(unit => !unit.done && UNIT_ID.test(unit.id))
+  const pending = workUnits(tasks).filter(isOpenUnit)
   const spawns: Spawned[] = []
 
   if (pending.length === 0) return reply([`Every unit of ${target.planPath} is ticked. Verify the tasks whose steps are all ticked, then run the review.`])
@@ -234,21 +170,34 @@ function lastStepNote(ticked: string, id: string): string {
 async function taskDone($: EngineInterface, input: Record<string, unknown>) {
   const target = await resolvePlan($, input, DONE_TOOL)
   const id = text(input.task)
-  const file = { isThere: true }
+  const file: { isThere: boolean; moved: Denied | null } = { isThere: true, moved: null }
   let outcome = MISSING
 
   if ('deny' in target) return target
 
   if (id === '') return { deny: 'task_done needs task (the ID of the task or step, such as T2 or T1.2).' }
 
-  await change($, target.planPath, current => {
-    file.isThere = current !== null
-    outcome = tickTask(current ?? '', id)
+  const isStillThere = async () => {
+    file.moved = await movedSince($, target)
 
-    return outcome.kind === 'ticked' ? outcome.text : null
-  })
+    return file.moved === null
+  }
 
-  if (!file.isThere) return { deny: `${target.planPath} does not exist.` }
+  await change(
+    $,
+    target.realPath,
+    async current => {
+      file.isThere = current !== null
+      outcome = (await isStillThere()) ? tickTask(current ?? '', id) : MISSING
+
+      return outcome.kind === 'ticked' ? outcome.text : null
+    },
+    isStillThere,
+  )
+
+  if (file.moved !== null) return file.moved
+
+  if (!file.isThere) return missing(target.planPath)
 
   switch (outcome.kind) {
     case 'missing':

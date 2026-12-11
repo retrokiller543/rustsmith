@@ -1,7 +1,7 @@
 import { waitingInReview } from '../inbox/collect'
 import type { Checkout, PlanTask, Run } from '../state'
 import { board } from '../state'
-import { waitsFor } from '../tasks/waves'
+import { isWaiting, waitsFor } from '../tasks/waves'
 import { type Elements, type Tone, RUN_TONE, runsIn } from './shared'
 
 /** Where a task stands: ticked, being built, ready to start, waiting on another task, or waiting on the person. */
@@ -24,7 +24,6 @@ function runFor(task: PlanTask, runs: readonly Run[]): Run | null {
 }
 
 function stateOf(task: PlanTask, tasks: readonly PlanTask[], steps: readonly PlanTask[], run: Run | null, runs: readonly Run[], onYou: number): TaskState {
-  const isWaiting = waitsFor(task, tasks).some(id => tasks.find(other => other.id === id)?.done === false)
   const isBuilding = run?.status === 'running' || steps.some(step => !step.done && runFor(step, runs)?.status === 'running')
 
   if (task.done) return 'done'
@@ -33,7 +32,7 @@ function stateOf(task: PlanTask, tasks: readonly PlanTask[], steps: readonly Pla
 
   if (isBuilding) return 'running'
 
-  return isWaiting ? 'waiting' : 'ready'
+  return isWaiting(task, tasks) ? 'waiting' : 'ready'
 }
 
 function taskRow({ Box, Text }: Elements, task: PlanTask, tasks: readonly PlanTask[], runs: readonly Run[], onYou: number) {

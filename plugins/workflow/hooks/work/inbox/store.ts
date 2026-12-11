@@ -134,44 +134,72 @@ async function readFile($: EngineInterface, path: string): Promise<string | null
   return (await $.fs.exists(path)) ? $.fs.read(path) : null
 }
 
-async function put($: EngineInterface, path: string, text: string, version: number | undefined): Promise<boolean> {
-  if (version === undefined) return $.fs.write(path, text).then(() => true)
+/** Asked right before each write `change` makes, a retried one too; false stops the change with nothing more written, and before a retry makes the failed write's error reject. */
+export type WriteGuard = () => Promise<boolean>
 
-  return (await $.fs.write(path, text, { ifVersion: version })).isSet
+/** What one write came to: it landed, another writer got there first, or the guard stopped it. */
+type Written = 'landed' | 'missed' | 'stopped'
+
+const UNGUARDED: WriteGuard = async () => true
+
+async function put($: EngineInterface, path: string, text: string, version: number | undefined): Promise<Written> {
+  if (version === undefined) return $.fs.write(path, text).then(() => 'landed' as const)
+
+  return (await $.fs.write(path, text, { ifVersion: version })).isSet ? 'landed' : 'missed'
 }
 
 /**
- * Writes at the version the file was read at; false when another writer got there first. A file with no version
+ * Writes at the version the file was read at; `missed` when another writer got there first. A file with no version
  * is written unconditionally. A write that rejects may have left the file part written, or have written nothing
  * because another session's write came first. The file is read again: when it is empty or holds a prefix of this
  * text, it is a torn write of this one and is written once more at its current version, as the engine advises.
- * Otherwise another session changed it, and the answer is false, so the caller reads it again and edits anew.
+ * Otherwise another session changed it, and the answer is `missed`, so the caller reads it again and edits anew.
+ * The guard is asked before each of the two writes; when it refuses or fails before the second, the write's own
+ * failure rejects, saying why it was not written again, since the first write may have left the file part written.
  */
-async function writeAt($: EngineInterface, path: string, text: string, version: number | undefined): Promise<boolean> {
+async function writeAt($: EngineInterface, path: string, text: string, version: number | undefined, guard: WriteGuard): Promise<Written> {
+  if (!(await guard())) return 'stopped'
+
   return put($, path, text, version).catch(async error => {
     const current = await $.fs.stat(path).catch(() => null)
     const held = current === null ? null : await readFile($, path).catch(() => null)
 
     if (current === null || held === null) throw error
 
-    return held === '' || text.startsWith(held) ? put($, path, text, current.version) : false
+    if (held !== '' && !text.startsWith(held)) return 'missed'
+
+    const isAllowed = await guard().catch((failure: unknown) => {
+      throw unretried(error, path, `its check failed: ${messageOf(failure)}`)
+    })
+
+    if (!isAllowed) throw unretried(error, path, 'its check refused')
+
+    return put($, path, text, current.version)
   })
+}
+
+/** A failed write that was not tried again: its own message and cause, with why. */
+function unretried(error: unknown, path: string, why: string): Error {
+  return new Error(`${messageOf(error)}; ${path} was not written again: ${why}`, { cause: error })
 }
 
 /**
  * Reads a file, lets `edit` make its new text, and writes it only if no one changed the file since the read;
- * otherwise it reads again and retries, up to five times, then rejects. `edit` answers null to leave the file alone.
+ * otherwise it reads again and retries, up to five times, then rejects. `edit` answers null to leave the file alone,
+ * and may be async, to check something between the read and the write. `guard` is asked before every write, and
+ * stops the change when it answers false; after a write that failed, that rejects with the write's failure. Left
+ * out, every write goes ahead.
  * The write is conditional and lands in the file itself, not through a temporary one: another session's change
  * is never overwritten, at the price that a reader may see the file part written.
  */
-export async function change($: EngineInterface, path: string, edit: (text: string | null) => string | null) {
+export async function change($: EngineInterface, path: string, edit: (text: string | null) => string | null | Promise<string | null>, guard = UNGUARDED) {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
     const isThere = await $.fs.exists(path)
     const version = isThere ? (await $.fs.stat(path)).version : 0
     const text = isThere ? await $.fs.read(path) : null
-    const edited = edit(text)
+    const edited = await edit(text)
 
-    if (edited === null || (await writeAt($, path, edited, version))) return
+    if (edited === null || (await writeAt($, path, edited, version, guard)) !== 'missed') return
   }
 
   throw new Error(`${path} kept changing; gave up after ${WRITE_ATTEMPTS} tries`)

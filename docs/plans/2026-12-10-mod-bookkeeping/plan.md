@@ -2007,3 +2007,26 @@ PR 5, #24: task waves and the plan check
   anywhere in the message instead of ` failed: ENOENT` at its end; a test rebuilding
   `STUCK` and `descriptions()`; and a test name that claims more than it covers. The
   follow-up PR stacks on PR 5.
+- **The plan path race, as far as `$.fs` can close it (follow-up PR).** `run_tasks` and
+  `task_done` refuse a plan that is absent or gone (`<path> does not exist.`), read and
+  write the real path they checked rather than the name given, and stat that path again
+  after the read: a different real path refuses the call before anything is started or
+  written. `change()` takes an async edit and an optional guard asked before every write,
+  the retry after a failed write included; `task_done` passes the same stat as its
+  guard, and other callers write as before. A retry the guard refuses or fails rejects
+  with the failed write's error and why, since that write may have left the file part
+  written. The path checks live in `tasks/target.ts`.
+  Looking up the plan by worktree checks that `docs/plans` is the worktree's own before
+  listing it and again after; each candidate goes through the same check before it is
+  read. A refused candidate is skipped, and its refusal is the answer only when no other
+  plan names the branch. A candidate whose check or read fails with an error is passed
+  over without a refusal, as before and as the sidebar does, so a broken newer plan
+  cannot block an older one; none of its text is used. The sidebar's `findPlan` reads
+  as before. Not closed, because
+  `$.fs` cannot open a file without following links or read through a held handle:
+  a link anywhere on the path, plan.md itself included, swapped in only for the read
+  and back out before the second stat; a folder swapped between the last guard and the
+  write when the file there has the same version; hard links. The same window lets
+  `findPlan`'s `$.fs.list` list an outside folder, whose entry names can come back in a
+  candidate's refusal (names only: candidates are read through the check). ENOENT is
+  matched by the ` failed: ENOENT` suffix, since `$.fs` rejections carry no error code.

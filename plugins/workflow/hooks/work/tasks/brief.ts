@@ -24,6 +24,11 @@ export function descriptionFor(unit: PlanTask): string {
   return title.length > LONG_TITLE ? title.slice(0, LONG_TITLE - 1).trimEnd() + '…' : title
 }
 
+/** A task as a brief names it: `T2 — Parse`, or its ID alone when untitled. */
+function headOf(task: PlanTask): string {
+  return task.title === '' ? task.id : `${task.id} — ${task.title}`
+}
+
 /** The branch named by the plan's Branch line outside code fences, or null. */
 export function branchOf(text: string): string | null {
   return BRANCH.exec(prose(text))?.[1] ?? null
@@ -39,8 +44,8 @@ export function briefFor(input: BriefInput): string {
     ...(branch === null ? [] : [`**Branch:** ${branch}`]),
     `**Worktree:** ${worktree}`,
     `**Plan:** ${planPath}`,
-    `**Task:** ${unit.id} — ${unit.title}`,
-    ...(parent === null ? [] : [`**Part of:** ${parent.id} — ${parent.title}`]),
+    `**Task:** ${headOf(unit)}`,
+    ...(parent === null ? [] : [`**Part of:** ${headOf(parent)}`]),
     '',
     `Read the plan's Goal, Approach and Rules check, then ${reads}. Build only ${unit.id}, in the worktree above. Leave plan.md alone: the lead verifies the work and ticks it.`,
   ]

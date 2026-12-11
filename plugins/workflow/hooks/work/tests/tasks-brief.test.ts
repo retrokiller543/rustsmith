@@ -51,6 +51,12 @@ test("a task's brief names the plan, the worktree and the task", () => {
   )
 })
 
+test('an untitled step and task are named by their IDs alone', () => {
+  const brief = briefFor(input({ unit: task('T1.2', '', 'T1'), parent: task('T1', '') }))
+
+  expect(brief).toContain('\n**Task:** T1.2\n**Part of:** T1\n')
+})
+
 test("a step's brief names its task, reads both lines, and carries the notes", () => {
   const brief = briefFor(
     input({
