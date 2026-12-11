@@ -1,19 +1,22 @@
 import type { Draft } from '../../../types'
+import { draftText } from '../inbox/answers'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import { isYoloable } from '../inbox/yolo'
 import { type Elements, type Tone, uniqueKeys } from './shared'
 
-/** What the tab's controls do: draft an answer to an item, show or fold its context, send every draft as one message, leave the rest to the agent, or drop the drafts. */
+/** What the tab's controls do: pick an option for an item, write its note, undo its draft, show or fold its context, send every draft as one message, leave the rest to the agent, or drop the drafts. */
 export type InboxActions = {
-  draft: (item: InboxItem, answer: string) => void
+  choose: (item: InboxItem, option: string) => void
+  note: (item: InboxItem, text: string) => void
+  undo: (item: InboxItem) => void
   toggle: (item: InboxItem) => void
   send: () => void
   yolo: () => void
   discard: () => void
 }
 
-/** One item as it is drawn: its element id, the drafted answer, and whether its context is unfolded. */
-type Shown = { item: InboxItem; id: string; answer: string | undefined; isOpen: boolean }
+/** One item as it is drawn: its element id, the draft, and whether its context is unfolded. */
+type Shown = { item: InboxItem; id: string; draft: Draft | undefined; isOpen: boolean }
 
 /** A question's context longer than this is folded to its first line. */
 const FOLD_AFTER = 80
@@ -52,7 +55,7 @@ function label(shorthand: string): string {
 }
 
 function contextBlock({ Box, Text, Button }: Elements, { item, id, isOpen }: Shown, actions: InboxActions) {
-  const isLong = item.kind === 'question' && (item.detail.length > FOLD_AFTER || item.detail.includes('\n'))
+  const isLong = (item.kind === 'question' || item.kind === 'plan') && (item.detail.length > FOLD_AFTER || item.detail.includes('\n'))
   const isFolded = isLong && !isOpen
 
   return (
@@ -69,9 +72,17 @@ function contextBlock({ Box, Text, Button }: Elements, { item, id, isOpen }: Sho
   )
 }
 
+/** What the answer field asks for: an answer, a note to go with the choice, or a replacement of the note. */
+function placeholderFor(draft: Draft | undefined): string {
+  if (draft === undefined) return 'Answer in your own words…'
+
+  return draft.note === '' ? 'Add a note…' : 'Replace the note…'
+}
+
 function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
   const { Box, Text, Button, Input } = elements
-  const { item, id, answer } = shown
+  const { item, id, draft } = shown
+  const answer = draft === undefined ? undefined : draftText(draft)
   const look = LABEL[item.kind]
   const heading = [look.name, item.branch].filter(part => part !== null).join(' · ')
 
@@ -87,14 +98,19 @@ function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
         {answer !== undefined && (
           <Box flexWrap="wrap" columnGap={1} marginTop={1}>
             <Text color="success">{`→ ${answer}`}</Text>
-            <Button key={`undo-${id}`} label="Undo" onPress={() => actions.draft(item, '')} />
+            <Button key={`undo-${id}`} label="Undo" onPress={() => actions.undo(item)} />
           </Box>
         )}
         {item.shorthands.length > 0 && (
           <Box flexWrap="wrap" columnGap={1} marginTop={1}>
             {item.shorthands.map((shorthand, index) => (
               <Box key={`option-${id}-${index}`} flexShrink={0}>
-                <Button key={`short-${id}-${index}`} label={label(shorthand)} onPress={() => actions.draft(item, shorthand)} />
+                <Button
+                  key={`short-${id}-${index}`}
+                  label={label(shorthand)}
+                  variant={draft?.choice === shorthand ? 'primary' : undefined}
+                  onPress={() => actions.choose(item, shorthand)}
+                />
               </Box>
             ))}
           </Box>
@@ -102,9 +118,9 @@ function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
         <Box marginTop={1}>
           <Input
             key={`answer-${id}`}
-            placeholder={answer === undefined ? 'Answer in your own words…' : 'Replace the answer…'}
+            placeholder={placeholderFor(draft)}
             submitLabel="Keep"
-            onSubmit={value => actions.draft(item, value)}
+            onSubmit={value => actions.note(item, value)}
           />
         </Box>
       </Box>
@@ -143,14 +159,14 @@ export function drawInbox(
   actions: InboxActions,
 ) {
   const { Box, Text } = elements
-  const answerOf = (item: InboxItem) => drafts.find(draft => draft.key === item.key)?.answer
-  const ready = items.filter(item => answerOf(item) !== undefined).length
-  const yoloable = items.filter(item => isYoloable(item) && answerOf(item) === undefined).length
+  const draftOf = (item: InboxItem) => drafts.find(draft => draft.key === item.key)
+  const ready = items.filter(item => draftOf(item) !== undefined).length
+  const yoloable = items.filter(item => isYoloable(item) && draftOf(item) === undefined).length
   const ids = elementIds(items)
   const shown = items.map((item, index) => ({
     item,
     id: ids[index] ?? slug(item.key),
-    answer: answerOf(item),
+    draft: draftOf(item),
     isOpen: expanded.includes(item.key),
   }))
 

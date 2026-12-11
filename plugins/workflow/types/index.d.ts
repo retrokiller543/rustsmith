@@ -27,8 +27,8 @@ export type QuestionBook = {
   renamed?: Renumbered[]
 }
 
-/** An answer the person wrote in the Needs you tab and has not sent yet, keyed by the item it answers. */
-export type Draft = { key: string; answer: string }
+/** An answer the person is writing in the Needs you tab and has not sent yet, keyed by the item it answers: an option picked, a note, or both. */
+export type Draft = { key: string; choice: string | null; note: string }
 
 declare module 'claude-code' {
   interface PluginState {

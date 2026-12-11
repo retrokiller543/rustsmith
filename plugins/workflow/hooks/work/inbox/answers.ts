@@ -14,18 +14,58 @@ export const drafts = atom({ plugin: 'workflow', key: 'drafts' } as const, EMPTY
 
 export const HEADING = 'My answers from the Needs you tab:'
 
-/** Sets, or with an empty answer clears, the unsent answer to one item. */
-export async function setDraft($: EngineInterface, key: string, answer: string) {
-  const trimmed = answer.trim()
+/** The text of a draft as it is shown and sent: `<choice> — <note>`, or whichever of the two there is. */
+export function draftText({ choice, note }: Pick<Draft, 'choice' | 'note'>): string {
+  return [choice ?? '', note].filter(part => part !== '').join(' — ')
+}
 
-  await update($, drafts, current => [
-    ...current.filter(draft => draft.key !== key),
-    ...(trimmed === '' ? [] : [{ key, answer: trimmed }]),
-  ])
+/** Whether a draft holds neither a choice nor a note, so there is nothing to keep. */
+function isEmptyDraft({ choice, note }: Pick<Draft, 'choice' | 'note'>): boolean {
+  return choice === null && note === ''
+}
+
+/** Reads drafts as stored, a draft kept before choices existed (`{ key, answer }`) as a note; what is not a draft is left out. */
+export function loadDrafts(raw: unknown): Draft[] {
+  if (!Array.isArray(raw)) return []
+
+  return raw.flatMap((one: unknown) => {
+    const { key, choice, note, answer } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
+    const picked = typeof choice === 'string' && choice !== '' ? choice : null
+    const text = (typeof note === 'string' ? note : typeof answer === 'string' ? answer : '').trim()
+
+    if (typeof key !== 'string' || isEmptyDraft({ choice: picked, note: text })) return []
+
+    return [{ key, choice: picked, note: text }]
+  })
+}
+
+/** Changes the unsent answer to one item; a draft left with neither choice nor note is dropped. */
+async function changeDraft($: EngineInterface, key: string, change: (draft: Draft) => Draft) {
+  await update($, drafts, current => {
+    const held = loadDrafts(current)
+    const next = change(held.find(draft => draft.key === key) ?? { key, choice: null, note: '' })
+
+    return [...held.filter(draft => draft.key !== key), ...(isEmptyDraft(next) ? [] : [next])]
+  })
+}
+
+/** Picks an option for an item, keeping its note; picking the chosen one again clears the choice. */
+export async function chooseDraft($: EngineInterface, key: string, option: string) {
+  await changeDraft($, key, draft => ({ ...draft, choice: draft.choice === option ? null : option }))
+}
+
+/** Sets an item's note, keeping its choice; an empty note clears it. */
+export async function noteDraft($: EngineInterface, key: string, note: string) {
+  await changeDraft($, key, draft => ({ ...draft, note: note.trim() }))
+}
+
+/** Drops the unsent answer to one item, choice and note. */
+export async function clearDraft($: EngineInterface, key: string) {
+  await changeDraft($, key, draft => ({ ...draft, choice: null, note: '' }))
 }
 
 export async function readDrafts($: EngineInterface): Promise<Draft[]> {
-  return read($, drafts)
+  return loadDrafts(await read($, drafts))
 }
 
 export async function discardDrafts($: EngineInterface) {
@@ -33,11 +73,11 @@ export async function discardDrafts($: EngineInterface) {
 }
 
 /** The drafts that still answer an item on the tab, in the tab's order. */
-export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[]): { item: InboxItem; answer: string }[] {
+export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[]): { item: InboxItem; answer: string; note: string }[] {
   return items.flatMap(item => {
     const draft = current.find(one => one.key === item.key)
 
-    return draft === undefined ? [] : [{ item, answer: draft.answer }]
+    return draft === undefined ? [] : [{ item, answer: draftText(draft), note: draft.note }]
   })
 }
 
@@ -47,7 +87,7 @@ export function composeAnswers(pairs: readonly { item: InboxItem; answer: string
 }
 
 /** An answered item that settles a review line or gate row. */
-type Settled = { item: InboxItem; settles: Settles; answer: string }
+type Settled = { item: InboxItem; settles: Settles; answer: string; note: string }
 
 function decisionOf(settles: Settles, answer: string, at: string): Decision {
   return { key: settles.key, kind: settles.kind, id: settles.id, subject: settles.subject, question: settles.question, answer, at }
@@ -85,7 +125,7 @@ function unansweredNote(rows: readonly Settled[], branch: string | null, failure
  */
 async function recordWorktree($: EngineInterface, home: AnswerHome, answered: readonly Settled[], at: string): Promise<string[]> {
   const rows = answered.filter(({ settles }) => settles.kind === 'gate')
-  const failure = await keepRows($, home, rows.map(({ settles, answer }) => decisionOf(settles, answer, at)))
+  const failure = await keepRows($, home, rows.map(({ settles, answer, note }) => ({ ...decisionOf(settles, answer, at), note })))
   const kept = failure === null ? answered : answered.filter(({ settles }) => settles.kind !== 'gate')
   const problems = failure === null ? [] : [unansweredNote(rows, home.branch, failure)]
 
@@ -99,12 +139,12 @@ async function recordWorktree($: EngineInterface, home: AnswerHome, answered: re
 }
 
 /** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree; tells the person what could not be kept. */
-export async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string }[]) {
+export async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string; note?: string }[]) {
   const at = new Date(await $.clock.now()).toISOString()
   const problems: string[] = []
   const byWorktree = new Map<string, { home: AnswerHome; answered: Settled[] }>()
 
-  for (const { item, answer } of pairs) {
+  for (const { item, answer, note = '' } of pairs) {
     if (item.question !== null) {
       const { id, worktree } = item.question
 
@@ -121,7 +161,7 @@ export async function settle($: EngineInterface, pairs: readonly { item: InboxIt
     const { repo, worktree, branch } = item.settles
     const group = byWorktree.get(worktree) ?? { home: { repo, worktree, branch }, answered: [] }
 
-    group.answered.push({ item, settles: item.settles, answer })
+    group.answered.push({ item, settles: item.settles, answer, note })
     byWorktree.set(worktree, group)
   }
 
@@ -136,7 +176,7 @@ export async function settle($: EngineInterface, pairs: readonly { item: InboxIt
  * went out.
  */
 export async function sendAnswers($: EngineInterface, items: readonly InboxItem[]): Promise<number> {
-  const pairs = pairDrafts(items, await read($, drafts))
+  const pairs = pairDrafts(items, await readDrafts($))
 
   if (pairs.length === 0) return 0
 

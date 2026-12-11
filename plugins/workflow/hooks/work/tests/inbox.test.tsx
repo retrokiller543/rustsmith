@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, startSession, TREE } from './fixtures'
 import { keptGate } from './gate-kit'
-import { ask, openInbox, pick, titles, write } from './inbox-kit'
+import { slug } from '../view/inbox'
+import { ask, openInbox, pick, shownText, titles, write } from './inbox-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -73,7 +74,7 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
     '#12 reply: rename to parse_offset',
     'F1 GENERAL-4 unwrap in parse',
     'GENERAL-18 src/tz.rs decide whether the retry path needs a test',
-    'Should offsets accept `Z`? (user)',
+    'Should offsets accept Z?',
   ])
   expect((await ui.find({ type: 'Text', text: /Renamed in/ }))?.text).toBe('Renamed in the next push.')
   await ui.unmount()
@@ -111,7 +112,7 @@ test('answers are drafted per item and sent together as one message', async ($, 
     ['gate:F1:GENERAL-4 unwrap in parse', 'defer it to the follow-up PR'],
     ['review:GENERAL-18:src/tz.rs', 'fix it'],
   ])
-  expect(await titles(ui)).toEqual(['#12 reply: rename to parse_offset', 'Should offsets accept `Z`? (user)'])
+  expect(await titles(ui)).toEqual(['#12 reply: rename to parse_offset', 'Should offsets accept Z?'])
   await ui.unmount()
 })
 
@@ -175,4 +176,24 @@ test('a new item raises one notification; what was there at load does not', asyn
   await ask($, 'Ship behind a feature flag?', { worktree: TREE })
   expect(trace.notifications).toEqual([`${BRANCH}: Q1 Ship behind a feature flag?`])
   expect(trace.toasts).toContain(`${BRANCH}: Q1 Ship behind a feature flag?`)
+})
+
+test('a plan question shows its bold question as the title and its background as the detail', async ($, on) => {
+  const bullet = '**Load on create or on mount?** (user) The plan loads on `create`.'
+  const key = `p:${TREE}:2026-12-05-tz:${bullet}`
+  const text = PLAN.replace('- Should offsets accept `Z`? (user)', `- ${bullet}`)
+
+  fakeHost(on, { commands: NO_FORGE, plans: { '2026-12-05-tz': text } })
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  expect(await titles(ui)).toEqual(['Load on create or on mount?'])
+  expect((await ui.find({ type: 'Text', text: /open question in plan/ }))?.text).toBe('open question in plan 2026-12-05-tz, for user')
+  expect(await shownText(ui)).not.toContain('The plan loads on create.')
+  await ui.press({ key: `more-${slug(key)}` })
+  expect(await shownText(ui)).toContain('The plan loads on create.')
+  await write(ui, key, 'on create')
+  expect((await ui.find({ type: 'Text', text: /answered$/ }))?.text).toBe('1 of 1 answered')
+  await ui.unmount()
 })

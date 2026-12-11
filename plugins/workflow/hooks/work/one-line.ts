@@ -10,3 +10,12 @@ export function oneLine(text: string): string {
 export function hasLineBreak(text: string): boolean {
   return LINE_BREAK.test(text)
 }
+
+const BOLD = /\*\*(?=\S)(.+?)(?<=\S)\*\*/gu
+const EMPHASIS = /(?<![\p{L}\p{N}_*])([*_])(?=[\p{L}\p{N}])(.+?)(?<=[\p{L}\p{N}])\1(?![\p{L}\p{N}_*])/gu
+const CODE_SPAN = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/gu
+
+/** A text with its inline Markdown markers removed for drawing: bold, emphasis around a word and code spans keep their text; `snake_case` and `a*b` stay as they are. */
+export function plain(text: string): string {
+  return text.replace(CODE_SPAN, '$2').replace(BOLD, '$1').replace(EMPHASIS, '$2')
+}

@@ -3,8 +3,9 @@ import { expect, test } from 'claude-code/testing'
 import { gateAnswersKey, gateKey } from '../decisions'
 import { HEADING } from '../inbox/answers'
 import type { GateState } from '../records'
-import { fakeHost, NO_FORGE, ROOT, startSession, TREE, type TestEngine, type TestOn, type Trace } from './fixtures'
-import { openInbox, pick, titles } from './inbox-kit'
+import { fakeHost, NO_FORGE, ROOT, sha256, startSession, TREE, type TestEngine, type TestOn, type Trace } from './fixtures'
+import { F2, FAILING, gate, host as gateFlowHost, review, REVIEW, stored } from './gate-flow-kit'
+import { openInbox, pick, titles, write } from './inbox-kit'
 import { keptGate } from './gate-kit'
 import { MANUAL as MANUAL_KEY, manualReview, RECORDS } from './remembered-kit'
 
@@ -158,4 +159,38 @@ test('a gate.json the gate tool never wrote gives no Needs you rows', async ($, 
   await startSession($)
 
   expect(await shownTitles($)).toEqual([])
+})
+
+/** Opens the gate of a failing review, answers row F2 in the Needs you tab with its "defer" shorthand and `note`, sends it, and has the agent record `deferred` with no reason; the test's host trace. */
+async function answerRowInTab($: TestEngine, on: TestOn, note?: string) {
+  const trace = gateFlowHost(on, { [REVIEW]: review('abc', FAILING, await sha256('diff')) })
+  const key = `g:${TREE}:${gateKey('F2', F2)}`
+
+  await startSession($)
+  await gate($, { action: 'open' })
+
+  const ui = await openInbox($)
+
+  await pick(ui, key, 1)
+
+  if (note !== undefined) await write(ui, key, note)
+
+  await ui.press({ key: 'send' })
+  await ui.unmount()
+  await gate($, { action: 'decide', row: 'F2', disposition: 'deferred' })
+
+  return trace
+}
+
+test('an answer the person gave in Needs you lets decide settle the row', async ($, on) => {
+  const trace = await answerRowInTab($, on)
+
+  expect(stored(trace)?.rows.find(row => row.id === 'F2')).toMatchObject({ disposition: 'deferred', reason: "The user's answer: defer" })
+})
+
+test('a gate row answered with a choice and a note is decided by the choice, with the note as the reason', async ($, on) => {
+  const trace = await answerRowInTab($, on, 'tracked in #50')
+
+  expect(trace.prompts[0]).toContain('defer — tracked in #50')
+  expect(stored(trace)?.rows.find(row => row.id === 'F2')).toMatchObject({ disposition: 'deferred', reason: 'tracked in #50' })
 })
