@@ -46,11 +46,14 @@ Each plan is tied to one branch, named and based as `forge:git` describes (the p
 own instructions or branch pattern win).
 
 - Already on it: stay.
-- Not on it: do not switch the main checkout. Work in a worktree instead. With neither
-  branch nor worktree existing, `EnterWorktree` with the branch name. With a branch but
-  no worktree, run `git worktree add .claude/worktrees/<branch, / replaced by +> <branch>`
-  and `EnterWorktree` that path. With a worktree already listed by `git worktree list`,
-  enter it. Apply any worktree setup the project documents.
+- Not on it: do not switch the main checkout. Work in a worktree instead, beside the
+  project at `../<project>-worktrees/<branch, / replaced by +>`, never inside it: editors
+  index a checkout inside the project as part of it (Java and Rust tooling badly so). With
+  neither branch nor worktree existing, run
+  `git worktree add -b <branch> ../<project>-worktrees/<folder> <base>`; with a branch but no
+  worktree, `git worktree add ../<project>-worktrees/<folder> <branch>`. Then
+  `EnterWorktree` that path. With a worktree already listed by `git worktree list`, enter
+  it. Apply any worktree setup the project documents.
 
 Be inside the worktree before writing the plan, so the file is committed on the branch
 it describes. New branches start from the project's integration branch: whatever its
@@ -143,8 +146,12 @@ junior criteria. Make it meet them by deciding in the plan:
   step lands them (stubs that compile). The steps that fill them in then run side by side.
 - **One owner per file.** Within a wave, no two steps touch the same file. Give the shared
   wiring (a module list, a registry, a re-export) to one step, usually the last.
-- **Wide, not deep.** Prefer many steps that wait only on the contract over a chain where
-  each waits on the one before.
+- **Juniors work side by side.** A junior step depends on nothing, or only on a contract
+  step, and runs in parallel with its siblings. Prefer many such steps over a chain.
+- **Chains stay whole.** Work where each piece needs the one before is one step for one
+  implementer, not a chain of juniors: `tier: standard` for a short chain, `tier: senior`
+  (with the reason) for a long or tangled one. Juniors handle the small pieces; a feature
+  that has to grow in sequence stays with one implementer who keeps it coherent.
 - A step is about one file, or one function and its tests: small enough for its done-when
   to prove it alone.
 

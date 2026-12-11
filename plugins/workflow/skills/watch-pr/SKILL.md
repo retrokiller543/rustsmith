@@ -37,7 +37,8 @@ Never edit the events file. To stop watching, delete the request file; the mod t
    - the pull request the user named (`owner/repo#42`, a URL), and the checkout of its branch if
      there is one;
    - the branch of the checkout the work happened in, which may be a worktree such as
-     `<repo>/.claude/worktrees/<name>`, not the session's directory;
+     `../<repo>-worktrees/<name>` beside it (or under `<repo>/.claude/worktrees/` for older
+     ones), not the session's directory; `git worktree list` names them all;
    - the current branch, when the session's directory is inside a repository;
    - when it is not, the git checkouts right below the session's directory: pick the one the
      conversation was about, or ask.
