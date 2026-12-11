@@ -17,9 +17,9 @@ export const ASK_SCHEMA = {
   type: 'object',
   properties: {
     question: { type: 'string', description: 'The question, answerable on its own' },
-    context: { type: 'string', description: 'What it is about and why it matters: the task, file or finding' },
+    context: { type: 'string', description: 'What it is about and why it matters. The first line says what is being decided and why it matters; references such as paths and commits come last, because the tab shows only the first line until More… is pressed' },
     worktree: { type: 'string', description: 'The worktree path it concerns, if any' },
-    options: { type: 'array', items: { type: 'string' }, description: 'Up to four answers to offer' },
+    options: { type: 'array', items: { type: 'string' }, description: 'Up to four answers to offer. Each is a complete answer the person can pick as it is; never one that needs typing to finish, such as "Changes needed (say which)", because the person can add a note to any option' },
   },
   required: ['question'],
 } as const

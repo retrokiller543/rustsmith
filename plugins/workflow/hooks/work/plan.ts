@@ -13,6 +13,10 @@ const TASK_ID = new RegExp(TASK_ID_SOURCE, 'g')
 const QUESTIONS = /^## Open questions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m
 const BULLET = /^(\s*)(?:[-*]|\d+\.)\s+(.+)$/
 const SETTLED = /^none\.?$|answered:|^~~/i
+const BOLD_LEAD = /^(\*\*|__)(?=\S)(.+?)(?<=\S)\1/
+const FIRST_QUESTION = /^[\s\S]*?\?(?=\s|$)/
+const SEPARATORS = /^[\s.:,;—–-]+/
+const OWNER = /^\s*\(([^)]*)\)/
 const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\S\n]*$|(?![\s\S]))/gm
 
 function readTask(mark: string, head: string, rest: string, parent: string | null): PlanTask {
@@ -71,6 +75,30 @@ export function questionBullets(text: string): string[] {
 /** The bullets under `## Open questions` that are neither "None", struck through, nor marked `Answered:`. */
 export function openQuestions(text: string): string[] {
   return questionBullets(text).filter(question => !SETTLED.test(question))
+}
+
+/** One open question taken apart: what is asked, who answers it, and the background that goes with it. */
+export type QuestionParts = { question: string; owner: string | null; context: string }
+
+/** Splits the rest of a bullet after its question into the owner in parentheses, if it opens with one, and the background. */
+function ownerAndContext(rest: string): { owner: string | null; context: string } {
+  const owner = OWNER.exec(rest)
+  const name = owner?.[1]?.trim() ?? ''
+
+  return { owner: name === '' ? null : name, context: rest.slice(owner?.[0].length ?? 0).replace(SEPARATORS, '').trim() }
+}
+
+/** Splits an open question as `openQuestions` returns it: a bold lead is the question, else the text through its first `?`, else all of it. */
+export function splitQuestion(bullet: string): QuestionParts {
+  const text = bullet.trim()
+  const bold = BOLD_LEAD.exec(text)
+  const sentence = bold === null ? FIRST_QUESTION.exec(text) : null
+
+  if (bold !== null) return { question: (bold[2] ?? '').trim(), ...ownerAndContext(text.slice(bold[0].length)) }
+
+  if (sentence !== null) return { question: sentence[0].trim(), ...ownerAndContext(text.slice(sentence[0].length)) }
+
+  return { question: text, owner: null, context: '' }
 }
 
 /** The lines right below a task line that are indented past it and are not task lines: where its fields may wrap. */

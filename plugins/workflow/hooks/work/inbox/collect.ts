@@ -4,7 +4,8 @@ import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { sameAsBefore, similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
 import { isOpenGate, sameFinding } from '../gate/model'
-import { oneLine } from '../one-line'
+import { oneLine, plain } from '../one-line'
+import { splitQuestion } from '../plan'
 import type { ReviewResult } from '../records'
 import type { Checkout } from '../state'
 import { board } from '../state'
@@ -150,17 +151,22 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
 function planItems(checkout: Checkout): InboxItem[] {
   const slug = checkout.plan?.slug
 
-  return (checkout.plan?.questions ?? []).map(question => ({
-    key: `p:${checkout.path}:${slug}:${question}`,
-    kind: 'plan',
-    branch: checkout.branch,
-    title: question,
-    detail: `open question in plan ${slug}`,
-    shorthands: [],
-    prompt: `Open question in plan ${slug} ("${question}")`,
-    question: null,
-    settles: null,
-  }))
+  return (checkout.plan?.questions ?? []).map(question => {
+    const { question: asked, owner, context } = splitQuestion(question)
+    const head = `open question in plan ${slug}${owner === null ? '' : `, for ${owner}`}`
+
+    return {
+      key: `p:${checkout.path}:${slug}:${question}`,
+      kind: 'plan' as const,
+      branch: checkout.branch,
+      title: plain(asked),
+      detail: context === '' ? head : `${head}\n${plain(context)}`,
+      shorthands: [],
+      prompt: `Open question in plan ${slug} ("${question}")`,
+      question: null,
+      settles: null,
+    }
+  })
 }
 
 function checkoutItems(checkout: Checkout): InboxItem[] {

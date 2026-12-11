@@ -1,4 +1,4 @@
-import { YOLO_ANSWER } from '../decisions'
+import { type GateReply, YOLO_ANSWER } from '../decisions'
 import { DISPOSITIONS, type GateRow } from '../records'
 import { closedRefusal, missingRow, type GateStep, type Ledger } from './model'
 
@@ -6,15 +6,15 @@ import { closedRefusal, missingRow, type GateStep, type Ledger } from './model'
 export type Choice = { row: string; disposition: string; reason: string }
 
 /** The person's recorded answer to a row from the Needs you tab, `YOLO_ANSWER` when they left it to the agent, or null when there is none. */
-export type AnswerOf = (row: GateRow) => string | null
+export type AnswerOf = (row: GateRow) => GateReply | null
 
-/** The reason a row is recorded with: the agent's own, else the person's answer when they gave one themselves. */
-function reasonFor(given: string, answer: string | null): string {
+/** The reason a row is recorded with: the agent's own, else the person's note, else their answer when they gave one themselves. */
+function reasonFor(given: string, answer: GateReply | null): string {
   const reason = given.trim()
 
-  if (reason !== '' || answer === null || answer === YOLO_ANSWER) return reason
+  if (reason !== '' || answer === null || answer.answer === YOLO_ANSWER) return reason
 
-  return `The user's answer: ${answer}`
+  return answer.note === '' ? `The user's answer: ${answer.answer}` : answer.note
 }
 
 /** Records a disposition on one row of the ledger; a row that waits on the person takes one only once they answered it. */

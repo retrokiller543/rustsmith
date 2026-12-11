@@ -14,9 +14,9 @@ const unanswered: AnswerOf = () => null
 
 /** The person's answer to F2, and none to any other row. */
 const answered =
-  (answer: string): AnswerOf =>
+  (answer: string, note = ''): AnswerOf =>
   target =>
-    target.id === 'F2' ? answer : null
+    target.id === 'F2' ? { answer, note } : null
 
 test('a deferred row keeps its trimmed reason and the ledger stays open', () => {
   const step = decide(ledger('ledger', openRows()), { row: 'F2', disposition: 'deferred', reason: ' tracked in #50 ' }, answered('defer'))
@@ -137,4 +137,10 @@ test('a blocked gate takes no more actions', () => {
     ok: false,
     reason: 'The gate is blocked; open a new one with action open.',
   })
+})
+
+test("the person's note is the reason when the agent gives none, whatever they chose", () => {
+  const step = decide(ledger('ledger', openRows()), { row: 'F2', disposition: 'deferred', reason: '' }, answered('defer — tracked in #50', 'tracked in #50'))
+
+  expect(step).toMatchObject({ ok: true, ledger: { rows: [{ id: 'F1' }, { id: 'F2', disposition: 'deferred', reason: 'tracked in #50' }] } })
 })

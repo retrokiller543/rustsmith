@@ -8,7 +8,7 @@ import { readJson, recordsDir, writeRecord } from './record-files'
 export type DecisionKind = 'review' | 'gate'
 
 /** The person's answer to one manual review line or gate row, kept so the question is not asked again. */
-export type Decision = { key: string; kind: DecisionKind; id: string; subject: string; question: string; answer: string; at: string }
+export type Decision = { key: string; kind: DecisionKind; id: string; subject: string; question: string; answer: string; at: string; note?: string }
 
 /** What a review line or gate row left to the agent is recorded as, so it is not asked again. */
 export const YOLO_ANSWER = 'left to the agent (yolo)'
@@ -20,7 +20,10 @@ export type RememberedDecision = Decision & { branch: string | null }
 export type AnswerHome = { repo: string; worktree: string; branch: string | null }
 
 /** The person's answer to one gate row, kept in the mod's own store, which no agent can write: what they answered, or `YOLO_ANSWER`. */
-export type GateAnswer = { branch: string | null; key: string; answer: string; at: string }
+export type GateAnswer = { branch: string | null; key: string; answer: string; note: string; at: string }
+
+/** The person's reply to a gate row: what they answered and their note. */
+export type GateReply = Pick<GateAnswer, 'answer' | 'note'>
 
 const FILE = 'decisions.json'
 const STORE_LIMIT = 500
@@ -145,19 +148,19 @@ export function gateAnswersKey(repo: string): string {
 
 export function parseGateAnswers(raw: unknown): GateAnswer[] {
   return listOf(raw, 'answers').flatMap(item => {
-    const { branch, key, answer, at } = fieldsOf(item)
+    const { branch, key, answer, note, at } = fieldsOf(item)
 
     if (typeof key !== 'string' || typeof answer !== 'string' || typeof at !== 'string') return []
 
     if (branch !== null && typeof branch !== 'string') return []
 
-    return [{ branch, key, answer, at }]
+    return [{ branch, key, answer, note: typeof note === 'string' ? note : '', at }]
   })
 }
 
 /** Keeps the person's answers to gate rows, YOLO included, in the store of their repository, the only place `decide` takes them from; rejects after the last try. */
 export async function keepGateAnswers($: EngineInterface, repo: string, branch: string | null, added: readonly Decision[]): Promise<void> {
-  const answers = added.map(decision => ({ branch, key: decision.key, answer: decision.answer, at: decision.at }))
+  const answers = added.map(decision => ({ branch, key: decision.key, answer: decision.answer, note: decision.note ?? '', at: decision.at }))
 
   await updateStore($, gateAnswersKey(repo), { what: `the gate answers of ${repo}`, lost: ANSWERS_LOST }, held => ({
     version: 1,
@@ -166,10 +169,10 @@ export async function keepGateAnswers($: EngineInterface, repo: string, branch: 
 }
 
 /** The person's answers to the gate rows of one branch, by decision key, as the Needs you tab kept them. */
-export async function gateAnswersIn($: EngineInterface, repo: string, branch: string | null): Promise<Map<string, string>> {
+export async function gateAnswersIn($: EngineInterface, repo: string, branch: string | null): Promise<Map<string, GateReply>> {
   const answers = parseGateAnswers(await $.store.get(gateAnswersKey(repo)))
 
-  return new Map(answers.filter(answer => answer.branch === branch).map(answer => [answer.key, answer.answer]))
+  return new Map(answers.filter(answer => answer.branch === branch).map(answer => [answer.key, { answer: answer.answer, note: answer.note }]))
 }
 
 /**

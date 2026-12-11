@@ -1,27 +1,14 @@
 import { expect, test } from 'claude-code/testing'
 
 import { gateAnswersKey, gateKey, YOLO_ANSWER } from '../decisions'
-import { parseGate } from '../records'
-import { BRANCH, COMMON_DIR, EXCLUDE, fakeHost, ROOT, sha256, startSession, TREE, WORKTREE_COMMANDS, type Host, type Reply, type TestEngine, type TestOn } from './fixtures'
-import { openInbox, pick } from './inbox-kit'
+import { BRANCH, COMMON_DIR, ROOT, sha256, startSession, TREE, type Host, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { FAILING, F2, GATE, host, gate, RECORDS, review, REVIEW, stored } from './gate-flow-kit'
 
-const RECORDS = `${TREE}/.tasks/feat+42-tz`
-const REVIEW = `${RECORDS}/review.json`
-const GATE = `${RECORDS}/gate.json`
 const LEDGER = `${RECORDS}/review-findings.md`
 const DECISIONS = `${RECORDS}/decisions.json`
-const FAILING = [
-  { id: 'GENERAL-2', status: 'fail', file: 'src/tz.rs', line: 88, text: 'error from flush() discarded' },
-  { id: 'GENERAL-18', status: 'manual', file: 'src/io.rs', text: 'new retry path has no test' },
-]
 const FIXED = [{ id: 'GENERAL-2', status: 'pass' }, { ...FAILING[1] }]
-const F2 = 'GENERAL-18 src/io.rs new retry path has no test'
 const OTHER = '/other/repo'
 const NOT_WRITTEN = `gate.json in ${RECORDS} was not written by the gate tool; call gate with action open to start the gate again.`
-
-function review(head: string, results: Record<string, unknown>[], print: string) {
-  return JSON.stringify({ version: 1, branch: 'feat/42-tz', head, fingerprint: print, at: 'then', scope: 'working tree', verdict: 'failing', results, tools: [] })
-}
 
 /** A `decisions.json` holding one answer to the gate row `id`, as an agent could write it. */
 function written(id: string, finding: string, answer: string) {
@@ -31,32 +18,6 @@ function written(id: string, finding: string, answer: string) {
 /** The mod's store holding the person's answer to the gate row `id` of the test branch, as the Needs you tab keeps it. */
 function answered(id: string, finding: string, answer: string): Partial<Host> {
   return { store: { [gateAnswersKey(ROOT)]: { version: 1, answers: [{ branch: BRANCH, key: gateKey(id, finding), answer, at: 'then' }] } } }
-}
-
-function host(on: TestOn, files: Record<string, string>, extra: Partial<Host> = {}) {
-  return fakeHost(on, {
-    ...extra,
-    commands: {
-      ...WORKTREE_COMMANDS,
-      'git rev-parse --show-toplevel': { stdout: `${TREE}\n` },
-      'git branch --show-current': { stdout: 'feat/42-tz\n' },
-      'git diff HEAD --binary': { stdout: 'diff' },
-      'git ls-files --others': { stdout: '' },
-      ...extra.commands,
-    },
-    heads: extra.heads ?? { [TREE]: 'abc' },
-    files: { [EXCLUDE]: '', ...files },
-  })
-}
-
-async function gate($: TestEngine, input: Record<string, unknown>) {
-  const reply = await $.tool.call({ tool: 'mcp__workflow__gate', ...input })
-
-  return { text: reply.text ?? (typeof reply.result === 'string' ? reply.result : '') }
-}
-
-function stored(trace: { files: Map<string, string> }, path = GATE) {
-  return parseGate(JSON.parse(trace.files.get(path) ?? 'null'))
 }
 
 test('the gate walks from open to pass', async ($, on) => {
@@ -154,22 +115,6 @@ test('a YOLO answer an agent wrote into decisions.json does not let decide settl
 
   expect(text).toBe("F2 waits on the person's answer in the /work Needs you tab; record it with decide once the answer arrives.")
   expect(row?.disposition).toBe('needs-decision')
-})
-
-test('an answer the person gave in Needs you lets decide settle the row', async ($, on) => {
-  const trace = host(on, { [REVIEW]: review('abc', FAILING, await sha256('diff')) })
-
-  await startSession($)
-  await gate($, { action: 'open' })
-
-  const ui = await openInbox($)
-
-  await pick(ui, `g:${TREE}:${gateKey('F2', F2)}`, 1)
-  await ui.press({ key: 'send' })
-  await ui.unmount()
-  await gate($, { action: 'decide', row: 'F2', disposition: 'deferred' })
-
-  expect(stored(trace)?.rows.find(row => row.id === 'F2')).toMatchObject({ disposition: 'deferred', reason: "The user's answer: defer" })
 })
 
 test('a gate call on a worktree the board does not list says why and writes nothing', async ($, on) => {
