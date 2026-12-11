@@ -1,6 +1,6 @@
 ---
 name: grant
-description: Record and check scoped approvals ("you may reply on the PRs you watch this session", "push this branch whenever you need to") so matching forge commands run without asking again. Use when the user grants standing permission for comments, pushes, pull requests or issues, asks what is granted, or before asking approval for a forge write.
+description: Record and check scoped approvals ("you may reply on the PRs you watch this session", "push this branch whenever you need to") so matching forge commands run without asking again. Use when the user grants standing permission for comments, commits, pushes, pull requests or issues, asks what is granted, or before asking approval for a forge write.
 ---
 
 # Grants
@@ -15,6 +15,7 @@ check; everything else still asks.
 |---|---|---|
 | `comment` | `watched`, `pull <N>`, `issue <N>` | `gh pr comment N`, `gh issue comment N`, `gh api …/pulls/N/comments/<id>/replies`, `gh api …/issues/N/comments`, `tea comment N` |
 | `push` | `branch [<name>]` | `git push`, `git push [-u] <remote> <branch>` of that branch to its own name |
+| `commit` | `branch [<name>]` | `git commit` on that branch with a message (`-m <msg>`, `--message=<msg>`, `-F <file>`, `-F - <<'EOF'`) and only `-a`, `-q`, `-s`; no paths |
 | `open-pr` | `branch [<name>]` | `gh pr create`, `tea pulls create` from that branch |
 | `create-issue` | `repo` | `gh issue create`, `tea issues create` |
 
@@ -24,8 +25,9 @@ origin and branch.
 
 Never grantable, whatever the user says: merges, force pushes, deleting branches or
 refs, closing or deleting issues and pull requests, resolving review threads, edits
-through GraphQL, and pushes to `main`, `master`, `develop`, `release/*` or the default
-branch. Ask for these each time.
+through GraphQL, and pushes or commits to `main`, `master`, `develop`, `release/*` or the
+default branch. Amending (`--amend`) or skipping hooks (`--no-verify`) is never covered.
+Ask for these each time.
 
 A command is covered only when it is one plain invocation: no `;`, `&&` chains (a leading
 `cd <dir> &&` is fine), pipes, `$(…)`, unquoted globs or comments. A quoted heredoc as
@@ -47,6 +49,7 @@ for a broader one than they described. The user can also type it:
 ```text
 /grants add comment watched
 /grants add push branch
+/grants add commit branch
 /grants add comment pr 12 once
 /grants add create-issue repo in git.example.org/team/app
 ```
@@ -60,3 +63,12 @@ grant you used ("posted under G1"). Still show what you posted.
 Grants last for this session. `once` grants go after one use. `/grants` opens a pane
 listing them, with their recent uses and a button to revoke each; `/grants revoke <id>`
 or `/grants revoke all` takes them away. A revoked or missing grant means: ask.
+
+In a `workflow` session the `/work` mod puts to the user every git command of an implementer
+subagent that is not a read-only one (commit, push, stash, reset, checkout, switch, merge,
+rebase and the rest), every `gh`, `tea` or `fj` command that is not a read-only one (pull
+requests, issue and release writes, API writes, aliases), and any git or forge command it
+cannot read, unless a grant covers it. A grant only covers a command run in the
+session's repository, on the branch the grant names, from the directory the agent runs in.
+On a command that would run without asking anyway, only a session grant counts; a `once`
+grant is kept for one that asks.

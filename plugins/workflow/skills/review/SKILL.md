@@ -61,9 +61,16 @@ A rule whose reviewer is not installed is **not checked**: list it as such, neve
 - every other reviewer that owns at least one rule the change could affect, judged by
   its description and its rules; in doubt, run it.
 
-Subagents see only their prompt: give each a `**Worktree:** <path>` line, the change set
-(file list, and how to get the diff), and the full text of every rule it owns, with ID and
-tag. Nothing else.
+Each reviewer starts with its constitutions preloaded (the `skills:` in its agent file).
+With the `/work` mod (the `mcp__workflow__report_findings` tool exists), the mod appends
+the project's `P#` rules it owns, and for `rules:reviewer` the instruction files to read
+for un-numbered rules, to its prompt at spawn. Give each a `**Worktree:** <path>` line and
+the change set: the file list, which the mod also reads to find nested `AGENTS.md` files,
+and how to get the diff. Nothing else.
+
+Without the mod, also paste the `P#` rules each reviewer owns, with ID and tag, and the
+un-numbered rules for `rules:reviewer`, labelled. With or without it, paste a rule tagged
+for a reviewer whose `skills:` does not list the rule's constitution.
 
 ## 4. Report
 

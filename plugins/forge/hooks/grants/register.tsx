@@ -4,7 +4,7 @@ import type { CommandRunInput, EngineInterface, Register } from 'claude-code'
 import { addGrant, EMPTY_BOOK, readBook, revokeGrants, useGrant, watchedPulls } from './book'
 import { readIntent } from './intent'
 import { describeGrant, findGrant, isProtectedBranch } from './model'
-import { checkoutAt, defaultBranch, joinDir, resolveIntent } from './resolve'
+import { checkoutAt, defaultBranch, isSameRepository, joinDir, resolveIntent } from './resolve'
 import { readCommand, words } from './shell'
 import { type GrantInput, INPUT_SCHEMA, readSpec, type SpecResult, wordsToInput } from './spec'
 import { drawPane, listText, statusText } from './view'
@@ -21,7 +21,7 @@ const USAGE = [
   '  /grants                                  open the grants pane',
   '  /grants add <action> <target> [number|branch] [in host/owner/repo] [once]',
   '  /grants revoke <id>... | all',
-  'Actions: comment, push, open-pr, create-issue. Targets: watched, pr, issue, branch, repo.',
+  'Actions: comment, push, commit, open-pr, create-issue. Targets: watched, pr, issue, branch, repo.',
 ].join('\n')
 
 async function refreshStatus($: EngineInterface) {
@@ -81,24 +81,36 @@ function commandOf(input: unknown): string | null {
   return typeof command === 'string' ? command : null
 }
 
-/** The grant that lets a Bash command through without asking, if any. */
-async function grantFor($: EngineInterface, command: string) {
+async function directoryOf($: EngineInterface, sessionDir: string, agentId: string | undefined): Promise<string | null> {
+  if (agentId === undefined) return sessionDir
+
+  return (await $.agent.list()).find(agent => agent.id === agentId)?.cwd ?? null
+}
+
+/** The grant that lets a Bash command through without asking, if any; `isAllowed` leaves single-use grants for a command that asks. */
+async function grantFor($: EngineInterface, command: string, agentId: string | undefined, isAllowed: boolean) {
   const plain = readCommand(command)
   const raw = plain === null ? null : readIntent(plain.argv)
   const sessionDir = await $.session.cwd()
+  const baseDir = await directoryOf($, sessionDir, agentId)
 
-  if (plain === null || raw === null) return null
+  if (plain === null || raw === null || baseDir === null) return null
 
-  const dir = plain.cwd === null ? sessionDir : joinDir(sessionDir, plain.cwd)
+  const dir = plain.cwd === null ? baseDir : joinDir(baseDir, plain.cwd)
   const intent = await resolveIntent($, raw, dir)
 
   if (intent === null) return null
 
-  if (intent.action === 'push' && (intent.branch === null || isProtectedBranch(intent.branch, await defaultBranch($, dir)))) {
-    return null
+  if (intent.action === 'push' || intent.action === 'commit') {
+    const target = raw.cwd === null ? dir : joinDir(dir, raw.cwd)
+
+    if (intent.branch === null || isProtectedBranch(intent.branch, await defaultBranch($, dir))) return null
+
+    if (!(await isSameRepository($, target, sessionDir))) return null
   }
 
-  const grant = findGrant((await readBook($)).grants, intent, await watchedPulls($))
+  const grants = (await readBook($)).grants.filter(one => !isAllowed || one.span === 'session')
+  const grant = findGrant(grants, intent, await watchedPulls($))
 
   return grant === null ? null : { grant, intent }
 }
@@ -115,7 +127,7 @@ export const register: Register = on => {
     await $.tool.register({
       name: GRANT_TOOL,
       description:
-        'Record a scoped approval the person just gave, so matching forge commands (comment, push, open-pr, create-issue) run without asking again this session. The person confirms every grant.',
+        'Record a scoped approval the person just gave, so matching forge commands (comment, push, commit, open-pr, create-issue) run without asking again this session. The person confirms every grant.',
       inputSchema: INPUT_SCHEMA,
     })
     await $.tool.register({
@@ -160,7 +172,7 @@ export const register: Register = on => {
   on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
     const verdict = await next(e)
     const command = commandOf(e.input)
-    const found = verdict.decision !== 'ask' || command === null ? null : await grantFor($, command)
+    const found = verdict.decision === 'deny' || command === null ? null : await grantFor($, command, e.agentId, verdict.decision === 'allow')
 
     if (found === null) return verdict
 

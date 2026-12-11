@@ -12,7 +12,8 @@ reviewed change sitting uncommitted in the worktree; commit, push and pull reque
 the user's.
 
 **You never:** commit, push, stash, reset or open a pull request (nor let an
-implementer); post to the issue tracker; write code yourself (fixes go back to an
+implementer: the `/work` mod puts every git or forge command of an implementer that is not
+a read-only one to the user unless a forge grant covers it); post to the issue tracker; write code yourself (fixes go back to an
 implementer); edit the approved plan beyond ticking tasks and steps, unticking a step, adding a
 fix-up step line under its task, and appending `## Deviations`.
 

@@ -33,6 +33,17 @@ async function remoteRepo($: EngineInterface, dir: string, remote: string): Prom
   return origin === null ? null : repoKey(origin)
 }
 
+async function commonDir($: EngineInterface, dir: string): Promise<string | null> {
+  return git($, dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+}
+
+/** Whether two directories belong to the same repository, worktrees of one included. */
+export async function isSameRepository($: EngineInterface, dir: string, other: string): Promise<boolean> {
+  const here = await commonDir($, dir)
+
+  return here !== null && here === (await commonDir($, other))
+}
+
 export async function checkoutAt($: EngineInterface, dir: string): Promise<Checkout> {
   const branch = await git($, dir, 'rev-parse', '--abbrev-ref', 'HEAD')
 
@@ -90,7 +101,7 @@ export async function resolveIntent($: EngineInterface, raw: RawIntent, sessionD
   }
 
   const repo = await hintedRepo($, raw.repo, dir)
-  const branch = raw.action === 'open-pr' ? (raw.branch ?? (await checkoutAt($, dir)).branch) : null
+  const branch = raw.action === 'open-pr' || raw.action === 'commit' ? (raw.branch ?? (await checkoutAt($, dir)).branch) : null
 
   return repo === null ? null : { ...base, repo, branch }
 }

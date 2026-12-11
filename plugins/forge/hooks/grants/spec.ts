@@ -18,7 +18,7 @@ export type GrantInput = {
 /** A checked grant, or why it cannot be recorded. */
 export type SpecResult = { grant: NewGrant } | { error: string }
 
-export const ACTIONS: readonly GrantAction[] = ['comment', 'push', 'open-pr', 'create-issue']
+export const ACTIONS: readonly GrantAction[] = ['comment', 'push', 'commit', 'open-pr', 'create-issue']
 export const TARGET_KINDS: readonly GrantTarget['kind'][] = ['watched', 'pull', 'issue', 'branch', 'repo']
 const TARGET_ALIASES: Record<string, GrantTarget['kind']> = { pr: 'pull', pulls: 'pull', prs: 'pull' }
 const SPANS: readonly GrantSpan[] = ['session', 'once']
@@ -86,7 +86,7 @@ export function readSpec(input: GrantInput, here: Checkout, defaultBranch: strin
   if (refused !== null) return { error: refused }
 
   if (target.kind === 'branch' && isProtectedBranch(target.branch, defaultBranch)) {
-    return { error: `${target.branch} is the default branch; pushes to it are never granted` }
+    return { error: `${target.branch} is the default branch; ${action} grants on it are never given` }
   }
 
   return { grant: { action, target, span, note } }

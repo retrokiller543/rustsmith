@@ -1,4 +1,4 @@
-import type { EngineInterface } from 'claude-code'
+import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import { TASK_ID_SOURCE } from './plan'
 import type { RunStatus, Tier } from './state'
@@ -21,6 +21,34 @@ export function tierOf(subagentType: string): Tier | null {
   const name = subagentType.slice(subagentType.lastIndexOf(':') + 1)
 
   return TIER_BY_AGENT[name] ?? null
+}
+
+/**
+ * Whether an agent is held to the implementer limits: it or an agent above it (walking `parentId`) is an
+ * implementer, one this board started or one the host lists under an implementer type (one started
+ * before a reload). An agent an implementer spawns runs under its own type, so its parent decides.
+ */
+export async function isImplementer($: EngineInterface, agentId: string): Promise<boolean> {
+  if (board.runs.has(agentId)) return true
+
+  return hasImplementerLine(await $.agent.list(), agentId)
+}
+
+function hasImplementerLine(listed: readonly AgentInfo[], agentId: string): boolean {
+  const byId = new Map(listed.map(agent => [agent.id, agent]))
+  const seen = new Set<string>()
+  let current: string | undefined = agentId
+
+  while (current !== undefined && !seen.has(current)) {
+    const agent = byId.get(current)
+
+    if (board.runs.has(current) || (agent !== undefined && tierOf(agent.type) !== null)) return true
+
+    seen.add(current)
+    current = agent?.parentId
+  }
+
+  return false
 }
 
 export function checkoutIn(prompt: string): string | null {

@@ -19,6 +19,7 @@ const PROTECTED = /^(main|master|develop|release\/.*)$/
 const TARGETS_BY_ACTION: Record<GrantAction, readonly GrantTarget['kind'][]> = {
   comment: ['watched', 'pull', 'issue'],
   push: ['branch'],
+  commit: ['branch'],
   'open-pr': ['branch'],
   'create-issue': ['repo'],
 }
@@ -38,7 +39,7 @@ export function refusal(action: GrantAction, target: GrantTarget): string | null
   }
 
   if (target.kind === 'branch' && isProtectedBranch(target.branch, null)) {
-    return `${target.branch} is a protected branch; pushes to it are never granted`
+    return `${target.branch} is a protected branch; ${action} grants on it are never given`
   }
 
   return null

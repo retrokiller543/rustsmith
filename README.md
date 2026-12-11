@@ -89,13 +89,15 @@ You can also type it yourself:
 ```text
 /grants add comment watched
 /grants add push branch
+/grants add commit branch
 /grants revoke all
 ```
 
 A grant only lets through plain commands of its action, repository and target (`gh pr comment`,
-`git push` of that branch, `gh pr create`, `gh issue create` and their `tea` forms). Merges,
-force pushes, closing, deleting, resolving threads and pushes to protected branches are never
-grantable. `/grants` opens a pane with each grant, its recent uses and a button to revoke it.
+`git push` and `git commit` of that branch, `gh pr create`, `gh issue create` and their `tea`
+forms). Merges, force pushes, amended commits, closing, deleting, resolving threads and pushes
+or commits to protected branches are never grantable. `/grants` opens a pane with each grant,
+its recent uses and a button to revoke it.
 The full rules are in `forge:grant`.
 
 ## Workflow plugin

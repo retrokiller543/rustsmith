@@ -30,7 +30,7 @@ function readTask(mark: string, head: string, rest: string, parent: string | nul
 }
 
 /** The plan without its fenced code blocks, whose examples are neither questions nor tasks. */
-function prose(text: string): string {
+export function prose(text: string): string {
   return text.replace(FENCED, '')
 }
 
