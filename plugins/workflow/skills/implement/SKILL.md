@@ -13,7 +13,8 @@ the user's.
 
 **You never:** commit, push, stash, reset or open a pull request (nor let an
 implementer); post to the issue tracker; write code yourself (fixes go back to an
-implementer); edit the approved plan beyond ticking tasks and appending `## Deviations`.
+implementer); edit the approved plan beyond ticking tasks and steps, unticking a step, adding a
+fix-up step line under its task, and appending `## Deviations`.
 
 ## Locate the plan
 
@@ -37,30 +38,37 @@ raise any that is not before starting.
 
 ## Plan the waves
 
-Unticked tasks (`- [ ]`) are the work; ticked ones are finished, which makes a rerun
-pick up where the last one stopped. A task joins a wave once everything it
-`depends on` is ticked. Within a wave, tasks run side by side only when their files are
-disjoint, otherwise in sequence. The closing **Review** task is handled below, not by an
-implementer.
+The work units are the steps (`T1.2`, indented under a task) and every task without
+steps. Unticked units (`- [ ]`) are the work; ticked ones are finished, which makes a
+rerun pick up where the last one stopped. A unit joins a wave once everything it
+`depends on` is ticked, and for a step, everything its task depends on. Within a wave,
+units run side by side only when their files are disjoint, otherwise in sequence. Launch
+every ready unit: a wide wave of juniors is the point of a well-split plan. The closing
+**Review** task is handled below, not by an implementer.
 
 ## Run each wave
 
-1. Launch one implementer per task, the whole wave in a single message, choosing the
-   agent from the task's `tier:` (standard if absent) per `workflow:orchestrate`. Give
-   it the plan path, the task ID, the worktree's absolute path, and anything it needs
-   from earlier tasks (deviations, renamed symbols).
+1. Launch one implementer per unit, the whole wave in a single message, choosing the
+   agent from the unit's `tier:` (standard if absent) per `workflow:orchestrate`. Give
+   it the plan path, the unit's ID (`T1.2`), the worktree's absolute path, and anything
+   it needs from earlier units (deviations, renamed symbols).
 2. `blocked` or `questions`: follow `workflow:orchestrate`. Decisions the plan does not
    make go to the user. Decisions an implementer reports are written under
    `## Deviations`.
-3. Verify each `done` yourself: read the diff of the task's files and of any extra ones
+3. Verify each `done` yourself: read the diff of the unit's files and of any extra ones
    reported, rerun its done-when and the project's checks for that area, and compare the
    diff with the rules it cites.
-4. On a failure, relaunch the same tier with plan path, task ID and the failure output
-   verbatim. A second failure on the same point promotes a junior task to standard;
-   for other tiers, ask the user. When other tasks don't depend on it, leave the question
+4. On a failure, relaunch the same tier with plan path, unit ID and the failure output
+   verbatim. A second failure on the same point promotes a junior unit to standard;
+   for other tiers, ask the user. When other units don't depend on it, leave the question
    with `mcp__workflow__ask_user` (it lands in the `/work` **Needs you** tab and notifies
-   them) and carry on with those tasks; otherwise stop and ask.
-5. On success, tick the task in `plan.md`.
+   them) and carry on with those units; otherwise stop and ask.
+5. On success, tick the unit in `plan.md`. Once every step of a task is ticked, verify
+   the task itself: its done-when and the project's checks for its files. Tick it when it
+   passes. When the steps don't fit together, untick the step that owns the file and
+   relaunch it with the failure output, so the Tasks tab shows it running and the count
+   stays honest. When no step owns the file, add a `- [ ] **T1.n — …**` line under the
+   task, with tier, files and done when, run it, and record it under `## Deviations`.
 6. If reality forced a different route (a wrong task, an extra file or step), append
    what changed and why to `## Deviations` and tell the user. If it touches the goal,
    the acceptance criteria or an answered question, ask before continuing.
@@ -70,7 +78,7 @@ Move on only when the whole wave is ticked.
 ## Gate the result
 
 Run `workflow:review-gate` with kind `code`, the working tree as scope, the plan's
-issue if any, and implementers as the ones who fix (plan path, the task that owns the
+issue if any, and implementers as the ones who fix (plan path, the unit that owns the
 file, and the finding verbatim). On pass, tick **Review**. On blocked, stop and report.
 
 Then walk the acceptance criteria one by one: met (and how) or not met (and why).

@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
-import { fakeHost, PANE, startSession, TREE, type TestEngine } from './fixtures'
+import { fakeHost, NO_FORGE, PANE, startSession, TREE, type TestEngine } from './fixtures'
 import { ask, openInbox, titles } from './inbox-kit'
 
-const HOST = { commands: { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } } }
+const HOST = { commands: NO_FORGE }
 const CONTEXT = `Plan: ${TREE}/docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.`
 const SHORT_CONTEXT = 'Plan: docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.'
 const OPTIONS = ['Approve, start T1', 'Hold for now', 'Changes needed (say which)']

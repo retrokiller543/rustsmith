@@ -3,18 +3,21 @@ import type { EngineInterface } from 'claude-code'
 import type { PlanProgress, PlanTask, Tier } from './state'
 
 const PLANS_DIR = 'docs/plans'
-const TASK_LINE = /^\s*- \[([ xX])\] \*\*(.+?)\*\*(.*)$/gm
-const ID_AND_TITLE = /^(T\d+)\s*[—–-]\s*(.+)$/
+const TASK_LINE = /^(\s*)- \[([ xX])\] \*\*(.+?)\*\*(.*)$/
+/** The pattern of a task or step ID (`T3`, `T1.2`), for building the regexes that find one. */
+export const TASK_ID_SOURCE = 'T\\d+(?:\\.\\d+)*'
+const ID_AND_TITLE = new RegExp(`^(${TASK_ID_SOURCE})\\s*[—–-]\\s*(.+)$`)
 const TIER = /\btier:\s*(junior|standard|senior)\b/
-const DEPENDS = /\bdepends on:\s*([T\d,\s]+)/
+const DEPENDS = /\bdepends on:\s*([T\d.,\s]+)/
+const TASK_ID = new RegExp(TASK_ID_SOURCE, 'g')
 const QUESTIONS = /^## Open questions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m
 const BULLET = /^(\s*)(?:[-*]|\d+\.)\s+(.+)$/
 const SETTLED = /^none\.?$|answered:|^~~/i
 const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\S\n]*$|(?![\s\S]))/gm
 
-function readTask(mark: string, head: string, rest: string): PlanTask {
+function readTask(mark: string, head: string, rest: string, parent: string | null): PlanTask {
   const named = ID_AND_TITLE.exec(head.trim())
-  const dependsOn = DEPENDS.exec(rest)?.[1]?.match(/T\d+/g) ?? []
+  const dependsOn = DEPENDS.exec(rest)?.[1]?.replace(/[.,\s]+$/, '').match(TASK_ID) ?? []
 
   return {
     id: named?.[1] ?? head.trim(),
@@ -22,6 +25,7 @@ function readTask(mark: string, head: string, rest: string): PlanTask {
     done: mark !== ' ',
     tier: (TIER.exec(rest)?.[1] as Tier | undefined) ?? 'standard',
     dependsOn,
+    parent,
   }
 }
 
@@ -61,10 +65,51 @@ export function openQuestions(text: string): string[] {
   return bullets(section).filter(question => !SETTLED.test(question))
 }
 
-export function parsePlan(slug: string, text: string): PlanProgress {
-  const tasks = [...prose(text).matchAll(TASK_LINE)].map(([, mark = ' ', head = '', rest = '']) => readTask(mark, head, rest))
+/** The lines right below a task line that are indented past it and are not task lines: where its fields may wrap. */
+function continuation(lines: readonly string[], from: number, indent: number): string {
+  const wrapped: string[] = []
 
-  return { slug, done: tasks.filter(task => task.done).length, total: tasks.length, tasks, questions: openQuestions(text) }
+  for (const line of lines.slice(from + 1)) {
+    const depth = line.length - line.trimStart().length
+
+    if (line.trim() === '' || depth <= indent || TASK_LINE.test(line)) break
+
+    wrapped.push(line.trim())
+  }
+
+  return wrapped.join(' ')
+}
+
+/** The task lines of a plan: tasks, and the steps indented under a task, each naming its task as `parent`. */
+function readTasks(text: string): PlanTask[] {
+  const lines = prose(text).split('\n')
+  const starts = lines.flatMap((line, at) => (TASK_LINE.test(line) ? [at] : []))
+  const tasks: PlanTask[] = []
+  let top: { indent: number; id: string } | null = null
+
+  for (const at of starts) {
+    const [, indent = '', mark = ' ', head = '', rest = ''] = TASK_LINE.exec(lines[at] ?? '') ?? []
+    const isStep = top !== null && indent.length > top.indent
+    const task = readTask(mark, head, `${rest} ${continuation(lines, at, indent.length)}`, isStep ? (top?.id ?? null) : null)
+
+    if (!isStep) top = { indent: indent.length, id: task.id }
+
+    tasks.push(task)
+  }
+
+  return tasks
+}
+
+/** The tasks and steps one implementer builds: every step, and every task without steps. */
+export function workUnits(tasks: readonly PlanTask[]): PlanTask[] {
+  return tasks.filter(task => !tasks.some(step => step.parent === task.id))
+}
+
+export function parsePlan(slug: string, text: string): PlanProgress {
+  const tasks = readTasks(text)
+  const units = workUnits(tasks)
+
+  return { slug, done: units.filter(task => task.done).length, total: units.length, tasks, questions: openQuestions(text) }
 }
 
 /** The newest plan under `docs/plans/` whose `**Branch:**` line names the branch. */

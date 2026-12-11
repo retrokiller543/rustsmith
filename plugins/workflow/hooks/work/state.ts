@@ -25,8 +25,8 @@ export type PullRequest = {
   ci: CiState | null
 }
 
-/** One task of a plan: its ID (`T3`, or `Review`), title, tier and the tasks it waits for. */
-export type PlanTask = { id: string; title: string; done: boolean; tier: Tier; dependsOn: string[] }
+/** A task of a plan (`T3`, `Review`) or a step of one (`T1.2`, indented under `T1`): title, tier, the tasks it waits for, and `parent`, the task a step belongs to. */
+export type PlanTask = { id: string; title: string; done: boolean; tier: Tier; dependsOn: string[]; parent: string | null }
 
 /** The plan whose `**Branch:**` line names a worktree's branch: its tasks, how many are ticked, and its unanswered questions. */
 export type PlanProgress = { slug: string; done: number; total: number; tasks: PlanTask[]; questions: string[] }

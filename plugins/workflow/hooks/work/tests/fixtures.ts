@@ -39,6 +39,9 @@ export const HOME = '/home/me'
 export const REQUEST = `${HOME}/.claude/workflow-watch/s1.json`
 export const LEDGER = `${HOME}/.claude/workflow-watch/s1.events.json`
 
+/** Host commands for a checkout whose remote matches no forge: neither `gh` nor `tea` is signed in. */
+export const NO_FORGE = { 'gh auth status': { exitCode: 1 }, 'tea logins list': { stdout: '[]' } }
+
 export const PANE = {
   plugin: 'workflow',
   component: 'Pane',
@@ -202,5 +205,30 @@ export function mountBand($: TestEngine) {
     component: 'AbovePrompt',
     surface: 'terminal',
     props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  })
+}
+
+export async function openTab($: TestEngine, tab: 'review' | 'tasks') {
+  await $.command.run({
+    command: 'work',
+    args: tab,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+
+  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
+}
+
+/** Spawns a junior implementer in the test worktree; `prompt` is what follows the `**Worktree:**` line. */
+export async function spawnImplementer($: TestEngine, prompt: string, description: string) {
+  await $.agent.spawn({
+    tool_use_id: 't1',
+    prompt: `**Worktree:** ${TREE}\n${prompt}`,
+    description,
+    subagentType: 'workflow:junior-implementer',
+    parentModel: 'claude-opus-5-5',
+    provider: { plugin: 'workflow', tier: 'user' },
+    background: false,
+    fork: false,
   })
 }

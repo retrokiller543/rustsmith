@@ -12,7 +12,8 @@ in parallel.
 ## Orient
 
 - Read your task in the plan named in the prompt, together with the plan's approach
-  and rules check, or read the inline brief.
+  and rules check, or read the inline brief. For a step (`T1.2`), also read the task
+  line above it (`T1`), and build only your step: its siblings run beside you.
 - `cd` into the worktree the brief names and check that `git branch --show-current`
   matches the brief's branch. On a mismatch, report it and stop. You never switch
   branches.

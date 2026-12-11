@@ -22,39 +22,50 @@ function runFor(task: PlanTask, runs: readonly Run[]): Run | null {
   return matching.find(run => run.status === 'running') ?? matching[matching.length - 1] ?? null
 }
 
-function stateOf(task: PlanTask, tasks: readonly PlanTask[], run: Run | null, onYou: number): TaskState {
-  const isWaiting = task.dependsOn.some(id => tasks.find(other => other.id === id)?.done === false)
+/** What a task waits for: its own `depends on`, and for a step its task's too. */
+function waitsFor(task: PlanTask, tasks: readonly PlanTask[]): string[] {
+  const parent = tasks.find(other => other.id === task.parent)
+
+  return [...(parent?.dependsOn ?? []), ...task.dependsOn]
+}
+
+function stateOf(task: PlanTask, tasks: readonly PlanTask[], steps: readonly PlanTask[], run: Run | null, runs: readonly Run[], onYou: number): TaskState {
+  const isWaiting = waitsFor(task, tasks).some(id => tasks.find(other => other.id === id)?.done === false)
+  const isBuilding = run?.status === 'running' || steps.some(step => !step.done && runFor(step, runs)?.status === 'running')
 
   if (task.done) return 'done'
 
   if (task.id === REVIEW_TASK && onYou > 0) return 'you'
 
-  if (run?.status === 'running') return 'running'
+  if (isBuilding) return 'running'
 
   return isWaiting ? 'waiting' : 'ready'
 }
 
 function taskRow({ Box, Text }: Elements, task: PlanTask, tasks: readonly PlanTask[], runs: readonly Run[], onYou: number) {
-  const run = runFor(task, runs)
-  const state = stateOf(task, tasks, run, onYou)
+  const steps = tasks.filter(step => step.parent === task.id)
+  const run = steps.length > 0 ? null : runFor(task, runs)
+  const state = stateOf(task, tasks, steps, run, runs, onYou)
   const look = LOOK[state]
+  const indent = task.parent === null ? '  ' : '    '
   const details = [
-    task.tier === 'standard' ? null : task.tier,
-    state === 'waiting' ? `after ${task.dependsOn.join(', ')}` : null,
+    task.tier === 'standard' || steps.length > 0 ? null : task.tier,
+    steps.length > 0 ? `${steps.filter(step => step.done).length}/${steps.length} steps` : null,
+    state === 'waiting' ? `after ${waitsFor(task, tasks).join(', ')}` : null,
     state === 'you' ? `waiting on you (${onYou})` : null,
   ].filter(part => part !== null)
 
   return (
     <Box key={`task-${task.id}`} flexDirection="column">
       <Box>
-        <Text color={look.tone}>{`  ${look.mark} `}</Text>
+        <Text color={look.tone}>{`${indent}${look.mark} `}</Text>
         <Text bold={state === 'running'} dimColor={state === 'done' || state === 'waiting'}>
           {task.title === '' ? task.id : `${task.id} ${task.title}`}
         </Text>
         {details.length > 0 && <Text dimColor>{` · ${details.join(' · ')}`}</Text>}
       </Box>
       {run !== null && state !== 'done' && (
-        <Text color={RUN_TONE[run.status]}>{`      ${run.tier} · ${run.status === 'running' ? (run.lastTool ?? 'starting') : run.status}`}</Text>
+        <Text color={RUN_TONE[run.status]}>{`${indent}    ${run.tier} · ${run.status === 'running' ? (run.lastTool ?? 'starting') : run.status}`}</Text>
       )}
     </Box>
   )
