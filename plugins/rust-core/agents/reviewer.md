@@ -28,8 +28,11 @@ changed signature, the module tree around a moved file, the `Cargo.toml` of a cr
 dependencies changed. Go rule by rule; skip a rule only when the changed lines cannot
 affect it.
 
-- `[review]`: decide PASS or FAIL from the code.
-- `[manual]`: report MANUAL with the question a human has to decide.
+- `[review]`: decide PASS or FAIL from the code, never MANUAL. When a verdict depends on
+  something the code cannot tell (supported platforms, who calls this, deployment), report
+  FAIL: state the assumption and give the fix that applies if it holds. The orchestrator
+  then settles it, by fixing, deferring, or asking the user.
+- `[manual]`: report MANUAL with the question a human has to decide. MANUAL is only for rules tagged `[manual]`.
 
 ## Report
 

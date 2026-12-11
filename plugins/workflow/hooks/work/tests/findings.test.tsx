@@ -40,7 +40,7 @@ async function finish($: TestEngine) {
   })
 }
 
-test('a reviewer\'s findings are recorded and its report becomes a work order without the manual question', async ($, on) => {
+test('a reviewer\'s findings are recorded and its report becomes a work order that lists the manual question', async ($, on) => {
   const trace = host(on)
 
   await startSession($)
@@ -63,10 +63,13 @@ test('a reviewer\'s findings are recorded and its report becomes a work order wi
     [
       'rules:reviewer reviewed feat/42-tz: 1 to fix, 1 pass.',
       'Fix these:\n- GENERAL-2 src/tz.rs:88 — error from flush() discarded — propagate it with context',
-      '1 question went to the user\'s Needs you tab (GENERAL-18). The Review step stays open until their answers arrive as a message. Do not ask them yourself.',
+      [
+        'Questions for the user (already in their Needs you tab; their answers arrive as one message, do not ask them yourself):',
+        '- GENERAL-18 src/tz.rs — new retry path has no test — decide whether it needs one',
+        'The Review step stays open until the answers arrive.',
+      ].join('\n'),
     ].join('\n\n'),
   )
-  expect(reported.text).not.toContain('retry path')
   expect(trace.notifications).toEqual(['feat/42-tz: GENERAL-18 src/tz.rs new retry path has no test — decide whether it needs one'])
 })
 
@@ -104,6 +107,7 @@ test('a reviewer starts knowing what the user already decided, and its repeat is
 
   expect(trace.spawned[0]).toContain('Already decided by the user; report these PASS, not MANUAL:\n- GENERAL-18 src/tz.rs: "ignore"')
   expect(reported.text).not.toContain('Needs you')
+  expect(reported.text).not.toContain('retry path')
   expect(trace.notifications).toEqual([])
 })
 

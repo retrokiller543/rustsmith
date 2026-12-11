@@ -80,9 +80,9 @@ the bookkeeping:
 1. Report the tools once yourself: `report_findings` with `tools` (each `name`, `command`,
    `status`) and one finding per tool failure, `by: "tool:<name>"`.
 2. Each reviewer reports through the same tool, and its answer to you is a work order: what
-   to fix, what was not checked, and how many questions went to the user. Manual questions
-   are not in it. Never ask the user about them: they are in the **Needs you** tab, and
-   the answers arrive together as one message.
+   to fix, what was not checked, and the questions that wait on the user. The work order lists
+   them so you know what waits. Never ask the user about them: they are in the **Needs you**
+   tab, and the answers arrive together as one message.
 3. Your report is the work orders merged: what to fix, what was not checked, and how many
    questions wait on the user. The record holds the full table for a pull request
    description; print it only when asked.
