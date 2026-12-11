@@ -2,9 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { Draft } from '../../../types'
-import type { Decision } from '../decisions'
+import type { AnswerHome, Decision } from '../decisions'
 import { messageOf } from '../errors'
-import { recordDecisions } from '../decisions'
+import { keepGateAnswers, recordDecisions } from '../decisions'
 import type { InboxItem, Settles } from './collect'
 import { markAnswered } from './collect'
 import { closeQuestion } from './questions'
@@ -46,38 +46,88 @@ export function composeAnswers(pairs: readonly { item: InboxItem; answer: string
   return [HEADING, '', ...pairs.map(({ item, answer }) => `- ${item.prompt}: ${answer}`)].join('\n')
 }
 
+/** An answered item that settles a review line or gate row. */
+type Settled = { item: InboxItem; settles: Settles; answer: string }
+
 function decisionOf(settles: Settles, answer: string, at: string): Decision {
   return { key: settles.key, kind: settles.kind, id: settles.id, subject: settles.subject, question: settles.question, answer, at }
 }
 
-/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree. */
+/** The decisions an answer records: the item's own, and the review line a gate row stands for. */
+function decisionsOf({ settles, answer }: Settled, at: string): Decision[] {
+  const own = decisionOf(settles, answer, at)
+
+  return settles.standsFor === null ? [own] : [own, { ...settles.standsFor, kind: 'review', answer, at }]
+}
+
+/** Keeps the answers to gate rows where `decide` reads them; why they could not be kept, or null. */
+async function keepRows($: EngineInterface, { repo, branch }: AnswerHome, rows: readonly Decision[]): Promise<string | null> {
+  if (rows.length === 0) return null
+
+  return keepGateAnswers($, repo, branch, rows).then(
+    () => null,
+    (error: unknown) => messageOf(error),
+  )
+}
+
+/** The message for gate rows whose answers the store did not take. */
+function unansweredNote(rows: readonly Settled[], branch: string | null, failure: string): string {
+  const ids = rows.map(({ settles }) => settles.id).join(', ')
+  const which = rows.length === 1 ? `Gate row ${ids} of ${branch ?? 'detached HEAD'} stays` : `Gate rows ${ids} of ${branch ?? 'detached HEAD'} stay`
+
+  return `${which} unanswered, since the answer could not be kept: ${failure}`
+}
+
+/**
+ * Records what one worktree's answers settle. Gate-row answers go to the mod's store first, since
+ * only that store lets `decide` settle a row; when it does not take them, they are left out of
+ * `decisions.json` and stay on the tab. Answers the messages the person should see.
+ */
+async function recordWorktree($: EngineInterface, home: AnswerHome, answered: readonly Settled[], at: string): Promise<string[]> {
+  const rows = answered.filter(({ settles }) => settles.kind === 'gate')
+  const failure = await keepRows($, home, rows.map(({ settles, answer }) => decisionOf(settles, answer, at)))
+  const kept = failure === null ? answered : answered.filter(({ settles }) => settles.kind !== 'gate')
+  const problems = failure === null ? [] : [unansweredNote(rows, home.branch, failure)]
+
+  kept.forEach(({ item }) => markAnswered(item.key))
+
+  if (kept.length === 0) return problems
+
+  const notRemembered = await recordDecisions($, home, kept.flatMap(one => decisionsOf(one, at)))
+
+  return notRemembered === null ? problems : [...problems, notRemembered]
+}
+
+/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree; tells the person what could not be kept. */
 export async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string }[]) {
   const at = new Date(await $.clock.now()).toISOString()
-  const unsaved: string[] = []
-  const byWorktree = new Map<string, { branch: string | null; decisions: Decision[] }>()
+  const problems: string[] = []
+  const byWorktree = new Map<string, { home: AnswerHome; answered: Settled[] }>()
 
   for (const { item, answer } of pairs) {
-    markAnswered(item.key)
-
     if (item.question !== null) {
       const { id, worktree } = item.question
 
       await closeQuestion($, id, { word: 'Answered', text: answer }, { worktree }).catch((error: unknown) => {
-        unsaved.push(`${id} answered, but its questions file could not be updated: ${messageOf(error)}`)
+        problems.push(`${id} answered, but its questions file could not be updated: ${messageOf(error)}`)
       })
     }
 
-    if (item.settles === null) continue
+    if (item.settles === null) {
+      markAnswered(item.key)
+      continue
+    }
 
-    const group = byWorktree.get(item.settles.worktree) ?? { branch: item.settles.branch, decisions: [] }
+    const { repo, worktree, branch } = item.settles
+    const group = byWorktree.get(worktree) ?? { home: { repo, worktree, branch }, answered: [] }
 
-    group.decisions.push(decisionOf(item.settles, answer, at))
-    byWorktree.set(item.settles.worktree, group)
+    group.answered.push({ item, settles: item.settles, answer })
+    byWorktree.set(worktree, group)
   }
 
-  for (const [worktree, { branch, decisions }] of byWorktree) await recordDecisions($, worktree, branch, decisions)
+  for (const { home, answered } of byWorktree.values()) problems.push(...(await recordWorktree($, home, answered, at)))
 
-  if (unsaved.length > 0) $.ui.toast(unsaved.join('\n'))
+  if (problems.length > 0) $.ui.toast(problems.join('\n'))
 }
 
 /**

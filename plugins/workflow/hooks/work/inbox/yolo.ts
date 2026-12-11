@@ -1,16 +1,16 @@
 import type { EngineInterface } from 'claude-code'
 
+import { YOLO_ANSWER } from '../decisions'
 import { recordsDir } from '../record-files'
 import { discardDrafts, HEADING, pairDrafts, readDrafts, settle } from './answers'
 import type { InboxItem } from './collect'
 
-/** What a review line or gate row left to the agent is recorded as, so it is not asked again. */
-export const YOLO_ANSWER = 'left to the agent (yolo)'
+export { YOLO_ANSWER }
 
 const YOLO_HEADING = 'Decide these yourself: pick what fits this project best, guided by how I answered similar questions before'
 const YOLO_RULES = [
   "Don't ask me about any of them. In your next reply, list what you chose for each, one line each.",
-  'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call in the row.',
+  'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call with the `gate` tool, action `decide`.',
 ]
 
 /** Whether YOLO may decide an item: everything but approvals, which post to the forge in the person's name. */

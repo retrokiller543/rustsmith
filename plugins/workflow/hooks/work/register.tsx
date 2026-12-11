@@ -4,6 +4,8 @@ import { messageOf } from './errors'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
+import { registerGateHooks } from './gate/register'
+import { registerGateTool } from './gate/tool'
 import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { commandOf, limitVerdict } from './limits'
@@ -43,6 +45,11 @@ function ignore() {
   return undefined
 }
 
+/** What a failed registration of a group of the mod's tools does: tell the person in a toast, since the agent then works without them. */
+function registrationFailed($: EngineInterface, what: string): (error: unknown) => void {
+  return error => $.ui.toast(`The workflow ${what} tools could not be registered: ${messageOf(error)}`)
+}
+
 async function refreshLocalState($: EngineInterface) {
   await refreshLocal($)
   await syncWatch($)
@@ -74,7 +81,8 @@ export const register: Register = on => {
     })
     void refreshEverything($).catch(ignore)
     startTimers($)
-    await registerInboxTools($).catch(ignore)
+    await registerInboxTools($).catch(registrationFailed($, 'Needs you'))
+    await registerGateTool($).catch(registrationFailed($, 'gate'))
 
     return result
   }).catch(($, e, next) => next(e))
@@ -154,6 +162,7 @@ export const register: Register = on => {
   })
 
   registerInboxHooks(on)
+  registerGateHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, async ($, e) => drawReview($.ui.resolve(e), await readExpanded($), key => void toggleExpanded($, key)))
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))

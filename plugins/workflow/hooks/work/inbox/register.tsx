@@ -55,9 +55,17 @@ export async function registerInboxTools($: EngineInterface) {
   })
 }
 
-async function refreshAfter($: EngineInterface) {
-  await refreshLocal($)
-  await noticeInbox($)
+/**
+ * Refreshes the board and notices what is new after a tool recorded its work. The work already
+ * stands, so a failure does not fail the call: it answers a note to add to the reply, else ''.
+ */
+export async function refreshAfter($: EngineInterface): Promise<string> {
+  return refreshLocal($)
+    .then(() => noticeInbox($))
+    .then(
+      () => '',
+      (error: unknown) => ` (the /work board could not refresh: ${messageOf(error)})`,
+    )
 }
 
 /** Looks the question's worktree up when no refresh has found it yet; why that failed, when it did. */
@@ -108,9 +116,7 @@ export function registerInboxHooks(on: On) {
 
     const text = await recordReport($, e as Record<string, unknown>, e.agentId)
 
-    await refreshAfter($)
-
-    return reply(text)
+    return reply(`${text}${await refreshAfter($)}`)
   }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
   on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, async ($, e) => {

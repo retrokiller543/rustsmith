@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { EXCLUDE, fakeHost, sha256, spawnReviewer, startSession, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { COMMON_DIR, EXCLUDE, fakeHost, sha256, spawnReviewer, startSession, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 import { openInbox, titles } from './inbox-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -21,7 +21,7 @@ function host(on: TestOn, files: Record<string, string> = {}, extra: Partial<Hos
       'git ls-files --others': { stdout: '' },
       ...extra.commands,
     },
-    heads: { [TREE]: 'abc' },
+    heads: extra.heads ?? { [TREE]: 'abc' },
     files: { [EXCLUDE]: '# git ls-files --others --exclude-from=.git/info/exclude\n', ...files },
   })
 }
@@ -156,6 +156,44 @@ test('writing a questions file leaves the fingerprint of a record unchanged', as
   expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').fingerprint).toBe(await sha256('diff'))
 })
 
+test('a report for a worktree of another repository fails and writes nothing there', async ($, on) => {
+  const other = '/other/repo'
+  const trace = host(on, {}, {
+    commandsIn: { [other]: { 'git rev-parse --show-toplevel': { stdout: `${other}\n` }, [COMMON_DIR]: { stdout: `${other}/.git\n` } } },
+  })
+
+  await startSession($)
+
+  const reported = await report($, { worktree: other, findings: FINDINGS })
+
+  expect(reported.text).toMatch(/^report_findings failed: .*\/other\/repo is not a worktree of this session's repository\./)
+  expect([...trace.files.keys()].filter(path => path.startsWith(other))).toEqual([])
+})
+
+test('a report whose HEAD git cannot read fails with that cause and records nothing', async ($, on) => {
+  const trace = host(on, {}, { heads: {} })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+
+  const reported = await report($, { findings: FINDINGS })
+
+  expect(reported.text).toContain(`report_findings failed: Error: git could not read the HEAD of ${TREE}.`)
+  expect(trace.files.has(REVIEW)).toBe(false)
+})
+
+test('a report whose fingerprint git cannot read fails with that cause and records nothing', async ($, on) => {
+  const trace = host(on, {}, { commands: { 'git diff HEAD --binary': { exitCode: 128 } } })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+
+  const reported = await report($, { findings: FINDINGS })
+
+  expect(reported.text).toContain(`report_findings failed: Error: git could not read the fingerprint of ${TREE}.`)
+  expect(trace.files.has(REVIEW)).toBe(false)
+})
+
 test('a record whose write is cut short leaves no temporary file behind', async ($, on) => {
   const trace = host(on, {}, { torn: [RECORDS] })
 
@@ -181,4 +219,21 @@ test('a record whose move fails leaves no temporary file behind and the report s
   expect(JSON.stringify(reported)).toContain('report_findings failed')
   expect(trace.files.has(`${REVIEW}.tmp`)).toBe(false)
   expect(trace.files.has(REVIEW)).toBe(false)
+})
+
+test('a recorded report is answered as done, with a note, when the board cannot refresh after it', async ($, on) => {
+  const refresh: { message: string | null } = { message: null }
+  const trace = host(on, {}, { brokenSessionId: refresh })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  await spawnReviewer($)
+  refresh.message = 'session gone'
+
+  const reported = await report($, { findings: FINDINGS }, 'a1')
+
+  expect(reported.result).toBe(
+    'Recorded 3 findings; 1 sent to the user. Your report is replaced by a work order for the orchestrator: end with one short line. (the /work board could not refresh: workflow: $.session.id: session gone)',
+  )
+  expect(trace.files.has(REVIEW)).toBe(true)
 })

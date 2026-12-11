@@ -45,12 +45,22 @@ export type Host = {
   flaky?: string
   /** A message the session's directory fails with when read, so a refresh fails. */
   brokenCwd?: string
+  /** While `message` is set, reading the session's id fails with it, so a refresh of the board fails; a test sets it once the session started. */
+  brokenSessionId?: { message: string | null }
+  /** Names of tools whose registration the engine refuses, as nothing beneath the test answers it. */
+  unregistrable?: string[]
+  /** Values the store holds before the test, by key. */
+  store?: Record<string, unknown>
+  /** A message every store read fails with. */
+  brokenStore?: string
+  /** Another session's change to a store key: the first `times` (one) conditional writes to it miss, and the key then holds this value. */
+  racedStore?: { key: string; value: unknown; times?: number }
   /** Another session's change to a file: the first conditional write to the path misses, and the file then holds this text. */
   concurrent?: { path: string; text: string; /** The write then rejects, as one that waited too long on another session's does, instead of answering a miss. */ rejects?: boolean }
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[] }
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; store: Map<string, unknown> }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -104,28 +114,45 @@ function isUnder(path: string, root: string | null): boolean {
 
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const plans = host.plans ?? {}
-  const stored = new Map<string, unknown>()
+  const stored = new Map<string, unknown>(Object.entries(host.store ?? {}))
   const versions = new Map<string, number>()
+  const storeVersions = new Map<string, number>()
+  let racedStores = 0
   let isRaced = false
   let isFlaked = false
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [] }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], store: stored }
   const versionOf = (path: string) => (trace.files.has(path) ? (versions.get(path) ?? 1) : 0)
 
   on('command.register', () => ({ value: { command: 'work' } }))
-  on('tool.register', (_, e) => ({ value: { tool: `mcp__workflow__${e.name}` } }))
+  on('tool.register', (_, e, next) => ((host.unregistrable ?? []).includes(e.name) ? next(e) : { value: { tool: `mcp__workflow__${e.name}` } }))
   on('clock.now', () => {
     if (host.brokenClock !== undefined) throw new Error(host.brokenClock)
 
     return { value: 1_000 }
   })
   on('store.get', (_, e) => {
-    return { value: stored.get(e.key) }
+    if (host.brokenStore !== undefined) return { deny: host.brokenStore }
+
+    return { value: stored.get(e.key), ...(e.isVersioned === true ? { version: storeVersions.get(e.key) ?? 0 } : {}) }
   })
   on('store.set', (_, e) => {
-    stored.set(e.key, e.value)
+    const standing = storeVersions.get(e.key) ?? 0
 
-    return { value: undefined }
+    if (e.ifVersion !== undefined && host.racedStore?.key === e.key && racedStores < (host.racedStore.times ?? 1)) {
+      racedStores += 1
+      stored.set(e.key, host.racedStore.value)
+      storeVersions.set(e.key, standing + 1)
+
+      return { value: { isSet: false, version: standing + 1 } }
+    }
+
+    if (e.ifVersion !== undefined && e.ifVersion !== standing) return { value: { isSet: false, version: standing } }
+
+    stored.set(e.key, e.value)
+    storeVersions.set(e.key, standing + 1)
+
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: standing + 1 } }
   })
   on('ui.notify', (_, e) => {
     trace.notifications.push(e.text)
@@ -137,7 +164,11 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     return { value: host.cwd ?? TREE }
   })
-  on('session.id', () => ({ value: 's1' }))
+  on('session.id', () => {
+    if (typeof host.brokenSessionId?.message === 'string') return { deny: host.brokenSessionId.message }
+
+    return { value: 's1' }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.run', () => ({ text: '' }))
   on('ui.invalidate', () => ({ value: undefined }))
