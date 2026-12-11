@@ -154,10 +154,10 @@ already waiting when the session starts or reloads is listed without a notificat
 doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters.
 
 Answers wait in the tab until you press **Send**, so ten answers reach the agent as one message.
-**YOLO** is the one-shot alternative: it sends the answers you drafted and hands every other open
+**Let the agent decide** is the one-shot alternative: it sends the answers you drafted and hands every other open
 item to the agent, to decide from what it knows of the project and your past answers in
 `decisions.json`. Those items count as answered; anything that arrives later waits for you again.
-Approvals stay yours: YOLO never decides what gets posted to a pull request.
+Approvals stay yours: it never decides what gets posted to a pull request.
 Answers to manual review lines and gate rows are kept in the worktree's
 `.tasks/<branch>/decisions.json`: a reviewer is told what you already decided, and a repeat of the
 same question stays off the tab. A plan question is settled by marking its bullet `Answered:`.

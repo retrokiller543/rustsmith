@@ -35,7 +35,7 @@ checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by t
 that doesn't depend on it, call `mcp__workflow__ask_user`. It shows in the `/work` **Needs you**
 tab with a push notification. The user's answers come back together in one message, one line
 per item, such as `- Q3 ("…"): …`. When the message says to decide items yourself (the
-tab's YOLO button), do: pick what fits the project, guided by the past answers in the
+tab's Let the agent decide button), do: pick what fits the project, guided by the past answers in the
 `decisions.json` files it names, never ask about them, and list your choices in your reply.
 
 ## Choose a tier

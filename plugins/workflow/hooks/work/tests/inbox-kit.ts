@@ -19,11 +19,11 @@ export async function openInbox($: TestEngine) {
   return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you' } })
 }
 
-/** The bold title line of each item on the tab, in order. */
+/** The title of each item on the tab, the only bold text there, in order. */
 export async function titles(ui: InboxUi): Promise<string[]> {
   const texts = await ui.findAll({ type: 'Text' })
 
-  return texts.filter(text => text.props.bold === true && text.text.startsWith('  ')).map(text => text.text.trim())
+  return texts.filter(text => text.props.bold === true).map(text => text.text)
 }
 
 /** Presses the shorthand at `index` of the item keyed `key`. */

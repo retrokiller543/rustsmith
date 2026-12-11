@@ -46,6 +46,11 @@ function branchOf(path: string | null): string | null {
   return board.checkouts.find(checkout => checkout.path === path)?.branch ?? null
 }
 
+/** Paths inside the worktree an item is about, shortened: the item already names its branch. */
+function relativeTo(worktree: string | null, text: string): string {
+  return worktree === null ? text : text.split(`${worktree.replace(/\/+$/, '')}/`).join('')
+}
+
 function where(result: ReviewResult): string {
   if (result.file === null) return ''
 
@@ -147,8 +152,8 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     key: `q:${question.id}`,
     kind: 'question',
     branch: branchOf(question.worktree),
-    title: `${question.id} ${question.text}`,
-    detail: question.context,
+    title: `${question.id} ${relativeTo(question.worktree, question.text)}`,
+    detail: relativeTo(question.worktree, question.context),
     shorthands: question.options,
     prompt: `${question.id} ("${question.text}")`,
     questionId: question.id,
