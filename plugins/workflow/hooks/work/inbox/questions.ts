@@ -1,7 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Question, QuestionBook } from '../../../types'
+import type { Question, QuestionBook, Renumbered } from '../../../types'
+import { messageOf } from '../errors'
+import { excludeRecords } from '../record-files'
+import type { Checkout } from '../state'
+import { checkoutAt } from '../state'
+import type { Settling } from './store'
+import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
 
 export const EMPTY_QUESTIONS: QuestionBook = { next: 1, open: [] }
 export const questions = atom({ plugin: 'workflow', key: 'questions' } as const, EMPTY_QUESTIONS)
@@ -21,13 +27,18 @@ export const ASK_SCHEMA = {
 /** What the `close_question` tool takes. */
 export const CLOSE_SCHEMA = {
   type: 'object',
-  properties: { id: { type: 'string', description: 'The question id, such as Q3' } },
+  properties: {
+    id: { type: 'string', description: 'The question id, such as Q3' },
+    worktree: { type: 'string', description: 'The worktree path of the question; needed only when several worktrees hold a question with this id' },
+    reason: { type: 'string', description: 'Why it no longer matters; written under the question in its file' },
+  },
   required: ['id'],
 } as const
 
 const MAX_OPTIONS = 4
 
-function text(value: unknown): string {
+/** A tool input as text: a string without its surrounding space, else empty. */
+export function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
@@ -35,34 +46,150 @@ export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
   return read($, questions)
 }
 
-/** Records a question from the tool's input; null when it has no question text. */
-export async function askQuestion($: EngineInterface, input: Record<string, unknown>): Promise<Question | null> {
+/** The worktree a question belongs to: the checkout that holds the path the agent named, else the path as named. */
+function worktreeOf(named: string | null): string | null {
+  return named === null ? null : (checkoutAt(named)?.path ?? named)
+}
+
+/** Writes a question to its file once `.tasks/` is git-ignored: the question as written, or why it could not be (null when it has no file to go to). */
+async function tryAppend($: EngineInterface, file: string | null, question: Question, floor: number): Promise<{ written: Question | null; cause: string | undefined }> {
+  if (file === null || question.worktree === null) return { written: null, cause: undefined }
+
+  return excludeRecords($, question.worktree)
+    .then(() => appendQuestion($, file, question, floor))
+    .then(
+      written => ({ written, cause: undefined }),
+      (error: unknown) => ({ written: null, cause: messageOf(error) }),
+    )
+}
+
+/** Records a question from the tool's input and, in a worktree, writes it to the project's questions file; null when it has no question text. `lookupFailure` is why the worktree could not be found, which then explains why it is not saved. */
+export async function askQuestion($: EngineInterface, input: Record<string, unknown>, lookupFailure?: string): Promise<Question | null> {
   const asked = text(input.question)
   const options = Array.isArray(input.options) ? input.options.map(text).filter(option => option !== '').slice(0, MAX_OPTIONS) : []
   const askedAt = await $.clock.now()
+  const worktree = worktreeOf(text(input.worktree) || null)
+  const file = fileFor(worktree)
 
   if (asked === '') return null
 
-  const written = await update($, questions, book => ({
-    next: book.next + 1,
-    open: [
-      ...book.open,
-      { id: `Q${book.next}`, text: asked, context: text(input.context), worktree: text(input.worktree) || null, options, askedAt },
-    ],
-  }))
+  return serially(async () => {
+    const book = await readQuestions($)
+    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, askedAt }
+    const { written, cause } = await tryAppend($, file, draft, book.next)
+    const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure }
 
-  return written.open[written.open.length - 1] ?? null
+    await update($, questions, current => ({ ...current, next: Math.max(current.next, numberOf(kept) + 1), open: [...current.open, kept] }))
+
+    return kept
+  })
 }
 
-/** Takes a question off the tab; answers whether it was open. */
-export async function closeQuestion($: EngineInterface, id: string): Promise<boolean> {
-  let wasOpen = false
+/** Takes what the agent has to be told, such as a question that was given a new number, out of the book; one line per notice, empty when there is none. */
+export async function takeNotices($: EngineInterface): Promise<string> {
+  return serially(async () => {
+    const notices = (await readQuestions($)).notices ?? []
 
-  await update($, questions, book => {
-    wasOpen = book.open.some(question => question.id === id)
+    if (notices.length > 0) await update($, questions, book => ({ ...book, notices: undefined }))
 
-    return { ...book, open: book.open.filter(question => question.id !== id) }
+    return notices.map(notice => `\n${notice}`).join('')
   })
+}
 
-  return wasOpen
+function numberOf(question: Question): number {
+  return Number(question.id.slice(1))
+}
+
+function identity(question: Question): string {
+  return `${question.worktree ?? ''}\n${question.id}`
+}
+
+function renumberNotice({ worktree, from, to }: Renumbered): string {
+  return `${from} in ${worktree ?? 'no worktree'} is now ${to}`
+}
+
+/** What a close by an old number is refused with, when the agent still knows the question by it; null when it does not. */
+function refusalFor(renamed: readonly Renumbered[], id: string, worktree: string | null | undefined): string | null {
+  const old = renamed.find(entry => entry.from === id && (worktree === undefined || entry.worktree === worktree))
+
+  return old === undefined ? null : `${id} in ${old.worktree ?? 'no worktree'} was renumbered to ${old.to} when it was saved; close ${old.to}.`
+}
+
+/** Who closes a question: the agent, which may still know it by an old number, or the person's answer, which comes from the tab. */
+export type CloseScope = { worktree?: string | null; byAgent?: boolean }
+
+/**
+ * Takes a question off the tab and marks it settled in its file; answers whether it was open. A failed write leaves it open.
+ * `worktree` tells which one when several worktrees hold the same id; left out, the id must be unique. The agent's close
+ * by the old number of a renumbered question is refused, since the number now belongs to another question.
+ */
+export async function closeQuestion($: EngineInterface, id: string, settling: Settling, scope: CloseScope = {}): Promise<boolean> {
+  return serially(async () => {
+    const wanted = scope.worktree === undefined ? undefined : worktreeOf(scope.worktree)
+    const book = await readQuestions($)
+    const refusal = scope.byAgent === true ? refusalFor(book.renamed ?? [], id, wanted) : null
+    const matching = book.open.filter(question => question.id === id && (wanted === undefined || question.worktree === wanted))
+    const [found] = matching
+
+    if (refusal !== null) throw new Error(refusal)
+
+    if (matching.length > 1) throw new Error(`${id} is open in several worktrees (${matching.map(question => question.worktree ?? 'none').join(', ')}); pass the worktree.`)
+
+    if (found === undefined) return false
+
+    if (found.file !== undefined) await settleInFile($, found.file, id, settling, await $.clock.now())
+
+    await update($, questions, current => {
+      const renamed = (current.renamed ?? []).filter(entry => !(entry.to === found.id && entry.worktree === found.worktree))
+
+      return { ...current, open: current.open.filter(question => identity(question) !== identity(found)), renamed: renamed.length > 0 ? renamed : undefined }
+    })
+
+    return true
+  })
+}
+
+/** Writes the questions held in memory to their files where the worktree now has one; the questions as they stand afterwards, and which of them were given a new number. */
+async function writeHeld($: EngineInterface, open: readonly Question[]): Promise<{ held: Question[]; renamed: Renumbered[] }> {
+  const held: Question[] = []
+  const renamed: Renumbered[] = []
+
+  for (const question of open) {
+    const file = question.file === undefined ? fileFor(question.worktree) : null
+    const { written, cause } = await tryAppend($, file, question, numberOf(question))
+
+    if (written !== null && written.id !== question.id) renamed.push({ worktree: question.worktree, from: question.id, to: written.id })
+
+    held.push(written ?? (cause === undefined ? question : { ...question, unsaved: cause }))
+  }
+
+  return { held, renamed }
+}
+
+/**
+ * Rebuilds the atom from the questions files of the worktrees, so a restart or another session finds
+ * them again. Questions held in memory only are written first when their worktree now has a file;
+ * one that was written keeps its file even when the file cannot be read back, and one whose number
+ * was taken meanwhile gets a new one, which the person and the agent are told. Answers the files
+ * that could not be read, each with its cause.
+ */
+export async function syncQuestions($: EngineInterface, checkouts: readonly Checkout[]): Promise<string[]> {
+  return serially(async () => {
+    const before = await readQuestions($)
+    const { held, renamed } = await writeHeld($, before.open)
+    const { open, top, read, failures } = await loadQuestions($, checkouts)
+    const known = new Set(open.map(identity))
+    const kept = held.filter(question => !known.has(identity(question)) && (question.file === undefined || !read.has(question.file)))
+    const merged = [...kept, ...open].sort((a, b) => numberOf(a) - numberOf(b))
+    const told = [...(before.notices ?? []), ...renamed.map(renumberNotice)]
+    const knownOld = [...(before.renamed ?? []), ...renamed].filter(entry => merged.some(question => question.id === entry.to && question.worktree === entry.worktree))
+    const next = Math.max(before.next, top + 1, ...held.map(question => numberOf(question) + 1))
+    const book = { next, open: merged, ...(told.length > 0 ? { notices: told } : {}), ...(knownOld.length > 0 ? { renamed: knownOld } : {}) }
+
+    for (const entry of renamed) $.ui.toast(renumberNotice(entry))
+
+    if (JSON.stringify(book) !== JSON.stringify(before)) await update($, questions, () => book)
+
+    return failures
+  })
 }

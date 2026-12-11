@@ -1,20 +1,26 @@
 import { slug } from '../view/inbox'
-import { PANE, type TestEngine } from './fixtures'
+import { PANE, runWork, type TestEngine } from './fixtures'
 
 /** A mounted Needs you tab. */
 export type InboxUi = Awaited<ReturnType<typeof openInbox>>
 
+/** Asks a question through the tool; what the tool answers. */
 export async function ask($: TestEngine, question: string, extra: Record<string, unknown> = {}) {
-  await $.tool.call({ tool: 'mcp__workflow__ask_user', question, ...extra })
+  return $.tool.call({ tool: 'mcp__workflow__ask_user', question, ...extra })
+}
+
+/** Closes a question through the tool; what the tool answers. */
+export async function close($: TestEngine, id: string, extra: Record<string, unknown> = {}) {
+  return $.tool.call({ tool: 'mcp__workflow__close_question', id, ...extra })
+}
+
+/** Every text drawn on the tab, one per line. */
+export async function shownText(ui: InboxUi): Promise<string> {
+  return (await ui.findAll({ type: 'Text' })).map(text => text.text).join('\n')
 }
 
 export async function openInbox($: TestEngine) {
-  await $.command.run({
-    command: 'work',
-    args: 'inbox',
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: true, columns: 160 },
-  })
+  await runWork($, 'inbox')
 
   return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you' } })
 }

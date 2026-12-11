@@ -17,7 +17,7 @@ export class CliError extends Error {
 /** A pull request together with the branch it was opened from. */
 export type BranchPullRequest = { branch: string; pullRequest: PullRequest }
 
-export async function runJson<T>($: EngineInterface, argv: readonly string[], cwd?: string): Promise<T> {
+async function runChecked($: EngineInterface, argv: readonly string[], cwd?: string): Promise<string> {
   const command = argv.slice(0, 2).join(' ')
   let result
 
@@ -27,15 +27,29 @@ export async function runJson<T>($: EngineInterface, argv: readonly string[], cw
     throw new CliError(command, 'could not start')
   }
 
-  if (result.exitCode !== 0) {
-    throw new CliError(command, result.stderr.trim().split('\n')[0] || `exit ${result.exitCode}`)
+  if (result.exitCode !== 0 || result.isStdoutTruncated) {
+    throw new CliError(command, result.stderr.trim().split('\n')[0] || (result.isStdoutTruncated ? 'printed too much' : `exit ${result.exitCode}`))
   }
 
+  return result.stdout
+}
+
+export async function runJson<T>($: EngineInterface, argv: readonly string[], cwd?: string): Promise<T> {
+  const stdout = await runChecked($, argv, cwd)
+
   try {
-    return JSON.parse(result.stdout) as T
+    return JSON.parse(stdout) as T
   } catch {
-    throw new CliError(command, 'printed something other than JSON')
+    throw new CliError(argv.slice(0, 2).join(' '), 'printed something other than JSON')
   }
+}
+
+/** The non-empty lines a command prints; rejects with a CliError carrying its first stderr line when it fails or prints too much. */
+export async function runLines($: EngineInterface, argv: readonly string[], cwd?: string): Promise<string[]> {
+  return (await runChecked($, argv, cwd))
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line !== '')
 }
 
 export async function succeeds($: EngineInterface, argv: readonly string[], cwd?: string): Promise<boolean> {

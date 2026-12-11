@@ -1,4 +1,4 @@
-import type { QuestionBook } from '../../../types'
+import type { Question, QuestionBook } from '../../../types'
 import type { DecisionKind } from '../decisions'
 import { gateKey, reviewKey } from '../decisions'
 import type { ReviewResult } from '../records'
@@ -22,7 +22,8 @@ export type InboxItem = {
   shorthands: string[]
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string
-  questionId: string | null
+  /** The agent's question this item answers: its id and the worktree it is about. */
+  question: { id: string; worktree: string | null } | null
   settles: Settles | null
 }
 
@@ -36,6 +37,16 @@ const SHORTHANDS: Record<InboxKind, readonly string[]> = {
 }
 
 const answered = new Set<string>()
+
+/** Why a question is only in memory, in the words the tab and the agent's reply share. */
+export function unsavedNote(question: Question): string {
+  return question.unsaved === undefined ? 'not saved: lost if the session restarts' : `not saved: ${question.unsaved}; lost if the session restarts`
+}
+
+/** The key of a question's item: its worktree and id, since two worktrees can each hold a `Q4`. */
+export function questionKey({ worktree, id }: Pick<Question, 'worktree' | 'id'>): string {
+  return worktree === null ? `q:${id}` : `q:${worktree}:${id}`
+}
 
 /** Hides an item whose answer was sent and that nothing records, until the session's next load. */
 export function markAnswered(key: string) {
@@ -71,7 +82,7 @@ function manualItems(checkout: Checkout, branch: string): InboxItem[] {
     detail: `${result.by} on ${branch} needs your call${staleNote}`,
     shorthands: [...SHORTHANDS.manual],
     prompt: `Review finding ${result.id}${where(result)} in ${branch} ("${result.text}")`,
-    questionId: null,
+    question: null,
     settles: {
       worktree: checkout.path,
       branch: checkout.branch,
@@ -97,7 +108,7 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
     detail: `gate of ${branch}: fix, defer or reject`,
     shorthands: [...SHORTHANDS.decision],
     prompt: `Gate row ${row.id} in ${branch} ("${row.finding}")`,
-    questionId: null,
+    question: null,
     settles: {
       worktree: checkout.path,
       branch: checkout.branch,
@@ -121,7 +132,7 @@ function planItems(checkout: Checkout): InboxItem[] {
     detail: `open question in plan ${slug}`,
     shorthands: [],
     prompt: `Open question in plan ${slug} ("${question}")`,
-    questionId: null,
+    question: null,
     settles: null,
   }))
 }
@@ -141,7 +152,7 @@ function approvalItems(): InboxItem[] {
     detail: item.draft ?? (item.files.length > 0 ? `files: ${item.files.join(', ')}` : 'awaiting your approval'),
     shorthands: [...SHORTHANDS.approval],
     prompt: `Pending ${item.kind} for #${item.number} (${item.summary})`,
-    questionId: null,
+    question: null,
     settles: null,
   }))
 }
@@ -149,14 +160,14 @@ function approvalItems(): InboxItem[] {
 /** Everything that waits on the person, agents' questions first. */
 export function collectInbox(book: QuestionBook): InboxItem[] {
   const asked: InboxItem[] = book.open.map(question => ({
-    key: `q:${question.id}`,
+    key: questionKey(question),
     kind: 'question',
     branch: branchOf(question.worktree),
     title: `${question.id} ${relativeTo(question.worktree, question.text)}`,
-    detail: relativeTo(question.worktree, question.context),
+    detail: [relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '),
     shorthands: question.options,
     prompt: `${question.id} ("${question.text}")`,
-    questionId: question.id,
+    question: { id: question.id, worktree: question.worktree },
     settles: null,
   }))
   const items = [...asked, ...approvalItems(), ...board.checkouts.flatMap(checkoutItems)].filter(item => !answered.has(item.key))

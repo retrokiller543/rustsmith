@@ -8,10 +8,24 @@ export type Question = {
   /** Answers the agent offers; the person may also write their own. */
   options: string[]
   askedAt: number
+  /** The project file it is written to; absent while it lives in memory only. */
+  file?: string
+  /** Why writing it to a file failed, while it lives in memory only. */
+  unsaved?: string
 }
 
+/** A held question that was given a new number when it was saved, because its own was taken in the file. */
+export type Renumbered = { worktree: string | null; from: string; to: string }
+
 /** The open questions of the session and the next question number. */
-export type QuestionBook = { next: number; open: Question[] }
+export type QuestionBook = {
+  next: number
+  open: Question[]
+  /** What the agent has to be told in its next reply, such as a question that was given a new number. */
+  notices?: string[]
+  /** Questions the agent still knows by their old number, so a close by it is refused until the new one is closed. */
+  renamed?: Renumbered[]
+}
 
 /** An answer the person wrote in the Needs you tab and has not sent yet, keyed by the item it answers. */
 export type Draft = { key: string; answer: string }

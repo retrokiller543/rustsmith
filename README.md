@@ -153,6 +153,16 @@ already waiting when the session starts or reloads is listed without a notificat
 `mcp__workflow__ask_user` to leave a question there without stopping. They keep working on what
 doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters.
 
+A question asked with a worktree on a branch is also written to the project, untracked: to
+`.tasks/<branch>/questions.md` in that worktree (the branch name with `/` as `+`), and `.tasks/` is
+added to the repository's `info/exclude` first, so it never shows up in `git status`. It is back in
+**Needs you** after a restart or in another session. Sending an answer adds an `Answered:` line
+under it, and `close_question` adds `Closed:` with its `reason`; the bullet is never deleted. The
+file goes away with its worktree, and a session removes the `questions.md` of every branch that no
+longer exists once, the first time it sees the checkout; nothing else in `.tasks/` is touched. A
+question asked without a worktree, on a detached HEAD, or whose file cannot be written (also when
+`.tasks/` cannot be excluded) lives in memory only and shows as "not saved".
+
 Answers wait in the tab until you press **Send**, so ten answers reach the agent as one message.
 **Let the agent decide** is the one-shot alternative: it sends the answers you drafted and hands every other open
 item to the agent, to decide from what it knows of the project and your past answers in

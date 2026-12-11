@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Draft } from '../../../types'
 import type { Decision } from '../decisions'
+import { messageOf } from '../errors'
 import { recordDecisions } from '../decisions'
 import type { InboxItem, Settles } from './collect'
 import { markAnswered } from './collect'
@@ -52,12 +53,19 @@ function decisionOf(settles: Settles, answer: string, at: string): Decision {
 /** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree. */
 export async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string }[]) {
   const at = new Date(await $.clock.now()).toISOString()
+  const unsaved: string[] = []
   const byWorktree = new Map<string, { branch: string | null; decisions: Decision[] }>()
 
   for (const { item, answer } of pairs) {
     markAnswered(item.key)
 
-    if (item.questionId !== null) await closeQuestion($, item.questionId)
+    if (item.question !== null) {
+      const { id, worktree } = item.question
+
+      await closeQuestion($, id, { word: 'Answered', text: answer }, { worktree }).catch((error: unknown) => {
+        unsaved.push(`${id} answered, but its questions file could not be updated: ${messageOf(error)}`)
+      })
+    }
 
     if (item.settles === null) continue
 
@@ -68,6 +76,8 @@ export async function settle($: EngineInterface, pairs: readonly { item: InboxIt
   }
 
   for (const [worktree, { branch, decisions }] of byWorktree) await recordDecisions($, worktree, branch, decisions)
+
+  if (unsaved.length > 0) $.ui.toast(unsaved.join('\n'))
 }
 
 /**

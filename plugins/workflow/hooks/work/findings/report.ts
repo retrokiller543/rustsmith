@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Decision } from '../decisions'
 import { readDecisions } from '../decisions'
 import { capture, readJson, recordsDir, writeRecord } from '../record-files'
+import { queue } from '../queue'
 import { fingerprint } from '../records'
 import { checkoutAt } from '../state'
 import type { Report, ReviewFile } from './model'
@@ -20,7 +21,7 @@ const RECORD = 'review.json'
 
 const reviewers = new Map<string, Reviewer>()
 
-let writing: Promise<unknown> = Promise.resolve()
+const serially = queue()
 
 export function isReviewer(subagentType: string): boolean {
   return REVIEWER_NAME.test(subagentType)
@@ -40,14 +41,6 @@ export function decidedNote(decisions: readonly Decision[]): string | null {
     'Already decided by the user; report these PASS, not MANUAL:',
     ...decided.map(decision => `- ${decision.id}${decision.subject === '' ? '' : ` ${decision.subject}`}: "${decision.answer}"`),
   ].join('\n')
-}
-
-function serially<T>(work: () => Promise<T>): Promise<T> {
-  const run = writing.then(work)
-
-  writing = run.catch(() => undefined)
-
-  return run
 }
 
 async function rootOf($: EngineInterface, path: string): Promise<string | null> {

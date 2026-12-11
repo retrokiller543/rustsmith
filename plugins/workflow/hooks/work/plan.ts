@@ -35,7 +35,7 @@ function prose(text: string): string {
 }
 
 /** Each bullet of a section as one line, with the indented lines below it (wrapped text, nested lists) joined on. */
-function bullets(section: string): string[] {
+export function bullets(section: string): string[] {
   const found: string[][] = []
   let indent: number | null = null
   let isOpen = false
@@ -58,11 +58,19 @@ function bullets(section: string): string[] {
   return found.map(lines => lines.map(line => line.trim()).join(' '))
 }
 
+/** The text under `## Open questions`, without fenced code blocks; empty when the heading is missing. */
+export function questionSection(text: string): string {
+  return QUESTIONS.exec(prose(text))?.[1] ?? ''
+}
+
+/** Every bullet under `## Open questions`, answered or not, each as one line. */
+export function questionBullets(text: string): string[] {
+  return bullets(questionSection(text))
+}
+
 /** The bullets under `## Open questions` that are neither "None", struck through, nor marked `Answered:`. */
 export function openQuestions(text: string): string[] {
-  const section = QUESTIONS.exec(prose(text))?.[1] ?? ''
-
-  return bullets(section).filter(question => !SETTLED.test(question))
+  return questionBullets(text).filter(question => !SETTLED.test(question))
 }
 
 /** The lines right below a task line that are indented past it and are not task lines: where its fields may wrap. */

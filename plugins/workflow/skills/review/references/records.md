@@ -26,8 +26,13 @@ code moved on:
 
 ```bash
 git rev-parse HEAD
-{ git diff HEAD --binary; git ls-files --others --exclude-standard; } | shasum -a 256 | cut -d' ' -f1
+{ git diff HEAD --binary -- . ':(exclude).tasks/'
+  git ls-files --others --exclude-standard -- . ':(exclude).tasks/'
+} | shasum -a 256 | cut -d' ' -f1
 ```
+
+The exclude keeps `.tasks/` out of the fingerprint, even before `info/exclude` lists it: the `/work`
+mod writes its questions files there while a review or gate is open, and that must not make either stale.
 
 The first is `head`, the second `fingerprint`. A record whose `head` or `fingerprint` no
 longer matches the worktree is stale.

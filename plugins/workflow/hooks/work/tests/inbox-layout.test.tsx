@@ -1,14 +1,15 @@
 import { expect, test } from 'claude-code/testing'
 
+import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
-import { fakeHost, NO_FORGE, PANE, startSession, TREE, type TestEngine } from './fixtures'
+import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, startSession, TREE, type TestEngine } from './fixtures'
 import { ask, openInbox, titles } from './inbox-kit'
 
-const HOST = { commands: NO_FORGE }
+const HOST = { commands: { ...NO_FORGE, ...COMMON_DIR_REPLY } }
 const CONTEXT = `Plan: ${TREE}/docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.`
 const SHORT_CONTEXT = 'Plan: docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.'
 const OPTIONS = ['Approve, start T1', 'Hold for now', 'Changes needed (say which)']
-const ID = slug('q:Q1')
+const ID = slug(questionKey({ worktree: TREE, id: 'Q1' }))
 
 async function narrowTab($: TestEngine) {
   await (await openInbox($)).unmount()
@@ -51,7 +52,7 @@ test('Send is there before anything is answered, and handing over to the agent c
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([])
 
-  await ui.press({ key: `short-${ID}-2` })
+  await ui.press({ key: `short-${slug(questionKey({ worktree: null, id: 'Q1' }))}-2` })
   expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label).slice(-3)).toEqual([
     'Send 1 answer',
     'Discard',

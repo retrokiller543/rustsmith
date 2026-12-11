@@ -2,16 +2,18 @@ import { read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import type { Draft, QuestionBook } from '../../../types'
+import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
+import { checkoutAt } from '../state'
 import { drawInbox } from '../view/inbox'
 import { EMPTY_DRAFTS, discardDrafts, sendAnswers, setDraft } from './answers'
-import { collectInbox } from './collect'
+import { collectInbox, unsavedNote } from './collect'
 import { readExpanded, toggleExpanded } from './expanded'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
-import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions } from './questions'
+import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions, takeNotices, text } from './questions'
 
 export const INBOX_PANE = 'workflow-inbox'
 
@@ -58,6 +60,22 @@ async function refreshAfter($: EngineInterface) {
   await noticeInbox($)
 }
 
+/** Looks the question's worktree up when no refresh has found it yet; why that failed, when it did. */
+async function findWorktree($: EngineInterface, input: Record<string, unknown>): Promise<string | undefined> {
+  const worktree = text(input.worktree)
+
+  if (worktree === '' || checkoutAt(worktree) !== null) return undefined
+
+  return refreshLocal($).then(() => undefined, (error: unknown) => messageOf(error))
+}
+
+/** Notices what is new for the person, finds the question's worktree and records the question. */
+async function recordAsk($: EngineInterface, input: Record<string, unknown>) {
+  await noticeInbox($)
+
+  return askQuestion($, input, await findWorktree($, input))
+}
+
 async function send($: EngineInterface, isYolo: boolean) {
   const items = collectInbox(await readQuestions($))
 
@@ -67,23 +85,23 @@ async function send($: EngineInterface, isYolo: boolean) {
 
 export function registerInboxHooks(on: On) {
   on('tool.run', { tool: ASK_NAME }, async ($, e) => {
-    await noticeInbox($)
-
-    const question = await askQuestion($, e as Record<string, unknown>)
+    const question = await recordAsk($, e as Record<string, unknown>)
 
     if (question === null) return { deny: 'ask_user needs a question.' }
 
     await noticeInbox($)
 
-    return reply(`Asked as ${question.id}; the person was notified. Carry on with what does not depend on it.`)
-  }).catch(() => ({ deny: 'ask_user could not record the question; ask it in the chat instead.' }))
+    return reply(`Asked as ${question.id}; the person was notified.${question.file === undefined ? ` It is ${unsavedNote(question)}.` : ''} Carry on with what does not depend on it.${await takeNotices($)}`)
+  }).catch(($, e, next) => ({ deny: `ask_user could not record the question: ${next.error.message}; ask it in the chat instead.` }))
 
   on('tool.run', { tool: CLOSE_NAME }, async ($, e) => {
-    const id = typeof e.id === 'string' ? e.id : ''
-    const wasOpen = await closeQuestion($, id)
+    const id = text(e.id)
+    const reason = text(e.reason) || 'no longer matters'
+    const worktree = text(e.worktree) || undefined
+    const wasOpen = await closeQuestion($, id, { word: 'Closed', text: reason }, { worktree, byAgent: true })
 
-    return reply(wasOpen ? `${id} closed.` : `${id} was not open.`)
-  }).catch(() => ({ deny: 'close_question failed; the question stays on the tab.' }))
+    return reply(`${wasOpen ? `${id} closed.` : `${id} was not open.`}${await takeNotices($)}`)
+  }).catch(($, e, next) => ({ deny: `close_question failed: ${next.error.message} The question stays on the tab.` }))
 
   on('tool.run', { tool: REPORT_NAME }, async ($, e) => {
     await noticeInbox($)
