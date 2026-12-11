@@ -11,6 +11,7 @@ const gate = (overrides: Partial<GateFile>): GateFile => ({
   branch: 'feat/42-tz',
   head: 'abc1234def',
   fingerprint: 'fp',
+  tree: null,
   at: '2026-12-10T16:55:00.000Z',
   issue: '#42',
   state: 'fixing',

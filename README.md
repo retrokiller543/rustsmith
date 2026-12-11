@@ -98,12 +98,13 @@ A grant only lets through plain commands of its action, repository and target (`
 forms). Merges, force pushes, amended commits, closing, deleting, resolving threads and pushes
 or commits to protected branches are never grantable. `/grants` opens a pane with each grant,
 its recent uses and a button to revoke it.
+`open_pr` runs without asking only under a session `open-pr` grant for its branch, which also covers the push it makes; a `once` grant still asks.
 The full rules are in `forge:grant`.
 
 ## Workflow plugin
 
 `workflow` moves a change through plan → implement → review without committing anything; commit,
-push and pull request stay with you.
+push and pull request stay with you (`open_pr` asks before it pushes and opens one).
 
 Implementer subagents come in three tiers. `workflow:orchestrate` picks the lowest tier that can
 build a brief without guessing:
@@ -140,7 +141,7 @@ that has focus.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
-| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`, and **Ready to ship** for a worktree whose gate passed on its current files and whose branch has no open pull request (Commit, push and open the PR · Commit only · Not yet; Push and open the PR · Not yet once committed; never decided by Let the agent decide). Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
 | **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
 | **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
 | **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
@@ -148,7 +149,7 @@ that has focus.
 The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in
 `<worktree>/.tasks/<branch>/` (see `skills/review/references/records.md`). A record whose commit
 or working-tree fingerprint no longer matches the worktree is marked stale, so a review never
-looks current after the code moved on.
+looks current after the code moved on. A gate also stays current after you commit exactly the files it passed on: it records their git tree.
 
 Each new item in **Needs you** raises a push notification, and a toast inside the session. What is
 already waiting when the session starts or reloads is listed without a notification. Agents call
@@ -182,6 +183,8 @@ knows what waits. It never asks them itself, and the Tasks tab shows the plan's 
 waiting on you until you answer. Only `[manual]` rules become questions: a `[review]` rule is
 PASS or FAIL, and a verdict that rests on an assumption is a FAIL that states it.
 
+`mcp__workflow__open_pr` opens a worktree's pull request in one step. The lead gives the title, what and why, the changes, acceptance criteria, notes, the issues it closes or refers to, the base and whether it is a draft; each field is kept to one line. The mod refuses a protected branch, uncommitted changes (`.tasks/` aside), a gate the gate tool did not write or that is not `pass` on the current files, a base on `origin` the branch has no commits over, a branch that already has an open pull request, and a call from an implementer. Otherwise it adds Verification from `review.json`'s tools and the gate's counts, the deferred gate rows under Notes, the code-line count (`git diff --numstat origin/<base>...HEAD` without Markdown, `docs/`, tests, snapshots and lockfiles) and the `Closes`/`Refs` lines, and shows you the exact title and body to approve. It then runs `git push -u origin <branch>` and `gh pr create` with the body on stdin, or `tea pulls create` with a `WIP: ` title for a draft, never through a shell; if anything changed between your approval and the run, it opens nothing. When the base is another open pull request's branch on GitHub it says to register the stack with `using-github-stacks`. It never commits.
+
 When more than one worktree, a pull request, a running implementer or a review record exists, a
 one-line summary also shows above the prompt, counting failing and open reviews.
 
@@ -195,7 +198,7 @@ The forge is picked from `origin`. For `github.com`, or any host `gh auth status
 the sidebar reads through `gh pr list --author @me`. For a host matching a `tea logins list` entry,
 by web URL or SSH host, it reads through `tea api`. Pull requests refresh every two minutes, and
 right after a turn that pushed or ran a `gh pr`, `tea pulls` or `fj pr` command. Local state
-refreshes every 15 seconds. Nothing is ever written to the forge.
+refreshes every 15 seconds. The sidebar writes nothing to the forge; only `open_pr` does, after you approve it or under your `open-pr` grant.
 
 ### Watching a pull request
 

@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { isRecord } from '../record-files'
 import type { Ledger, WatchRequest, WatchTarget } from './model'
 
 const DIR = 'workflow-watch'
@@ -23,10 +24,6 @@ async function readJson($: EngineInterface, path: string): Promise<unknown> {
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readTarget(raw: unknown): WatchTarget | null {

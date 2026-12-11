@@ -19,6 +19,9 @@ check; everything else still asks.
 | `open-pr` | `branch [<name>]` | `gh pr create`, `tea pulls create` from that branch |
 | `create-issue` | `repo` | `gh issue create`, `tea issues create` |
 
+The `/work` mod's `open_pr` tool honours only a `session` `open-pr` grant for its branch; it covers the push `open_pr`
+makes, and a `once` grant still asks.
+
 `watched` means every pull request the `workflow` watcher follows in this session, as its
 watch file lists them when the command runs. Targets default to the current checkout's
 origin and branch.

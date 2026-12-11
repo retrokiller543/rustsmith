@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { BranchPullRequest } from './cli'
 import { runJson, succeeds } from './cli'
-import type { Origin } from './origin'
+import { originName, type Origin } from './origin'
 import type { CiState, ReviewState } from './state'
 
 const PUBLIC_HOST = 'github.com'
@@ -56,7 +56,7 @@ export async function isGitHub($: EngineInterface, host: string): Promise<boolea
 }
 
 export async function readGitHub($: EngineInterface, origin: Origin): Promise<BranchPullRequest[]> {
-  const repo = `${origin.host}/${origin.owner}/${origin.repo}`
+  const repo = originName(origin)
   const argv = ['gh', 'pr', 'list', '--repo', repo, '--author', '@me', '--state', 'all']
   const raws = await runJson<GitHubPullRequest[]>($, [
     ...argv,

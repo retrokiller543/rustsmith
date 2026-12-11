@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Decision } from '../decisions'
 import { readDecisions } from '../decisions'
-import { capture, foreignWorktree, readJson, recordsDir, writeRecord } from '../record-files'
+import { captureLine, foreignWorktree, headOf, readJson, recordsDir, writeRecord } from '../record-files'
 import { queue } from '../queue'
 import { fingerprint } from '../records'
 import { checkoutAt } from '../state'
@@ -48,7 +48,7 @@ export async function rootOf($: EngineInterface, path: string): Promise<string |
 
   if (known !== undefined) return known
 
-  return (await capture($, ['git', 'rev-parse', '--show-toplevel'], path))?.trim() || null
+  return await captureLine($, ['git', 'rev-parse', '--show-toplevel'], path)
 }
 
 export async function branchOf($: EngineInterface, worktree: string): Promise<string | null> {
@@ -56,12 +56,12 @@ export async function branchOf($: EngineInterface, worktree: string): Promise<st
 
   if (known !== null) return known.branch
 
-  return (await capture($, ['git', 'branch', '--show-current'], worktree))?.trim() || null
+  return await captureLine($, ['git', 'branch', '--show-current'], worktree)
 }
 
 async function land($: EngineInterface, report: Report, worktree: string): Promise<Landed> {
   const branch = await branchOf($, worktree)
-  const head = (await capture($, ['git', 'rev-parse', 'HEAD'], worktree))?.trim() || null
+  const head = await headOf($, worktree)
   const print = await fingerprint($, worktree)
   const at = new Date(await $.clock.now()).toISOString()
   const decisions = await readDecisions($, worktree, branch)

@@ -10,6 +10,7 @@ import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
+import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
 import { checkoutIn, forgetFinishedRuns, isImplementer, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { drawBand, isBandWanted } from './view/band'
@@ -83,6 +84,7 @@ export const register: Register = on => {
     startTimers($)
     await registerInboxTools($).catch(registrationFailed($, 'Needs you'))
     await registerGateTool($).catch(registrationFailed($, 'gate'))
+    await registerShipTool($).catch(registrationFailed($, 'pull request'))
 
     return result
   }).catch(($, e, next) => next(e))
@@ -163,6 +165,7 @@ export const register: Register = on => {
 
   registerInboxHooks(on)
   registerGateHooks(on)
+  registerShipHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, async ($, e) => drawReview($.ui.resolve(e), await readExpanded($), key => void toggleExpanded($, key)))
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))

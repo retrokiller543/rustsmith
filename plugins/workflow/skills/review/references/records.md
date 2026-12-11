@@ -32,6 +32,18 @@ git rev-parse HEAD
 } | shasum -a 256 | cut -d' ' -f1
 ```
 
+The reviewed tree, which `open` and `verify` write into `gate.json` as `tree`, comes from a
+temporary index beside the worktree's own, so the real index is not changed:
+
+```bash
+index=$(git rev-parse --path-format=absolute --git-path workflow-gate.index)
+git read-tree -m --index-output="$index" HEAD
+GIT_INDEX_FILE="$index" git add -A -- .
+GIT_INDEX_FILE="$index" git rm -r -q --cached --ignore-unmatch -- .tasks
+GIT_INDEX_FILE="$index" git write-tree
+rm -f "$index"
+```
+
 The exclude keeps `.tasks/` out of the fingerprint, even before `info/exclude` lists it: the `/work`
 mod writes its questions files there while a review or gate is open, and that must not make either stale.
 
@@ -93,6 +105,7 @@ rows in **Needs you** and hides no manual review line there.
   "branch": "feat/sync/42-retry-uploads",
   "head": "3f2c9e1…",
   "fingerprint": "77ac…",
+  "tree": "9c1e…",
   "at": "2026-12-10T16:55:00Z",
   "issue": "#42",
   "state": "fixing",
@@ -107,6 +120,11 @@ rows in **Needs you** and hides no manual review line there.
 - `head`, `fingerprint`: the worktree as the last `open` or `verify` saw it; `decide`
   and `fixing` keep them. A `code` gate closes only while the worktree still matches
   them and its review is current.
+- `tree`: the git tree of the reviewed files, the worktree as `git add -A` would stage it
+  without `.tasks/`, written with `head` and `fingerprint` by `open` and `verify`; null when
+  git could not write it and on older gates. A gate also counts as current while the worktree
+  is clean and `HEAD^{tree}` equals `tree`, so committing exactly what was reviewed keeps it
+  current.
 - `issue`: one line.
 - `state`: `ledger` (rows written, decisions outstanding), `fixing`, `verifying`, `pass`
   or `blocked`.

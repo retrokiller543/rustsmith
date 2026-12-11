@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Decision } from './decisions'
 import { readDecisions } from './decisions'
-import { capture, parseJson, readJson, recordsDir } from './record-files'
+import { capture, captureLine, isRecord, parseJson, readJson, recordsDir } from './record-files'
 
 /** How one rule or tool finding of a review came out. */
 export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked'
@@ -59,6 +59,8 @@ export type GateRow = {
 export type GateRecord = {
   head: string
   fingerprint: string
+  /** The git tree of the files the gate reviewed; null when git could not write it, or on a gate written before trees were stamped. */
+  tree: string | null
   at: string
   kind: 'code' | 'plan'
   issue: string | null
@@ -85,10 +87,6 @@ export const DISPOSITIONS: readonly Disposition[] = ['fixed', 'incorporated', 'd
 export const VERIFICATIONS: readonly Verification[] = ['resolved', 'partially-resolved', 'not-addressed']
 const VERDICTS: readonly ReviewRecord['verdict'][] = ['clear', 'failing', 'empty']
 const GATE_STATES: readonly GateState[] = ['ledger', 'fixing', 'verifying', 'pass', 'blocked']
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value : ''
@@ -158,6 +156,7 @@ export function parseGate(raw: unknown): GateRecord | null {
   return {
     head: text(raw.head),
     fingerprint: text(raw.fingerprint),
+    tree: typeof raw.tree === 'string' && raw.tree !== '' ? raw.tree : null,
     at: text(raw.at),
     kind: raw.kind === 'plan' ? 'plan' : 'code',
     issue: typeof raw.issue === 'string' ? raw.issue : null,
@@ -181,7 +180,7 @@ export async function readGate($: EngineInterface, path: string): Promise<ReadGa
 }
 
 /** Pathspecs that keep `.tasks/`, where the mod writes its questions files and the skills their records, out of the fingerprint, even before `info/exclude` has it. */
-const FINGERPRINT_PATHS = ['--', '.', ':(exclude).tasks/']
+export const FINGERPRINT_PATHS = ['--', '.', ':(exclude).tasks/']
 
 /** The worktree's fingerprint as `records.md` defines it: SHA-256 of the binary diff against HEAD followed by the untracked file list, both without `.tasks/`. */
 export async function fingerprint($: EngineInterface, worktree: string): Promise<string | null> {
@@ -201,18 +200,35 @@ function freshnessOf(record: { head: string; fingerprint: string }, head: string
   return record.fingerprint === print ? 'current' : 'stale'
 }
 
+/** A gate's freshness: as `freshnessOf`, but a gate stamped with a tree also stays current once the reviewed files are committed, that is while the worktree is clean (`print` is `cleanPrint`) and `headTree` is the stamped tree. */
+export function gateFreshness(
+  gate: Pick<GateRecord, 'head' | 'fingerprint' | 'tree'>,
+  head: string | null,
+  print: string | null,
+  headTree: string | null,
+  cleanPrint: string,
+): Freshness {
+  if (gate.tree === null || head === null || gate.head === head) return freshnessOf(gate, head, print)
+
+  if (print === null || headTree === null) return 'unknown'
+
+  return print === cleanPrint && headTree === gate.tree ? 'current' : 'stale'
+}
+
 /** Reads a worktree's review and gate records and checks each against the worktree as it is now. */
 export async function readRecords($: EngineInterface, worktree: string, branch: string | null, head: string | null): Promise<Records> {
   const dir = recordsDir(worktree, branch)
   const review = parseReview(await readJson($, `${dir}/review.json`))
   const read = await readGate($, `${dir}/gate.json`)
   const gate = read?.gate ?? null
-  const needsPrint = [review, gate].some(record => record !== null && record.head === head)
+  const isMoved = gate !== null && gate.tree !== null && head !== null && gate.head !== head
+  const needsPrint = isMoved || [review, gate].some(record => record !== null && record.head === head)
   const print = needsPrint ? await fingerprint($, worktree) : null
+  const headTree = isMoved ? await captureLine($, ['git', 'rev-parse', 'HEAD^{tree}'], worktree) : null
 
   return {
     review: review === null ? null : { ...review, freshness: freshnessOf(review, head, print) },
-    gate: gate === null || read === null ? null : { ...gate, freshness: freshnessOf(gate, head, print), digest: read.digest },
+    gate: gate === null || read === null ? null : { ...gate, freshness: gateFreshness(gate, head, print, headTree, await sha256Hex('')), digest: read.digest },
     decisions: await readDecisions($, worktree, branch),
   }
 }

@@ -96,3 +96,6 @@ to you needs your `reason`; a row with no answer yet is refused.
 
 **pass** or **blocked** (also the final `state`), the counts
 (fixed · deferred · rejected), and the ledger path the tool reported.
+
+The gate records the git tree of the files it passed on, so committing exactly those files
+keeps it current for `open_pr` and **Ready to ship**.

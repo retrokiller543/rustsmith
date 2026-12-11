@@ -17,6 +17,11 @@ function splitPath(host: string, path: string): Origin | null {
   return { host: host.toLowerCase(), owner, repo }
 }
 
+/** `host/owner/repo` as `parseOrigin` read it (the host lowercased, the owner and repo as written); compare names in lowercase. */
+export function originName(origin: Origin): string {
+  return `${origin.host}/${origin.owner}/${origin.repo}`
+}
+
 export function parseOrigin(url: string): Origin | null {
   const trimmed = url.trim()
   const scp = SCP_LIKE.exec(trimmed)

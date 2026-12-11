@@ -8,7 +8,7 @@ import { text } from '../inbox/questions'
 import { refreshLocal } from '../local'
 import { hasLineBreak } from '../one-line'
 import { queue } from '../queue'
-import { capture, foreignWorktree, readJson, recordsDir, recordText, writeRecordText, writeWhole } from '../record-files'
+import { foreignWorktree, headOf, readJson, recordsDir, recordText, writeRecordText, writeWhole } from '../record-files'
 import { DISPOSITIONS, FINDING_STATUSES, fingerprint, readGate, sha256Hex, VERIFICATIONS, type GateRecord } from '../records'
 import { checkoutAt } from '../state'
 import { closeLedger, decide, startFixing } from './decide'
@@ -16,6 +16,7 @@ import { GATE_RECORD, gateDigestIn, keepGateDigest } from './digest'
 import { ledgerFileName, ledgerSummary, renderLedger } from './markdown'
 import { choices, GATE_ACTIONS, isOpenGate, type GateAction, type GateFile, type GateFinding, type GateStep, type Verdict } from './model'
 import { findingsOf, openLedger } from './open'
+import { reviewedTree } from './tree'
 import { verify } from './verify'
 
 export const GATE_TOOL = 'gate'
@@ -177,7 +178,7 @@ async function currentGate($: EngineInterface, action: GateAction, at: Where, di
 
 async function run($: EngineInterface, action: GateAction, input: Record<string, unknown>, worktree: string, repo: string): Promise<GateReply> {
   const branch = await branchOf($, worktree)
-  const head = (await capture($, ['git', 'rev-parse', 'HEAD'], worktree))?.trim() || null
+  const head = await headOf($, worktree)
   const print = await fingerprint($, worktree)
   const dir = recordsDir(worktree, branch)
 
@@ -201,6 +202,7 @@ async function run($: EngineInterface, action: GateAction, input: Record<string,
     branch,
     head: isReviewed ? head : gate.head,
     fingerprint: isReviewed ? print : gate.fingerprint,
+    tree: isReviewed ? await reviewedTree($, worktree) : gate.tree,
     at: new Date(await $.clock.now()).toISOString(),
   }
   const ledgerPath = `${dir}/${ledgerFileName(written.kind)}`
@@ -214,7 +216,7 @@ async function run($: EngineInterface, action: GateAction, input: Record<string,
 }
 
 /** The main worktree of a worktree's repository, which keys the mod's store, as the board lists it; the board is refreshed once when it does not list the worktree yet. Why it cannot be named, else. */
-async function repoOf($: EngineInterface, worktree: string): Promise<{ repo: string } | { reason: string }> {
+export async function repoOf($: EngineInterface, worktree: string): Promise<{ repo: string } | { reason: string }> {
   const failure = checkoutAt(worktree) === null ? await refreshLocal($).then(() => null, (error: unknown) => messageOf(error)) : null
   const repo = checkoutAt(worktree)?.repo
 

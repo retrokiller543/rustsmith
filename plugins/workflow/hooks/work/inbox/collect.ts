@@ -7,11 +7,12 @@ import { isOpenGate, sameFinding } from '../gate/model'
 import { oneLine, plain } from '../one-line'
 import { splitQuestion } from '../plan'
 import type { ReviewResult } from '../records'
+import { isProtected } from '../ship/refusals'
 import type { Checkout } from '../state'
 import { board } from '../state'
 
-/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, or a watch draft awaiting approval. */
-export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval'
+/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, or a branch whose gate passed and that has no pull request yet. */
+export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ship'
 
 /** What one decision is about: its key, the rule or row id, the file or finding, and the question asked. */
 export type Subject = { key: string; id: string; subject: string; question: string }
@@ -39,14 +40,16 @@ export type InboxItem = {
   settles: Settles | null
 }
 
-const KIND_ORDER: readonly InboxKind[] = ['question', 'approval', 'decision', 'manual', 'plan']
+const KIND_ORDER: readonly InboxKind[] = ['question', 'approval', 'decision', 'manual', 'plan', 'ship']
 const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   question: [],
   manual: ['fix it', 'ignore'],
   decision: ['fix it', 'defer', 'reject'],
   plan: [],
   approval: ['approve', 'skip'],
+  ship: ['Commit, push and open the PR', 'Commit only', 'Not yet'],
 }
+const COMMITTED_SHORTHANDS = ['Push and open the PR', 'Not yet']
 
 const answered = new Set<string>()
 
@@ -169,10 +172,46 @@ function planItems(checkout: Checkout): InboxItem[] {
   })
 }
 
+/** The branch of a checkout whose gate passed on the files as they are, with no pull request yet (none open, and none merged or closed at the current head), and which is not protected: one item to commit, push and open it. */
+function shipItems(checkout: Checkout): InboxItem[] {
+  const gate = writtenGate(checkout)
+  const pull = board.pullRequests.get(checkout.path)
+  const branch = checkout.branch
+  const deferred = gate?.rows.filter(row => row.disposition === 'deferred').length ?? 0
+  const isCommitted = checkout.changed === 0
+  const deferredNote = deferred > 0 ? `, ${deferred} deferred` : ''
+
+  if (gate === null || branch === null) return []
+
+  if (gate.kind !== 'code' || gate.state !== 'pass' || gate.freshness !== 'current') return []
+
+  if (board.forge.get(checkout.repo)?.kind !== 'ok') return []
+
+  if (pull?.state === 'open' || pull?.state === 'draft') return []
+
+  if ((pull?.state === 'merged' || pull?.state === 'closed') && pull.commit === checkout.head) return []
+
+  if (isProtected(branch, null)) return []
+
+  return [
+    {
+      key: `s:${checkout.path}:${checkout.head}:${gate.head}:${gate.fingerprint}`,
+      kind: 'ship',
+      branch,
+      title: oneLine(`Ready to ship ${branch}`),
+      detail: oneLine(`gate passed on the current files${deferredNote}; ${isCommitted ? 'committed' : 'uncommitted'}; no pull request yet`),
+      shorthands: isCommitted ? [...COMMITTED_SHORTHANDS] : [...SHORTHANDS.ship],
+      prompt: oneLine(`Ship ${branch} (gate passed, no pull request yet)`),
+      question: null,
+      settles: null,
+    },
+  ]
+}
+
 function checkoutItems(checkout: Checkout): InboxItem[] {
   const branch = checkout.branch ?? '(detached HEAD)'
 
-  return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout)]
+  return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...shipItems(checkout)]
 }
 
 function approvalItems(): InboxItem[] {

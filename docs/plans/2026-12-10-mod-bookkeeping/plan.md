@@ -1,6 +1,6 @@
 # Let the workflow mod do the bookkeeping from plan to pull request
 
-**Branch:** feat/20/22-gate-ledger
+**Branch:** feat/20/23-open-pr
 **Issue:** #17 (epic #20)
 
 ## Goal
@@ -789,13 +789,765 @@ PR 3, #22: the gate ledger in the mod, similar decisions
 
 PR 4, #23: one-step pull request
 
-- [ ] **T7 — `open_pr` and Ready to ship** — depends on: T5; files: new `ship/`,
-  `register.tsx`, `inbox/collect.ts`, `skills/implement/SKILL.md`, `README.md`; reuse:
-  forge detection in `forge.ts`, `isProtectedBranch` logic, the gate record; done when:
-  tests show refusals (protected branch, dirty tree, gate not current, existing PR), the
-  ask carrying the exact body with code-line count and deferred rows, push then
-  `gh pr create` / `tea pulls create` on allow, and the Ready to ship item appearing only
-  for a current passing gate without a PR
+- [ ] **T7 — `open_pr` and Ready to ship** (GENERAL tests, errors, compatibility: `gate.json`
+  keeps `version: 1` and a gate without `tree` still reads; security: agent, record and forge
+  text never leaves its line and never reaches a shell; forge: nothing reaches a forge without
+  the person's approval or a session grant) — depends on: T5; files (under
+  `plugins/workflow/hooks/work/` unless named from `plugins/` or the root): new `ship/`, new
+  `gate/tree.ts`, `gate/tool.ts`, `gate/model.ts`, `records.ts`, `record-files.ts`,
+  `register.tsx`, `inbox/collect.ts`, `inbox/yolo.ts`, `view/inbox.tsx`, `tests/fixtures.ts`,
+  `plugins/workflow/skills/implement/SKILL.md`, `plugins/workflow/skills/review-gate/SKILL.md`,
+  `plugins/workflow/skills/review/references/records.md`, `plugins/forge/skills/grant/SKILL.md`,
+  `plugins/forge/hooks/grants/tests/parse.test.ts`, `README.md`; done when:
+  `claude plugin test plugins/workflow`, `claude plugin test plugins/forge`,
+  `tsc -p <the brief's tsconfig>` and `claude plugin validate plugins/workflow` pass, with tests
+  showing: `open` and `verify` stamping `tree`; a clean worktree whose `HEAD^{tree}` equals it
+  keeping the gate current; refusals (protected branch, dirty tree, no gate the gate tool
+  wrote, gate not pass or not current, existing PR, implementer); the ask carrying the exact
+  title and body with the code-line count and deferred rows; only a session `open-pr` grant
+  allowing without an ask; push then `gh pr create` / `tea pulls create` in argv form with the
+  body on stdin or in one argument; nothing opened when the state changed after approval; and
+  the Ready to ship item only for a current passing gate without an open PR, never picked by
+  YOLO
+  - [x] **T7.1 — Contract: ship types, `safeLine`, stubs** — tier: junior; files: new
+    `ship/model.ts`, new `ship/input.ts`, new `ship/lines.ts`, new `ship/refusals.ts`, new
+    `ship/body.ts`, new `ship/command.ts`, new `tests/ship-model.test.ts`; copy: the type
+    style of `records.ts`, `findingText` in `gate/model.ts` (a helper the contract implements),
+    `tests/gate-model.test.ts` for the test file; adds `ship/model.ts` exactly:
+
+    ```ts
+    import type { BranchPullRequest } from '../cli'
+    import type { ReviewFile, ToolRun } from '../findings/model'
+    import type { Reachable } from '../forge'
+    import { oneLine } from '../one-line'
+    import type { Origin } from '../origin'
+    import type { Freshness, GateRecord, GateRow, GateState, ReviewResult } from '../records'
+
+    /** One acceptance criterion of the pull request: met or not, and how. */
+    export type Criterion = { text: string; isMet: boolean; how: string }
+
+    /** What the lead passes to `open_pr`, read, checked and made one line per field. */
+    export type ShipInput = {
+      worktree: string
+      title: string
+      why: string
+      changes: string[]
+      criteria: Criterion[]
+      notes: string[]
+      issues: { closes: string[]; refs: string[] }
+      base: string
+      isDraft: boolean
+    }
+
+    /** Changed code lines against the base, without Markdown, docs, tests, snapshots and lockfiles. */
+    export type CodeLines = { added: number; deleted: number; files: number }
+
+    /** Everything `open_pr` reads about a worktree before deciding. */
+    export type ShipFacts = {
+      input: ShipInput
+      worktree: string
+      branch: string
+      head: string
+      defaultBranch: string | null
+      /** Paths `git status --porcelain` lists, `.tasks/` left out. */
+      dirty: string[]
+      /** The gate whose `gate.json` digest matches the mod's store, with its freshness; null for none and for any other `gate.json`. */
+      gate: (GateRecord & { freshness: Freshness }) | null
+      review: ReviewFile | null
+      origin: Origin | null
+      forge: Reachable | null
+      pulls: BranchPullRequest[] | { error: string }
+      /** `git diff --numstat -M origin/<base>...HEAD`; null when it failed. */
+      numstat: string | null
+      /** Commits on HEAD that origin/<base> lacks; null when unknown. */
+      ahead: number | null
+      /** Whether an implementer subagent made the call. */
+      byImplementer: boolean
+    }
+
+    /** Why `open_pr` will not open the pull request. */
+    export type Refusal =
+      | { kind: 'not-a-worktree'; path: string }
+      | { kind: 'elsewhere'; reason: string }
+      | { kind: 'detached' }
+      | { kind: 'implementer' }
+      | { kind: 'protected-branch'; branch: string }
+      | { kind: 'dirty-tree'; files: string[] }
+      | { kind: 'no-gate' }
+      | { kind: 'gate-not-passed'; state: GateState }
+      | { kind: 'gate-not-current'; freshness: Exclude<Freshness, 'current'> }
+      | { kind: 'no-forge'; host: string | null }
+      | { kind: 'forge-unreadable'; message: string }
+      | { kind: 'pr-exists'; number: number; url: string }
+      | { kind: 'unknown-base'; base: string }
+      | { kind: 'no-commits'; branch: string; base: string }
+
+    /** What the pull request body is built from. */
+    export type BodyFacts = {
+      input: ShipInput
+      tools: ToolRun[]
+      results: ReviewResult[]
+      isReviewCurrent: boolean
+      rows: GateRow[]
+      lines: CodeLines
+      isIntoDefault: boolean
+    }
+
+    /** The pull request to open, exactly as the person sees it in the ask. */
+    export type PullRequestDraft = { base: string; branch: string; title: string; body: string; isDraft: boolean }
+
+    /** A forge CLI call: its argv, never a shell line, and what it reads on stdin. */
+    export type PrCommand = { argv: string[]; stdin: string | null }
+
+    const HIDDEN = /[\u0000-\u0008\u000e-\u001f\u007f-\u0084\u0086-\u009f​-‏‪-‮⁠-⁤⁦-⁩﻿]/gu
+
+    /**
+     * Text an agent, a record or a forge supplied, made safe for one line of the pull request body,
+     * the ask or a reply: control, zero-width and bidi characters dropped, every whitespace run and
+     * line break made one space, and an HTML comment opener, which would hide the rest of the
+     * rendered body, written as text.
+     */
+    export function safeLine(text: string): string {
+      return oneLine(text.replace(HIDDEN, '')).replaceAll('<!--', '&lt;!--')
+    }
+    ```
+
+    Stubs, each body `throw new Error('not implemented')`:
+    - `ship/input.ts`: `export const OPEN_PR_SCHEMA: Record<string, unknown> = { type: 'object', properties: {} }`,
+      `export function readShipInput(raw: unknown): ShipInput | string`
+    - `ship/lines.ts`: `export function newPath(field: string): string`,
+      `export function isCounted(path: string): boolean`,
+      `export function countCodeLines(numstat: string): CodeLines`
+    - `ship/refusals.ts`: `export function isProtected(branch: string, defaultBranch: string | null): boolean`,
+      `export function openPullFor(pulls: readonly BranchPullRequest[], branch: string): PullRequest | null`,
+      `export function refusals(facts: ShipFacts): Refusal[]`,
+      `export function refusalText(refusal: Refusal): string`
+    - `ship/body.ts`: `export function buildBody(facts: BodyFacts): string`,
+      `export function askText(forge: Reachable['kind'], pr: PullRequestDraft): string`
+    - `ship/command.ts`: `export function pushArgv(branch: string): string[]`,
+      `export function createCommand(forge: Reachable, origin: Origin, pr: PullRequestDraft): PrCommand`,
+      `export function cliName(forge: Reachable['kind']): 'gh' | 'tea'`,
+      `export function grantQuery(forge: Reachable['kind'], worktree: string, base: string, branch: string): string | null`,
+      `export function sessionGrant(reason: string | undefined, branch: string): string | null`,
+      `export function prUrl(stdout: string): string | null`
+
+    Tests, "agent text is kept to one safe line": `safeLine('line one\nline two')` →
+    `line one line two`; `safeLine('a\u0085b')` → `a b`; `safeLine('x‮y​z')` →
+    `xyz`; `safeLine('\u001b[31mred')` → `[31mred`; `safeLine('fix <!-- hidden')` →
+    `fix &lt;!-- hidden`; `safeLine('  ok  ')` → `ok`.
+    Done when: `claude plugin test plugins/workflow` passes and `tsc -p <the brief's tsconfig>`
+    is clean
+  - [x] **T7.2 — Stamp the reviewed tree; a committed gate stays current** — tier: standard
+    (git plumbing with a temporary index, and freshness read by every consumer); files: new
+    `gate/tree.ts`, `gate/tool.ts`, `gate/model.ts`, `records.ts`, `record-files.ts`,
+    `tests/fixtures.ts`, `tests/gate-markdown.test.ts` and any other test file tsc names for a
+    missing `tree`, new `tests/gate-tree.test.tsx`,
+    `plugins/workflow/skills/review/references/records.md`; copy: `fingerprint` in
+    `records.ts` (git through `capture`, `.tasks/` excluded), `host` and `review` in
+    `tests/gate.test.tsx`. Changes:
+    - `record-files.ts`: `capture($, argv, cwd, env?: Record<string, string>)` passes `env` to
+      `$.process.run` when given.
+    - `records.ts`: `FINGERPRINT_PATHS` becomes `export const`. `GateRecord` gains
+      `tree: string | null` ("the git tree of the files the gate reviewed; null when git could
+      not write it, or on a gate written before trees were stamped"), read in `parseGate` as a
+      non-empty string, else null. New
+      `export function gateFreshness(gate: Pick<GateRecord, 'head' | 'fingerprint' | 'tree'>, head: string | null, print: string | null, headTree: string | null, cleanPrint: string): Freshness`:
+      `freshnessOf(gate, head, print)` when `gate.tree` is null, `head` is null or
+      `gate.head === head`; else `unknown` when `print` or `headTree` is null; else `current`
+      when `print === cleanPrint && headTree === gate.tree`, else `stale`. In `readRecords`,
+      when the gate has a `tree` and `gate.head !== head`, the fingerprint is computed too and
+      `headTree` is `git rev-parse HEAD^{tree}` through `capture` (trimmed, null on failure);
+      the gate's freshness is
+      `gateFreshness(gate, head, print, headTree, await sha256Hex(''))` (the fingerprint of a
+      clean worktree: empty diff, no untracked file). The review's freshness is unchanged.
+    - `gate/model.ts`: `GateFile` gains `tree: string | null`.
+    - New `gate/tree.ts`: `export const TREE_INDEX = 'workflow-gate.index'` and
+      `export async function reviewedTree($: EngineInterface, worktree: string): Promise<string | null>`:
+      1. `index` = `git rev-parse --path-format=absolute --git-path workflow-gate.index`
+         (trimmed; null → answer null). It lies beside the worktree's own index, as
+         `--index-output` needs.
+      2. `git read-tree -m --index-output=<index> HEAD`: HEAD's tree, keeping the stat data of
+         the real index so unchanged files are not hashed again; the real index is not
+         changed.
+      3. With `env: { GIT_INDEX_FILE: index }`: `git add -A -- . :(exclude).tasks/` (the
+         `FINGERPRINT_PATHS` words), then `git write-tree`, whose trimmed output is the answer.
+      4. Any step that fails answers null. The index file is removed in a `finally` with
+         `$.fs.remove(index).catch(() => undefined)`.
+    - `gate/tool.ts` `run`: after a step that is `ok`, `tree` is
+      `isReviewed ? await reviewedTree($, worktree) : gate.tree`, and `written` carries it next
+      to `head` and `fingerprint`, so it shares the digest the mod keeps for `gate.json`.
+    - `tests/fixtures.ts`: `Trace` gains `envs: Map<string, Record<string, string>>`; the
+      `process.run` handler records `e.init.env` under the command line when it is given.
+    - `records.md`: `"tree": "9c1e…"` in the `gate.json` example after `fingerprint`, the
+      recipe as a `bash` block beside the fingerprint's, and a bullet: `tree` is the git tree
+      of the reviewed files, the worktree as `git add -A` would stage it without `.tasks/`,
+      written with `head` and `fingerprint` by `open` and `verify`; null when git could not
+      write it and on older gates. A gate also counts as current while the worktree is clean
+      and `HEAD^{tree}` equals `tree`, so committing exactly what was reviewed keeps it
+      current.
+
+    Tests in `tests/gate-tree.test.tsx`, with the commands of `tests/gate.test.tsx` plus
+    `'git rev-parse --path-format=absolute --git-path workflow-gate.index'` →
+    `${ROOT}/.git/worktrees/feat+42-tz/workflow-gate.index`, `'git read-tree'` → ``,
+    `'git add -A'` → ``, `'git write-tree'` → `t1`:
+    - "open and verify stamp the reviewed tree": open → `gate.json` `tree` is `t1`; the calls
+      hold `git read-tree -m --index-output=<that path> HEAD` and
+      `git add -A -- . :(exclude).tasks/`; `trace.envs` of that add and of `git write-tree`
+      is `{ GIT_INDEX_FILE: <that path> }`. With `git write-tree` answering `t9`, `decide` keeps
+      `t1` and `verify` writes `t9`.
+    - "a tree git cannot write is left out": `git write-tree` exit 1 → the gate opens, with
+      `tree` null.
+    - "a gate written before trees still reads": `parseGate` of a gate without `tree` → null.
+    - "a committed reviewed tree keeps the gate current", `gateFreshness` with
+      `clean = await sha256('')`, gate `{ head: 'old', fingerprint: 'f', tree: 't1' }`:
+      `('abc', clean, 't1', clean)` → `current`; `('abc', clean, 't2', clean)` → `stale`;
+      `('abc', 'dirty', 't1', clean)` → `stale`; `('abc', clean, null, clean)` → `unknown`;
+      tree null → `stale`; `('old', 'f', null, clean)` → `current`; `('old', 'g', null, clean)`
+      → `stale`.
+    - "readRecords asks git for HEAD's tree only for a moved gate": `readRecords($, TREE, BRANCH, 'abc')`
+      over a `gate.json` with head `old` and tree `t1`, `git diff HEAD --binary` and
+      `git ls-files --others` answering ``, `'git rev-parse HEAD^{tree}'` → `t1` → gate
+      freshness `current`; the same gate with head `abc` runs no `git rev-parse HEAD^{tree}`.
+
+    Done when: `claude plugin test plugins/workflow` passes, `tsc -p <the brief's tsconfig>`
+    is clean, and the report shows the recipe run by hand in a scratch repository outside the
+    project (or says the sandbox refused it): after editing, deleting and adding files,
+    the tree it writes equals `HEAD^{tree}` after `git add -A && git commit` of the same
+    files, and `git diff --cached` is unchanged by it
+  - [x] **T7.3 — Input reader and schema** — tier: junior; depends on: T7.1; files:
+    `ship/input.ts`, new `tests/ship-input.test.ts`; copy: `REPORT_SCHEMA` and `readReport` in
+    `findings/model.ts`, `tests/plan-questions.test.ts` for the test layout.
+    `OPEN_PR_SCHEMA` is `{ type: 'object', properties: {…}, required: ['worktree', 'title', 'why', 'changes', 'base'] }`
+    with these properties and descriptions:
+    - `worktree` (string): "Absolute path of the worktree whose branch to open"
+    - `title` (string): "Conventional Commits header for the whole change (forge:git)"
+    - `why` (string): "What and why: the problem, and the cause or motivation; one line"
+    - `changes` (array of string): "One line per file or area: `<file or area>` — what changed"
+    - `criteria` (array of `{ text: string, met: boolean, how: string }`, `required: ['text', 'met']`):
+      "Acceptance criteria from the issue or plan, met or not, and how"
+    - `notes` (array of string): "Follow-ups and out-of-scope notes; the mod adds the deferred gate rows"
+    - `issues` (`{ closes: string[], refs: string[] }`): "Issues the pull request completes (Closes) and only touches (Refs), as #42 or owner/repo#42"
+    - `base` (string): "The branch to merge into (forge:git, Base branch)"
+    - `draft` (boolean): "Open it as a draft"
+
+    `readShipInput` rules, in this order, answering the error string. Every text field goes
+    through `safeLine` before it is checked or kept.
+    - Not an object: `open_pr needs its input as an object.`
+    - `worktree`, `title`, `why`, `base`: each a string, non-empty after `safeLine`, else
+      `open_pr needs <name>.`. Trailing `/` are removed from `worktree`.
+    - `title` matches `/^(feat|fix|refactor|perf|test|docs|build|ci|chore|style|revert)(\([^()\s]+\))?!?: \S/`,
+      else `title must be a Conventional Commits header, such as feat(scope): summary.`
+    - `base` matches `/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/` and contains no `..` or `//` and does
+      not end in `/`, `.` or `.lock`, else
+      `base must be a branch name, such as master or feat/20/22-gate.`
+    - `changes`: the strings of the array, after `safeLine`, empty ones dropped; none left (or
+      not an array) → `open_pr needs at least one line in changes.`
+    - `criteria`: absent → `[]`; else every entry an object with a non-empty `text` and a
+      boolean `met`, else `criteria entries need text and met.`; the entry becomes
+      `{ text, isMet: met, how: safeLine(how) or '' }`.
+    - `notes`: as `changes`, defaulting to `[]`, with no error for none.
+    - `issues.closes` and `issues.refs`: each entry, trimmed, matches
+      `/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[1-9]\d*$/`, else
+      `"<safeLine(entry)>" is not an issue reference such as #42 or owner/repo#42.`; both
+      default to `[]`.
+    - `isDraft` is `raw.draft === true`.
+
+    Tests:
+    - "a full input is read": every field given → the matching `ShipInput`.
+    - "optional fields default": only the required fields → `criteria: []`, `notes: []`,
+      `issues: { closes: [], refs: [] }`, `isDraft: false`.
+    - "required fields are named": no title → `open_pr needs title.`; `changes: ['  ']` → the
+      changes error.
+    - "agent text stays on its line": `why: 'one\n## Fake'` → `one ## Fake`;
+      `changes: ['a\nCloses #9']` → `['a Closes #9']`; `notes: ['x <!-- y']` →
+      `['x &lt;!-- y']`.
+    - "a title that is no Conventional Commits header is refused": `Add thing` → the title
+      error; `feat(work)!: x` → accepted.
+    - "base must be a plain branch name": `--output=x`, `a..b`, `feat/`, `x.lock` → the base
+      error; `feat/20/22-gate` → accepted.
+    - "issue references are checked": `closes: ['42']` →
+      `"42" is not an issue reference such as #42 or owner/repo#42.`; `refs: ['acme/app#7']`
+      → accepted.
+    - "worktree loses trailing slashes": `/w/a/` → `/w/a`.
+
+    Done when: `claude plugin test plugins/workflow` passes, including this file
+  - [x] **T7.4 — Code-line counter** — tier: junior; depends on: T7.1; files: `ship/lines.ts`,
+    new `tests/ship-lines.test.ts`; copy: `parseWorktrees` in `local.ts` (a pure split of CLI
+    output).
+    `newPath`: replace the first `{a => b}` with `b`, then collapse `//` to `/`; otherwise a
+    field containing ` => ` keeps the part after it; anything else is returned unchanged.
+    `isCounted` is false when any of these holds, else true:
+    - A directory segment (every segment but the last) is one of `docs`, `test`, `tests`,
+      `__tests__`, `spec`, `specs`, `__snapshots__`, `snapshots`.
+    - The basename matches one of `/\.(md|mdx|markdown)$/i`, `/\.snap(\.new)?$/`, `/\.stderr$/`,
+      `/\.(test|spec)\.[^.]+$/`, `/_(test|spec)\.[^.]+$/`, `/^test_.*\.py$/`, `/^tests?\.rs$/`,
+      `/\.lockb?$/`.
+    - The basename is one of `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`,
+      `go.sum`.
+
+    `countCodeLines` splits on `\n` and skips empty lines. Each line splits on `\t` into added,
+    deleted and the path (the rest rejoined with `\t`). A line whose added count is `-`
+    (binary) is skipped, as is one whose `newPath` is not counted; every other line adds its
+    counts, and `files` counts those lines.
+    Tests:
+    - "renamed paths resolve to the new path": `src/a.ts` → `src/a.ts`; `old.ts => new.ts` →
+      `new.ts`; `src/{old => new}/a.ts` → `src/new/a.ts`; `src/{ => sub}/a.ts` →
+      `src/sub/a.ts`; `src/{sub => }/a.ts` → `src/a.ts`.
+    - "what counts as code", a table: true for `src/sync.rs`, `src/latest.rs`,
+      `src/contest/mod.rs`, `src/testing.ts`, `documentation/x.ts`; false for `README.md`,
+      `CHANGELOG.mdx`, `docs/guide.txt`, `plugins/x/docs/a.ts`, `tests/api.rs`,
+      `src/__tests__/a.ts`, `hooks/work/tests/fixtures.ts`, `spec/models/user_spec.rb`,
+      `src/a.test.ts`, `src/a.spec.tsx`, `pkg/a_test.go`, `src/sync/tests.rs`, `test_api.py`,
+      `src/__snapshots__/a.test.ts.snap`, `src/x.snap`, `ui/bad_borrow.stderr`, `Cargo.lock`,
+      `yarn.lock`, `bun.lockb`, `package-lock.json`, `pnpm-lock.yaml`, `go.sum`.
+    - "numstat is summed over code files only":
+      `'10\t2\tsrc/a.ts\n5\t0\tREADME.md\n-\t-\tlogo.png\n3\t3\tsrc/{old => new}/b.ts\n7\t1\tCargo.lock\n'`
+      → `{ added: 13, deleted: 5, files: 2 }`; `''` → `{ added: 0, deleted: 0, files: 0 }`.
+
+    Done when: `claude plugin test plugins/workflow` passes, including this file
+  - [x] **T7.5 — Refusal checks** — tier: junior; depends on: T7.1, T7.2 (the tests build a
+    `GateRecord` with `tree`); files: `ship/refusals.ts`, new `tests/ship-refusals.test.ts`;
+    copy: `PROTECTED` and `isProtectedBranch` from `plugins/forge/hooks/grants/model.ts` (copy,
+    never import across plugins), the ranking in `pickPerBranch` in `forge.ts`.
+    `isProtected`: `/^(main|master|develop|release\/.*)$/` matches, or
+    `branch === defaultBranch`. `openPullFor`: among the pulls whose `branch` equals the given
+    branch and whose state is `open` or `draft`, the one with the highest number, else null.
+    `refusals` runs these private checks in this order and keeps every non-null result:
+    1. `byImplementer` → `{ kind: 'implementer' }`
+    2. `isProtected(branch, defaultBranch)` → `{ kind: 'protected-branch', branch }`
+    3. `dirty.length > 0` → `{ kind: 'dirty-tree', files: dirty }`
+    4. gate null or `kind === 'plan'` → `{ kind: 'no-gate' }`
+    5. a code gate whose state is not `pass` → `{ kind: 'gate-not-passed', state }`
+    6. a code gate in state `pass` whose freshness is not `current` →
+       `{ kind: 'gate-not-current', freshness }` (a committed reviewed tree already reads as
+       `current`, T7.2)
+    7. `forge === null` → `{ kind: 'no-forge', host: origin?.host ?? null }`
+    8. `pulls` has `error` → `{ kind: 'forge-unreadable', message: error }`
+    9. `pulls` is an array and `openPullFor(pulls, branch)` is not null →
+       `{ kind: 'pr-exists', number, url }`
+    10. `numstat === null` → `{ kind: 'unknown-base', base: input.base }`
+    11. `numstat !== null && ahead === 0` → `{ kind: 'no-commits', branch, base: input.base }`
+
+    `refusalText`, every interpolated value through `safeLine`:
+    - `not-a-worktree`: `<path> is not inside a git worktree; pass the worktree's absolute path.`
+    - `elsewhere`: the reason itself
+    - `detached`: `The worktree is on a detached HEAD; check out a branch first.`
+    - `implementer`: `An implementer may not open a pull request; report back to the lead, who opens it.`
+    - `protected-branch`: `<branch> is a protected branch; open pull requests from a working branch (forge:git).`
+    - `dirty-tree`: `The worktree has uncommitted changes (<first 5 joined ", ">[ and <n> more]); commit them first: open_pr never commits.`
+    - `no-gate`: `No gate written by the gate tool is recorded for this worktree (a gate.json written or edited by hand does not count); run workflow:review-gate first.`
+    - `gate-not-passed`: `The gate is <state>, not pass; finish workflow:review-gate first.`
+    - `gate-not-current`, stale: `The gate passed on other files than the worktree holds now; run workflow:review-gate again.`
+    - `gate-not-current`, unknown: `Whether the gate still matches the worktree could not be checked; run workflow:review-gate again.`
+    - `no-forge`, host null: `The worktree has no origin remote to open a pull request on.`
+    - `no-forge` with a host: `Neither gh nor tea is logged in to <host>.`
+    - `forge-unreadable`: `The open pull requests could not be read (<message>); try again.`
+    - `pr-exists`: `#<number> is already open for this branch: <url>`
+    - `unknown-base`: `origin/<base> does not exist; push the base branch first or name another.`
+    - `no-commits`: `<branch> has no commits that origin/<base> lacks.`
+
+    Tests start from `BASE`: input with base `master` and the other required fields, worktree
+    `/w/t`, branch `feat/42-tz`, head `abc`, defaultBranch `master`, dirty `[]`, gate
+    `{ head: 'abc', fingerprint: 'f', tree: null, at: '', kind: 'code', issue: null, state: 'pass', rows: [], freshness: 'current' }`,
+    review null, origin `{ host: 'github.com', owner: 'acme', repo: 'app' }`, forge
+    `{ kind: 'github' }`, pulls `[]`, numstat `'1\t0\tsrc/a.ts\n'`, ahead 1, byImplementer
+    false.
+    - "a clean, current, passing worktree is not refused": `refusals(BASE)` → `[]`.
+    - "each reason is found alone", a table of override → kinds: byImplementer → implementer;
+      branch `main`, `develop`, `release/1.2`, or `trunk` with defaultBranch `trunk` →
+      protected-branch; dirty `['src/a.ts']` → dirty-tree; gate null, or kind `plan` →
+      no-gate; state `blocked` → gate-not-passed; state `fixing` with freshness `stale` → only
+      gate-not-passed; freshness `stale` → gate-not-current; forge null with origin host
+      `git.example.com` → no-forge; pulls `{ error: 'gh pr: exit 1' }` → forge-unreadable; an
+      open #5 on `feat/42-tz` with url `u5` → pr-exists 5 `u5`; a merged pull on the branch,
+      or an open one on another branch → `[]`; numstat null → only unknown-base; ahead 0 →
+      no-commits; branch `main` with dirty `['a']` → `[protected-branch, dirty-tree]` in that
+      order.
+    - "the newest open pull request of a branch is picked": open #5 and draft #8 → #8; only
+      closed → null.
+    - "each refusal reads as one sentence": every kind → its text above; 7 dirty files →
+      `… (a, b, c, d, e and 2 more) …`; message `'bad\nline'` → `(bad line)`.
+
+    Done when: `claude plugin test plugins/workflow` passes, including this file
+  - [x] **T7.6 — Body and ask text** — tier: junior; depends on: T7.1; files: `ship/body.ts`,
+    new `tests/ship-body.test.ts`; copy: `workOrder` in `findings/model.ts` (sections built,
+    nulls filtered, joined).
+    The input is already safe (T7.3); every other text the body places (a tool's `command`,
+    `name` and `text`, a row's `id`, `finding` and `reason`) goes through `safeLine`.
+    `buildBody` joins these sections with one blank line between them, with no trailing
+    newline:
+    1. `## What and why`, then `why`.
+    2. `## Changes`: each change as `- <line>`, then
+       `- Size: +<added> -<deleted> code lines in <files> file|files (not counting Markdown, docs, tests, snapshots and lockfiles)`,
+       "file" only for 1.
+    3. `## Acceptance criteria`, only when there are criteria: `- [x] <text>` or
+       `- [ ] <text>`, plus ` — <how>` when `how` is not empty.
+    4. `## Verification`:
+       - With tools or results but `!isReviewCurrent`: the single line
+         `- Review: stale (the last review is of an earlier state)` in place of the tool and
+         review lines.
+       - Otherwise each tool whose status is not `absent`, as ``- `<command ?? name>` — ran``
+         or ``- `<command ?? name>` — failed to run: <text ?? 'no reason given'>``; then, when
+         there are results, `- Review: <counts>`, plus ` (rules reviewed: <families>)` when
+         there are families. Counts: `<n> pass`, `<n> fail`, `<n> manual`,
+         `<n> not checked`, zeros left out, joined `, `. Families: from each result id,
+         `/^([A-Z][A-Z0-9]*)-\d+$/` gives group 1 and `/^P\d+$/` gives `P`, each once, in
+         first-seen order.
+       - Always last, the gate line: no rows → `- Gate: pass, no findings`; else
+         `- Gate: pass — <N> finding|findings: <counts>`, counting dispositions in the order
+         `fixed`, `deferred`, `rejected`, then any other in first-seen order, zeros left out.
+    5. `## Notes`, only when it has lines: each note as `- <note>`; each `deferred` row as
+       `- Deferred <id>: <finding> — <reason>`; when `!isIntoDefault` and there are closing
+       issues, ``- Merges into `<base>`, not the default branch: close <closes joined ", "> by hand after it merges.``
+    6. Only when there are closes or refs: `Closes <ref>` per closing issue, then `Refs <ref>`
+       per referenced one, one per line.
+
+    `askText` answers
+    `Open a [draft ]pull request on GitHub|Forgejo: <base> ← <branch>. Pushes <branch> to origin first.\n\nTitle: <'WIP: ' for a Forgejo draft><title>\n\n<body>`.
+    Tests:
+    - "a minimal body": why `The PR body was written by hand.`, changes
+      ``['`ship/` — open_pr tool']``, no tools, results or rows, lines
+      `{ added: 10, deleted: 2, files: 1 }`, `isIntoDefault` true → exactly
+      ``## What and why\nThe PR body was written by hand.\n\n## Changes\n- `ship/` — open_pr tool\n- Size: +10 -2 code lines in 1 file (not counting Markdown, docs, tests, snapshots and lockfiles)\n\n## Verification\n- Gate: pass, no findings``
+    - "a full body": why `W`, changes `['C1']`, base `epic`, criteria
+      `[{ text: 'opens on GitHub', isMet: true, how: 'tested' }, { text: 'Forgejo drafts', isMet: false, how: 'tea has no draft flag' }]`,
+      notes `['N1']`, issues `{ closes: ['#23'], refs: ['#20'] }`; tools `test`
+      (`claude plugin test plugins/workflow`, ran), `tsc` (no command, failed-to-run,
+      `types missing`), `scanner` (absent); results `GENERAL-2` pass, `P5` pass, `GENERAL-18`
+      manual, `clippy::x` fail; rows F1 fixed, F2 deferred with finding
+      `GENERAL-18 src/a.ts retry path untested` and reason `covered by #31`, F3 rejected (rows
+      as full `GateRow` literals: `rule`, `file`, `line`, `status` null, `verification`
+      null); lines `{ added: 120, deleted: 30, files: 7 }`, `isIntoDefault` false → exactly
+      ``## What and why\nW\n\n## Changes\n- C1\n- Size: +120 -30 code lines in 7 files (not counting Markdown, docs, tests, snapshots and lockfiles)\n\n## Acceptance criteria\n- [x] opens on GitHub — tested\n- [ ] Forgejo drafts — tea has no draft flag\n\n## Verification\n- `claude plugin test plugins/workflow` — ran\n- `tsc` — failed to run: types missing\n- Review: 2 pass, 1 fail, 1 manual (rules reviewed: GENERAL, P)\n- Gate: pass — 3 findings: 1 fixed, 1 deferred, 1 rejected\n\n## Notes\n- N1\n- Deferred F2: GENERAL-18 src/a.ts retry path untested — covered by #31\n- Merges into `epic`, not the default branch: close #23 by hand after it merges.\n\nCloses #23\nRefs #20``
+    - "a stale review is not quoted": the full input with `isReviewCurrent` false → the
+      Verification section is
+      `- Review: stale (the last review is of an earlier state)\n- Gate: pass — 3 findings: 1 fixed, 1 deferred, 1 rejected`.
+    - "record text stays on its line": F2's reason `covered\n## Injected <!-- x` → the line
+      `- Deferred F2: GENERAL-18 src/a.ts retry path untested — covered ## Injected &lt;!-- x`.
+    - "the ask names forge, base, branch and title": `askText('github', { base: 'master', branch: 'feat/42-tz', title: 'feat(x): y', body: 'B', isDraft: false })`
+      → `Open a pull request on GitHub: master ← feat/42-tz. Pushes feat/42-tz to origin first.\n\nTitle: feat(x): y\n\nB`;
+      Forgejo with `isDraft` → starts `Open a draft pull request on Forgejo:` and contains
+      `Title: WIP: feat(x): y`.
+
+    Done when: `claude plugin test plugins/workflow` passes, including this file
+  - [x] **T7.7 — Forge commands, the grant query and the grant reading** — tier: junior;
+    depends on: T7.1; files: `ship/command.ts`, new `tests/ship-command.test.ts`; copy: the argv
+    style of `readGitHub` in `github.ts`. Every agent-supplied value goes into one argv element
+    in `--flag=value` form, so it is never read as a flag and never meets a shell:
+    - `pushArgv(b)` → `['git', 'push', '-u', 'origin', b]` (git refuses branch names starting
+      with `-`).
+    - `createCommand` for github →
+      `['gh', 'pr', 'create', '--repo', '<host>/<owner>/<repo>', '--base=<base>', '--head=<branch>', '--title=<title>', '--body-file=-']`,
+      plus `'--draft'` for a draft, with stdin `body`.
+    - `createCommand` for forgejo →
+      `['tea', 'pulls', 'create', '--login', <forge.login.name>, '--repo', '<owner>/<repo>', '--base=<base>', '--head=<branch>', '--title=<'WIP: ' for a draft><title>', '--description=<body>']`,
+      stdin null.
+    - `cliName`: `gh` for github, `tea` for forgejo.
+    - `grantQuery` → null when the worktree, base or branch contains `'`; else
+      `cd '<worktree>' && gh pr create --base '<base>' --head '<branch>'`, with
+      `tea pulls create` in place of `gh pr create` for forgejo. It is only asked of the
+      engine (T7.10), never run.
+    - `sessionGrant(reason, branch)` → the grant id when `reason` matches
+      `/^forge grant (G\d+): open-pr on branch (.+) of ([^\s,]+), for this session$/` and group
+      2 equals `branch`; else null. A `once` grant (`…, once`) answers null.
+    - `prUrl` → the first match of `/https?:\/\/\S+\/pulls?\/\d+/`, else null.
+
+    Tests:
+    - "gh and tea argv", a table of {github, forgejo with login `cb`} × {draft, not draft},
+      origin `{ host: 'github.com', owner: 'acme', repo: 'app' }`, base `master`, branch
+      `feat/42-tz`, title `feat(x): y`, body `B` → the exact argv and stdin above.
+    - "an agent's text stays one argument": title `feat: x --repo=evil/app` and body
+      `--draft\n; rm -rf ~` → the gh argv has exactly 9 elements, `--title=feat: x --repo=evil/app`
+      among them, and stdin is the body unchanged; the tea argv ends with
+      `--description=--draft\n; rm -rf ~`.
+    - "the grant query": github, `/w/t`, `master`, `feat/42-tz` →
+      `cd '/w/t' && gh pr create --base 'master' --head 'feat/42-tz'`; forgejo → the same with
+      `tea pulls create`; branch `it's` → null.
+    - "only a session grant on the branch counts":
+      `forge grant G1: open-pr on branch feat/42-tz of github.com/acme/app, for this session`
+      → `G1`; the same ending `, once` → null; on branch `feat/other` → null; `undefined` →
+      null; `Bash(gh pr create:*)` → null.
+    - "the link is read from either CLI": `'https://github.com/acme/app/pull/7\n'` → that URL;
+      `'Creating pull request for feat/x into master in acme/app\n\nhttps://github.com/acme/app/pull/7\n'`
+      → that URL; `'#3 feat: x (open)\nhttps://codeberg.org/me/app/pulls/3\n'` → the codeberg
+      URL; `''` and `'done'` → null.
+
+    Done when: `claude plugin test plugins/workflow` passes, including this file
+  - [x] **T7.8 — Pin what `open_pr` reads from forge** — tier: junior; files:
+    `plugins/forge/hooks/grants/tests/parse.test.ts`; copy: the existing `intentOf` cases in
+    that file. Add a test "the open_pr grant query reads as an open-pr intent, and its grant
+    reads as workflow expects", with a comment that the workflow mod's `ship/command.ts`
+    (`grantQuery`, `sessionGrant`) depends on both:
+    - `readIntent(readCommand("cd '/w/t' && gh pr create --base 'master' --head 'feat/42-tz'")!.argv)`
+      → `action` `open-pr`, `branch` `feat/42-tz`, and `readCommand(…).cwd` is `/w/t`
+    - the same with `tea pulls create` → `open-pr`, branch `feat/42-tz`
+    - `describeGrant({ action: 'open-pr', target: { kind: 'branch', repo: 'github.com/acme/app', branch: 'feat/42-tz' }, span: 'session' })`
+      → `open-pr on branch feat/42-tz of github.com/acme/app, for this session`; with span
+      `once` → it ends `, once`
+
+    Done when: `claude plugin test plugins/forge` passes
+  - [x] **T7.9 — Ready to ship item** — tier: junior; depends on: T7.2; files:
+    `inbox/collect.ts`, `inbox/yolo.ts`, `view/inbox.tsx`, new `tests/ready-to-ship.test.tsx`;
+    copy: `gateItems` in `inbox/collect.ts`, the host and digest seeding of
+    `tests/gate-inbox.test.tsx`, the GitHub host of `tests/github.test.tsx`.
+    Changes:
+    - `InboxKind` gains `'ship'`; `KIND_ORDER` appends it last; `SHORTHANDS.ship` is
+      `['Commit, push and open the PR', 'Commit only', 'Not yet']`; new
+      `const COMMITTED_SHORTHANDS = ['Push and open the PR', 'Not yet']`.
+    - New `shipItems(checkout: Checkout): InboxItem[]`, appended in `checkoutItems` after
+      `planItems`.
+    - `isYoloable` answers false for `'ship'` too; its comment adds "or ship a branch".
+    - `LABEL.ship` in `view/inbox.tsx` is `{ mark: '▲', tone: 'success', name: 'ready to ship' }`.
+
+    `shipItems` answers one item when all of these hold, else `[]`:
+    - `writtenGate(checkout)` is not null, with `kind === 'code'`, `state === 'pass'` and
+      `freshness === 'current'` (T7.2 makes a committed reviewed tree current)
+    - `checkout.branch !== null`
+    - `board.forge.get(checkout.repo)?.kind === 'ok'`
+    - `board.pullRequests.get(checkout.path)?.state` is neither `open` nor `draft`
+
+    The item: key `s:<path>:<checkout.head>:<gate.head>:<gate.fingerprint>` (a commit shows it
+    again), kind `'ship'`, branch `checkout.branch`, title `Ready to ship <branch>`, detail
+    `gate passed on the current files[, <n> deferred]; <committed or uncommitted>; no pull request yet`
+    (n counts `deferred` rows; `committed` when `checkout.changed === 0`), shorthands
+    `[...COMMITTED_SHORTHANDS]` when committed, else `[...SHORTHANDS.ship]`, prompt
+    `Ship <branch> (gate passed, no pull request yet)`, question null, settles null; title,
+    detail and prompt through `oneLine`.
+    Test host: origin `git@github.com:acme/app.git`, `gh pr list` → `[]`,
+    `git diff HEAD --binary` → ``, `git ls-files --others` → ``, heads `{ [TREE]: 'abc' }`,
+    `changes: 2`, and a `gate.json`
+    `{ version: 1, kind: 'code', branch: 'feat/42-tz', head: 'abc', fingerprint: await sha256(''), tree: 't1', at: '2026-12-10T17:00:00Z', issue: null, state: 'pass', rows: [] }`
+    with its digest seeded in the store under `gateDigestsKey(ROOT)`.
+    Tests:
+    - "a current passing gate without a pull request offers Ready to ship": the titles of
+      `await openInbox($)` contain `Ready to ship feat/42-tz`, with the three shorthands.
+    - "a committed reviewed tree offers push and open": heads `{ [TREE]: 'def' }`,
+      `changes: 0`, `'git rev-parse HEAD^{tree}'` → `t1` → the item, shorthands
+      `Push and open the PR`, `Not yet`.
+    - "a stale, blocked, hand-written or already opened branch offers nothing": each → no
+      `Ready to ship` title: fingerprint `old`; state `blocked`; no digest in the store;
+      `gh pr list` →
+      `[{"number":5,"state":"OPEN","isDraft":false,"url":"https://github.com/acme/app/pull/5","branch":"feat/42-tz","commit":"abc","comments":0,"checks":[]}]`.
+    - "YOLO never ships": `ask($, 'Which flag?')`, open the inbox, press `yolo` →
+      `trace.prompts[0]` does not contain `Ship feat/42-tz`, and the titles still contain
+      `Ready to ship feat/42-tz`.
+
+    Done when: `claude plugin test plugins/workflow` passes with the existing inbox tests
+    unchanged
+  - [x] **T7.10 — Facts reader and the `open_pr` tool** — tier: standard (engine hook
+    semantics, I/O across modules, and the path that writes to a forge); depends on: T7.2,
+    T7.3, T7.4, T7.5, T7.6, T7.7; files: new `ship/facts.ts`, new `ship/register.ts`,
+    `register.tsx`, `gate/tool.ts` (only `export` on `repoOf`), `tests/fixtures.ts`, new
+    `tests/open-pr.test.tsx`, new `tests/open-pr-forgejo.test.tsx`; copy: `runGate` in
+    `gate/tool.ts` (worktree, foreign check, `repoOf`), `gate/register.ts` for the hook
+    shape, the `tool.check` on the grant tool in `plugins/forge/hooks/grants/register.tsx`, the
+    `classic.PermissionRequest` allow in `plugins/forge/hooks/grants/tests/grants.test.tsx`, the
+    base `tool.check` handler in `tests/limits-hook.test.tsx`.
+    `ship/facts.ts`:
+    `readShipFacts($: EngineInterface, input: ShipInput, agentId: string | undefined): Promise<ShipFacts | Refusal>`:
+    1. `rootOf($, input.worktree)`; null → `not-a-worktree`. `foreignWorktree`, then
+       `repoOf`; a reason → `elsewhere`. `branchOf`; null → `detached`. `git rev-parse HEAD`
+       through `capture`; null → `elsewhere` with `git could not read the HEAD of <worktree>.`
+    2. `records = await readRecords($, worktree, branch, head)`. The gate counts only when
+       `records.gate.digest === await gateDigestIn($, repo, branch)`, read from the store now,
+       not from the board's cache; else it is null. A `gate.json` an agent wrote or edited is
+       no gate (#33 lists what an agent can still game; not solved here).
+    3. `review` is `readReviewFile(await readJson($, <recordsDir>/review.json))`.
+    4. `dirty`: the paths (`line.slice(3)`) of
+       `git status --porcelain -- . :(exclude).tasks/` (`FINGERPRINT_PATHS`); a failed
+       command gives `['(git status failed)']`.
+    5. `defaultBranch`: `git symbolic-ref --short refs/remotes/origin/HEAD`, `origin/`
+       stripped, null on failure.
+    6. `origin` from `readOrigin`, `forge` from `reachHost(origin.host)`.
+    7. `pulls`: `[]` without a forge; `readGitHub($, origin)`; or
+       `readForgejo($, origin, forge.login, [{ name: branch, head }, { name: input.base, head: null }])`.
+       A rejection becomes `{ error: messageOf(error) }`.
+    8. `numstat`: `git diff --numstat -M origin/<base>...HEAD`; `ahead`:
+       `git rev-list --count origin/<base>..HEAD` as a number, null on failure.
+    9. `byImplementer`: `agentId !== undefined && await isImplementer($, agentId)`.
+
+    `bodyFactsOf(facts: ShipFacts): BodyFacts`: `tools` and `results` from `review` (else
+    `[]`); `isReviewCurrent` when the review's `head` and `fingerprint` equal the gate's;
+    `rows` from the gate; `lines` from `countCodeLines(numstat ?? '')`; `isIntoDefault` when
+    `defaultBranch` is null or equals `base`.
+
+    `ship/register.ts`: `OPEN_PR_TOOL = 'open_pr'`, `OPEN_PR_NAME = 'mcp__workflow__open_pr'`,
+    `registerShipTool($)` (description: "Open the pull request of a worktree whose review gate
+    passed on its current files. Give the title, what and why, the changes, acceptance
+    criteria, notes, issues and base; the mod adds Verification, the deferred gate rows, the
+    code-line count and the closing lines, shows the person the exact title and body (a
+    session open-pr grant skips that), pushes the branch and opens the pull request on GitHub
+    or Forgejo. It never commits."), and `registerShipHooks(on: On)`.
+    - `prepare($, raw: unknown, agentId)` answers `{ refused: string }` or the ready pull
+      request: `readShipInput` (an error string → refused), `readShipFacts` (a `Refusal` →
+      refused), `refusals` (any → refused, the texts joined by a space). Every refusal reads
+      `open_pr refused: <text>`. Otherwise it builds `body = buildBody(bodyFactsOf(facts))`,
+      the `PullRequestDraft`, `createCommand`, `grantQuery`, and
+      `snapshot = JSON.stringify({ head, forge: forge.kind, ...draft })`.
+    - A module map `approved: Map<string, string>` from `tool_use_id` to the snapshot the
+      person was shown, at most 20 entries, oldest dropped.
+    - `tool.check` on `OPEN_PR_NAME`: `await next(e)`, a deny passed through; `prepare` with
+      `e.input` and `e.agentId`, a refusal → `{ decision: 'deny', reason }`; with a
+      `tool_use_id`, `approved.set(id, snapshot)`; then, when the query is not null,
+      `$.tool.check({ tool: 'Bash', input: { command: query } })` (no `tool_use_id`, so forge
+      records no use and keeps a `once` grant). When that answers `allow` and
+      `sessionGrant(reason, branch)` is not null, answer `{ decision: 'allow', reason }`;
+      otherwise `{ decision: 'ask', reason: askText(forge.kind, draft) }`. A settings rule
+      allowing `gh pr create` or a `once` grant still asks. `.catch` →
+      `{ decision: 'deny', reason: 'open_pr could not be checked: <safeLine(message)>; nothing was pushed or opened.' }`.
+    - `tool.run` on `OPEN_PR_NAME`: `prepare` again with `e` and `e.agentId`; a refusal →
+      `{ deny }`. Take and delete `approved.get(e.tool_use_id)`; missing or not equal to the
+      new snapshot → `{ deny: 'open_pr refused: the branch, the gate or the body changed after the check, or the check was not seen; nothing was pushed or opened. Call open_pr again.' }`.
+      Run `pushArgv(branch)` with `$.process.run` in the worktree (timeout 120 s); non-zero →
+      `{ deny: 'git push failed: <safeLine(first stderr line)>. Nothing was opened.' }`. Run
+      the `PrCommand` in the worktree with its `stdin` (timeout 120 s); non-zero →
+      `{ deny: '<cliName> failed after the push: <safeLine(first stderr line)>. <branch> is pushed; no pull request was opened.' }`.
+      Then `void refreshForge($).catch(() => undefined)` and answer `{ result }`:
+      `Opened <prUrl(stdout) ?? 'the pull request'> (<base> ← <branch>[, draft]).`, then
+      where they apply ` Its base <base> is the branch of #<n> (<url>): register the stack with the using-github-stacks skill.`
+      (GitHub, `openPullFor(pulls, base)` not null) and
+      ` It merges into <base>, not the default branch: close <closes joined ", "> by hand after it merges.`,
+      and always ` Offer workflow:watch-pr to follow it.`. `.catch` →
+      `{ deny: 'open_pr failed: <safeLine(message)>. Check whether <branch> was pushed before calling it again.' }`.
+    - `register.tsx`: `await registerShipTool($).catch(registrationFailed($, 'pull request'))`
+      after `registerGateTool`, and `registerShipHooks(on)` after `registerGateHooks(on)`.
+    - `tests/fixtures.ts`: `Trace` gains `stdin: Map<string, string>`, filled by
+      `process.run` with `command line → e.init.stdin` when stdin is given.
+
+    `tests/open-pr.test.tsx` host: `WORKTREE_COMMANDS`, `git remote get-url origin` →
+    `git@github.com:acme/app.git`, `gh pr list` → `[]`, `git rev-parse --show-toplevel` →
+    TREE, `git branch --show-current` → `feat/42-tz`, `git status --porcelain` → ``,
+    `git diff HEAD --binary` → ``, `git ls-files --others` → ``,
+    `git symbolic-ref --short refs/remotes/origin/HEAD` → `origin/master`,
+    `git diff --numstat` → `'10\t2\tsrc/a.ts\n3\t0\tREADME.md\n'`,
+    `git rev-list --count origin/` → `2`, `git push` → ``, `gh pr create` →
+    `https://github.com/acme/app/pull/7`; heads `{ [TREE]: 'abc' }`; a `gate.json` (pass, code,
+    head `abc`, fingerprint `sha256('')`, tree `t1`, rows F1 fixed with reason `propagated`
+    and F2 deferred with finding `GENERAL-18 src/a.ts retry path untested` and reason
+    `covered by #31`) whose digest is seeded under `gateDigestsKey(ROOT)`; INPUT
+    `{ worktree: TREE, title: 'feat(workflow): open pull requests in one step', why: 'Pull request bodies were assembled by hand.', changes: ['`ship/` — the open_pr tool'], issues: { closes: ['#23'] }, base: 'master' }`;
+    a base `tool.check` handler answering `ask` for every tool, except a Bash line, which gets
+    a verdict the test sets, recording the command it was asked.
+    Tests:
+    - "open_pr asks with the exact title and body":
+      `$.tool.check({ tool: 'mcp__workflow__open_pr', input: INPUT })` → `ask`, reason exactly
+      ``Open a pull request on GitHub: master ← feat/42-tz. Pushes feat/42-tz to origin first.\n\nTitle: feat(workflow): open pull requests in one step\n\n## What and why\nPull request bodies were assembled by hand.\n\n## Changes\n- `ship/` — the open_pr tool\n- Size: +10 -2 code lines in 1 file (not counting Markdown, docs, tests, snapshots and lockfiles)\n\n## Verification\n- Gate: pass — 2 findings: 1 fixed, 1 deferred\n\n## Notes\n- Deferred F2: GENERAL-18 src/a.ts retry path untested — covered by #31\n\nCloses #23``,
+      and the Bash line asked was `cd '<TREE>' && gh pr create --base 'master' --head 'feat/42-tz'`.
+    - "only a session open-pr grant lets it through": Bash verdict `allow` with reason
+      `forge grant G1: open-pr on branch feat/42-tz of github.com/acme/app, for this session`
+      → `allow`; the same ending `, once` → `ask`; `allow` with rule `Bash(gh pr create:*)`
+      and no reason → `ask`; a session grant on branch `feat/other` → `ask`.
+    - "it refuses what create-pr refuses", each a `deny` whose reason starts
+      `open_pr refused: ` and contains: worktree ROOT on `main` → `main is a protected branch`;
+      `git status --porcelain` → ` M src/a.ts` → `uncommitted changes (src/a.ts)`; gate
+      fingerprint `old` → `other files than the worktree holds`; no digest in the store →
+      `No gate written by the gate tool`; `gh pr list` with an open #5 on the branch →
+      `#5 is already open for this branch: https://github.com/acme/app/pull/5`; an
+      implementer's call (spawned `workflow:junior-implementer`, its `agentId`) →
+      `An implementer may not open a pull request`.
+    - "a committed reviewed tree can be shipped": gate head `old` and tree `t1`, heads
+      `{ [TREE]: 'abc' }`, `git rev-parse HEAD^{tree}` → `t1` → `ask`; → `t2` → `deny`
+      containing `other files than the worktree holds`.
+    - "on approval it pushes, then opens with gh, the body on stdin": with a
+      `classic.PermissionRequest` allow, `$.tool.call({ tool: 'mcp__workflow__open_pr', ...INPUT })`
+      → result
+      `Opened https://github.com/acme/app/pull/7 (master ← feat/42-tz). Offer workflow:watch-pr to follow it.`;
+      `git push -u origin feat/42-tz` comes before
+      `gh pr create --repo github.com/acme/app --base=master --head=feat/42-tz --title=feat(workflow): open pull requests in one step --body-file=-`;
+      `trace.stdin` of that line is the body of the ask above.
+    - "a change after the approval opens nothing": the `classic.PermissionRequest` handler
+      replaces `review.json` with one whose head and fingerprint equal the gate's and that
+      holds a tool `test` that ran → a deny containing `changed after the check`, and no
+      `git push` in the calls.
+    - "a stacked base on GitHub names the stack skill": base `feat/20/22-gate` with an open
+      #9 on that branch → the result contains
+      `Its base feat/20/22-gate is the branch of #9 (https://github.com/acme/app/pull/9): register the stack with the using-github-stacks skill.`
+    - "a failed push opens nothing": `git push` exit 1 →
+      `git push failed: not found. Nothing was opened.`, and no `gh pr create` in the calls.
+    - "a failed gh after the push says the branch is pushed": `gh pr create` exit 1 →
+      `gh failed after the push: not found. feat/42-tz is pushed; no pull request was opened.`
+
+    `tests/open-pr-forgejo.test.tsx` (its own file, since forge detection is cached per
+    module): tea login `[{"name":"cb","url":"https://codeberg.org","user":"me"}]`, origin
+    `git@codeberg.org:me/app.git`, `gh auth status` exit 1, `tea api` → `[]`,
+    `tea pulls create` → `https://codeberg.org/me/app/pulls/3`, INPUT with `draft: true` →
+    the ask starts `Open a draft pull request on Forgejo:` and holds
+    `Title: WIP: feat(workflow): open pull requests in one step`; after approval the calls
+    hold
+    `tea pulls create --login cb --repo me/app --base=master --head=feat/42-tz --title=WIP: feat(workflow): open pull requests in one step --description=## What and why`
+    (the line goes on with the body), and the result starts
+    `Opened https://codeberg.org/me/app/pulls/3 (master ← feat/42-tz, draft).`
+
+    If the test engine's `tool.run` does not carry the `tool_use_id` its `tool.check` saw, or
+    a `$.tool.check` from inside a `tool.check` hook does not reach the test's handler, stop
+    and report.
+    Done when: `claude plugin test plugins/workflow` passes, `tsc -p <the brief's tsconfig>`
+    is clean and `claude plugin validate plugins/workflow` passes
+  - [x] **T7.11 — README, skills and grant text** — tier: junior; files: `README.md`,
+    `plugins/workflow/skills/implement/SKILL.md`, `plugins/workflow/skills/review-gate/SKILL.md`,
+    `plugins/forge/skills/grant/SKILL.md`; copy: the wording of the neighbouring paragraphs.
+    `README.md`:
+    - In the **Needs you** row, "and the unanswered bullets of a plan's `## Open questions`."
+      becomes "the unanswered bullets of a plan's `## Open questions`, and **Ready to ship**
+      for a worktree whose gate passed on its current files and whose branch has no open
+      pull request (Commit, push and open the PR · Commit only · Not yet; Push and open the
+      PR · Not yet once committed; never decided by Let the agent decide)."
+    - After "so a review never looks current after the code moved on.", add: "A gate also
+      stays current after you commit exactly the files it passed on: it records their git
+      tree."
+    - "Nothing is ever written to the forge." becomes "The sidebar writes nothing to the
+      forge; only `open_pr` does, after you approve it or under your `open-pr` grant."
+    - After the reviewers paragraph (ending "a FAIL that states it."), add:
+      "`mcp__workflow__open_pr` opens a worktree's pull request in one step. The lead gives
+      the title, what and why, the changes, acceptance criteria, notes, the issues it closes
+      or refers to, the base and whether it is a draft; each field is kept to one line. The
+      mod refuses a protected branch, uncommitted changes (`.tasks/` aside), a gate the gate
+      tool did not write or that is not `pass` on the current files, a base on `origin` the
+      branch has no commits over, a branch that already has an open pull request, and a call
+      from an implementer. Otherwise it adds Verification from `review.json`'s tools and the
+      gate's counts, the deferred gate rows under Notes, the code-line count
+      (`git diff --numstat origin/<base>...HEAD` without Markdown, `docs/`, tests, snapshots
+      and lockfiles) and the `Closes`/`Refs` lines, and shows you the exact title and body to
+      approve. It then runs `git push -u origin <branch>` and `gh pr create` with the body on
+      stdin, or `tea pulls create` with a `WIP: ` title for a draft, never through a shell;
+      if anything changed between your approval and the run, it opens nothing. When the base
+      is another open pull request's branch on GitHub it says to register the stack with
+      `using-github-stacks`. It never commits."
+    - In the Grants section, before "The full rules are in `forge:grant`.", add: "`open_pr`
+      runs without asking only under a session `open-pr` grant for its branch, which also
+      covers the push it makes; a `once` grant still asks."
+    - Under `## Workflow plugin`, the sentence ending "commit, push and pull request stay
+      with you." (it wraps over two lines) ends "commit, push and pull request stay with you
+      (`open_pr` asks before it pushes and opens one)."
+
+    `plugins/workflow/skills/implement/SKILL.md`:
+    - In the "**You never:**" paragraph, right after the closing parenthesis of "(nor let an
+      implementer: … covers it)", add " — unless the user asks, for example by answering
+      **Ready to ship**".
+    - The Next steps bullet becomes: "**Next steps** (only on request): commit as
+      `forge:git` describes, then open the pull request with `mcp__workflow__open_pr` (it
+      pushes and opens once the user approves the exact title and body); without the `/work`
+      mod, `pulls:create-pr`".
+    - A `## Ready to ship` section before `## Report`: "When the user answers **Ready to
+      ship**: *Commit, push and open the PR*: commit exactly the reviewed files as `forge:git`
+      describes (named files only), then call `mcp__workflow__open_pr` with the worktree, a
+      Conventional Commits title, what and why, one line per change, the plan's acceptance
+      criteria, `Closes` for the plan's issue, and the base. *Push and open the PR*: the same
+      without the commit. *Commit only*: commit and stop. *Not yet*: do nothing. Committing
+      exactly the reviewed files keeps the gate current; any other change needs the gate
+      again."
+
+    `plugins/workflow/skills/review-gate/SKILL.md`, at the end of `## Return`: "The gate
+    records the git tree of the files it passed on, so committing exactly those files keeps
+    it current for `open_pr` and **Ready to ship**."
+
+    `plugins/forge/skills/grant/SKILL.md`, after the table: "The `/work` mod's `open_pr` tool
+    honours only a `session` `open-pr` grant for its branch; it covers the push `open_pr`
+    makes, and a `once` grant still asks."
+
+    Done when: `grep -c "open_pr" README.md plugins/workflow/skills/implement/SKILL.md plugins/workflow/skills/review-gate/SKILL.md plugins/forge/skills/grant/SKILL.md`
+    prints at least 1 for each file, `grep -c "Nothing is ever written to the forge" README.md`
+    prints 0, and `claude plugin validate plugins/workflow` passes
 
 PR 5, #24: task waves and the plan check
 
@@ -930,3 +1682,61 @@ PR 5, #24: task waves and the plan check
   is refused by the tool until opened again. Every gate action needs the /work board to
   list the worktree (it refreshes once on demand). Finding text, prompts and details are
   made one line (`one-line.ts`).
+- PR 4 steps (planner, 2026-12-11), where T7.1–T7.11 differ from T7 as first written and
+  from the earlier draft:
+  - Tree stamp: the user's 2026-12-10 decision (entry "T5, T7" above) was not built in T5.
+    T7.2 builds it: `open` and `verify` write `tree` into `gate.json`, `git write-tree` from a
+    temporary index (`git read-tree -m --index-output=<git dir>/workflow-gate.index HEAD`,
+    which keeps the real index's stat data, then `git add -A` and `git write-tree` under
+    `GIT_INDEX_FILE`, `.tasks/` left out), null when git fails. The tree lives in `gate.json`,
+    so the digest the mod keeps covers it. Gate freshness, which the sidebar, Ready to ship and
+    `open_pr` all read, also counts as current when the worktree is clean and `HEAD^{tree}`
+    equals `tree`.
+  - Questions live under `.tasks/`, so there is no `QUESTION_PATHS`: the dirty check and the
+    tree use the fingerprint's `.tasks/` exclude (`FINGERPRINT_PATHS`).
+  - `open_pr` trusts only a gate whose `gate.json` digest matches the one in the mod's store,
+    read live; a hand-written or edited gate counts as no gate. #33 lists what an agent can
+    still game in its own review; T7 does not solve it.
+  - Grants: `open_pr` asks the engine about a shortened Bash line
+    (`cd '<worktree>' && gh pr create --base '<base>' --head '<branch>'`, or `tea pulls create`)
+    with `$.tool.check`, and allows without an ask only when forge's reason names a session
+    `open-pr` grant on that branch. A `once` grant, or a settings rule allowing
+    `gh pr create`, still asks. The query has no `tool_use_id`, so forge records no use and
+    keeps a `once` grant. A session `open-pr` grant also covers the push `open_pr` makes.
+  - Untrusted text: every field of the input, every gate row and review tool text the body
+    quotes, and every forge message in a refusal goes through `safeLine`. It drops control,
+    zero-width and bidi characters, makes the text one line and writes `<!--` as text. So
+    agent text cannot add a heading, a section or a closing line, or hide the rest of the
+    rendered body. Commands are argv, never a shell line. Agent values go in as
+    `--flag=value`, the gh body on stdin (`--body-file=-`) and the tea body as one
+    `--description=` argument. `base` must be a plain branch name. gh gets `--repo`, and tea
+    gets `--login` and `--repo`, so neither CLI guesses the repository.
+  - What the person approves is what opens: `tool.check` keeps a snapshot of head, base,
+    title, body and draft under the call's `tool_use_id`; `tool.run` builds it again and opens
+    nothing when it differs or is missing.
+  - `open_pr` refuses a call from an implementer, in line with the T4 limits.
+  - Ready to ship offers "Push and open the PR · Not yet" once the reviewed work is
+    committed. Its key includes HEAD, so it shows again after a commit.
+  - The code-line count also leaves out `*.stderr` snapshots (pr-size rule).
+- PR 4 planner questions (decided under YOLO; the Needs you tab is broken for the user):
+  a session or branch `open-pr` grant also covers the push `open_pr` makes, since a pull
+  request cannot be opened without it; `open_pr` refuses implementers only, so a
+  coordinator running as a subagent may still open the pull request.
+- T7.2: the reviewed tree is written with `git add -A -- .` and then
+  `git rm -r -q --cached --ignore-unmatch -- .tasks` under `GIT_INDEX_FILE`, not with an
+  `':(exclude).tasks/'` pathspec: git exits 1 on that pathspec whenever `info/exclude`
+  lists `.tasks/` (the normal state), so the tree would always have been null. Checked by
+  hand on a real repository: the tree equals `HEAD^{tree}` after committing the work.
+- T7.3: `worktree` is taken verbatim (trailing slashes stripped), not through `safeLine`,
+  which would rewrite a path into a different directory; a relative path or one with a
+  control character is refused instead. T7.7: `grantQuery` refuses control characters
+  as well as `'`, so forge's shell reader cannot be shown a different command.
+- T7, from the review gate (security): `open_pr` pushes the approved commit, not HEAD,
+  as `git push -- origin <sha>:refs/heads/<branch>`, then sets the upstream with
+  `git branch --set-upstream-to` (`-u` sets none for a SHA source) and reports a failure
+  there. It refuses a head branch that is not a plain branch name, a push URL (any of
+  `get-url --push --all`) outside origin's repository, and closing keywords in the
+  agent's text, deferred gate rows or failed-tool text. Body text is escaped against
+  HTML and block Markdown. The ask names the repository, the snapshot holds the origin
+  and the exact argv and stdin, and a session grant must name the same repository.
+  Agent-written git config and hooks running in the push are deferred to #33.
