@@ -50,6 +50,26 @@ export async function checkoutAt($: EngineInterface, dir: string): Promise<Check
   return { dir, repo: await remoteRepo($, dir, 'origin'), branch: branch === 'HEAD' ? null : branch }
 }
 
+/** Whether `name` is a plain branch name that exists locally: not spelled as a ref, a remote branch, a tag or `owner:branch`. */
+export async function isLocalBranch($: EngineInterface, dir: string, name: string): Promise<boolean> {
+  if (/^(refs|heads|tags|remotes)\//.test(name) || name.includes(':')) return false
+
+  return (await git($, dir, 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`)) !== null
+}
+
+async function isPlainPush($: EngineInterface, dir: string, branch: string, repo: string): Promise<boolean> {
+  const keys = [`branch.${branch}.pushRemote`, 'remote.pushDefault', 'remote.origin.push']
+  const urls = (await git($, dir, 'remote', 'get-url', '--push', '--all', 'origin'))?.split('\n') ?? []
+  const settings = await Promise.all(keys.map(key => git($, dir, 'config', '--get', key)))
+  const isOrigin = (url: string) => {
+    const parsed = parseRepo(url.trim())
+
+    return parsed !== null && repoKey(parsed) === repo
+  }
+
+  return urls.length > 0 && urls.every(isOrigin) && settings.every(setting => setting === null)
+}
+
 export async function defaultBranch($: EngineInterface, dir: string): Promise<string | null> {
   const head = await git($, dir, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')
 
@@ -104,4 +124,22 @@ export async function resolveIntent($: EngineInterface, raw: RawIntent, sessionD
   const branch = raw.action === 'open-pr' || raw.action === 'commit' ? (raw.branch ?? (await checkoutAt($, dir)).branch) : null
 
   return repo === null ? null : { ...base, repo, branch }
+}
+
+/**
+ * Whether a repo-wide grant may cover the intent, which it does only on a plain local working branch of this checkout's own origin:
+ * origin's default branch is known, `open-pr` names the repository, `push` names `origin` and the branch and leaves no other push destination.
+ */
+export async function isRepoGrantable($: EngineInterface, raw: RawIntent, intent: Intent, target: string): Promise<boolean> {
+  const { branch } = intent
+
+  if (branch === null || (await defaultBranch($, target)) === null) return false
+
+  if (raw.action === 'open-pr' && raw.repo.kind === 'remote') return false
+
+  if (raw.action === 'push' && (raw.repo.kind !== 'remote' || raw.repo.name !== 'origin' || raw.branch === null)) return false
+
+  if (intent.repo !== (await checkoutAt($, target)).repo || !(await isLocalBranch($, target, branch))) return false
+
+  return raw.action !== 'push' || isPlainPush($, target, branch, intent.repo)
 }

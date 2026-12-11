@@ -92,19 +92,19 @@ async function prepare($: EngineInterface, raw: unknown, agentId: string | undef
       origin,
       draft,
       command,
-      query: grantQuery(forge.kind, facts.worktree, draft.base, draft.branch),
+      query: grantQuery(forge.kind, facts.worktree, draft.base, draft.branch, origin),
       snapshot: JSON.stringify({ worktree: facts.worktree, head: facts.head, origin, argv: command.argv, stdin: command.stdin }),
     },
   }
 }
 
 /** Whether the engine holds a session grant to open pull requests from this branch, asked through the shortened command a forge grant reads. */
-async function isGranted($: EngineInterface, ready: Ready): Promise<string | null> {
+async function isGranted($: EngineInterface, ready: Ready, agentId: string | undefined): Promise<string | null> {
   if (ready.query === null) return null
 
   const verdict = await $.tool.check({ tool: 'Bash', input: { command: ready.query } })
 
-  return verdict.decision === 'allow' && sessionGrant(verdict.reason, ready.draft.branch, ready.origin) !== null ? (verdict.reason ?? null) : null
+  return verdict.decision === 'allow' && sessionGrant(verdict.reason, ready.draft.branch, ready.origin, agentId) !== null ? (verdict.reason ?? null) : null
 }
 
 function firstLine(stderr: string, exitCode: number): string {
@@ -176,7 +176,7 @@ export function registerShipHooks(on: On) {
     if (prepared.refused !== undefined) return { decision: 'deny' as const, reason: prepared.refused }
 
     const { ready } = prepared
-    const reason = await isGranted($, ready)
+    const reason = await isGranted($, ready, e.agentId)
 
     if (e.tool_use_id !== undefined) remember(e.tool_use_id, ready.snapshot)
 

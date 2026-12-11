@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, ROOT, spawnImplementer, startSession, TREE, type TestEngine } from './fixtures'
-import { ASK_BODY, check, gateFile, INPUT, openPrHost, OPEN_PR, REVIEW, reviewFile, type Bash, type Setup } from './open-pr-kit'
+import { BRANCH, ROOT, spawnImplementer, spawnReviewer, startSession, TREE, type TestEngine } from './fixtures'
+import { ASK_BODY, check, gateFile, INPUT, openPrHost, OPEN_PR, REPO_GRANT, REVIEW, reviewFile, type Bash, type Setup } from './open-pr-kit'
 
 const SESSION = `forge grant G1: open-pr on branch ${BRANCH} of github.com/acme/app, for this session`
-const QUERY = `cd '${TREE}' && gh pr create --base 'master' --head '${BRANCH}'`
+const QUERY = `cd '${TREE}' && gh pr create --repo github.com/acme/app --base 'master' --head '${BRANCH}'`
 const ASK = `Open a pull request on GitHub (github.com/acme/app): master \u2190 ${BRANCH}. Pushes ${BRANCH} to origin first.\n\nTitle: ${INPUT.title}\n\n${ASK_BODY}`
 const PUSH = `git push -- origin abc:refs/heads/${BRANCH}`
 const UPSTREAM = `git branch --set-upstream-to=origin/${BRANCH} ${BRANCH}`
@@ -52,6 +52,21 @@ test('only a session open-pr grant lets it through', async ($, on) => {
 
   asked.verdict = { decision: 'allow', reason: SESSION.replace(`on branch ${BRANCH}`, 'on branch feat/other') }
   expect((await check($)).decision).toBe('ask')
+})
+
+test('a repo-wide session grant lets the lead through but asks any other agent', async ($, on) => {
+  const asked = bash({ decision: 'allow', reason: REPO_GRANT })
+
+  await openPrHost(on, asked)
+  on('agent.list', () => ({ value: [] }))
+  await startSession($)
+  await spawnReviewer($)
+
+  expect((await check($)).decision).toBe('allow')
+  expect((await check($, INPUT, 'a1')).decision).toBe('ask')
+
+  asked.verdict = { decision: 'allow', reason: SESSION }
+  expect((await check($, INPUT, 'a1')).decision).toBe('allow')
 })
 
 test('a session grant for another repository asks', async ($, on) => {
