@@ -42,6 +42,10 @@ export const REPORT_SCHEMA = {
           status: { type: 'string', enum: [...STATUSES] },
           file: { type: 'string' },
           line: { type: 'integer' },
+          summary: {
+            type: 'string',
+            description: 'One line, at most 60 characters: the problem alone, no fix and no reasoning, e.g. "question text written to the file unescaped"',
+          },
           text: { type: 'string', description: 'For fail: what is wrong and the concrete fix. For manual: the question a person must decide' },
           by: { type: 'string', description: 'Only for tool findings: tool:<name>' },
         },

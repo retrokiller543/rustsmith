@@ -14,6 +14,7 @@ export type ReviewResult = {
   status: ResultStatus
   file: string | null
   line: number | null
+  summary: string
   text: string
 }
 
@@ -32,7 +33,7 @@ export type ReviewRecord = {
 export type GateState = 'ledger' | 'fixing' | 'verifying' | 'pass' | 'blocked'
 
 /** One finding of a gate's ledger and what became of it. */
-export type GateRow = { id: string; finding: string; disposition: string; verification: string | null }
+export type GateRow = { id: string; finding: string; disposition: string; reason: string; verification: string | null }
 
 /** The last `workflow:review-gate` of a worktree, as `gate.json` records it. */
 export type GateRecord = {
@@ -82,6 +83,7 @@ export function readResult(raw: unknown): ReviewResult | null {
     status,
     file: typeof raw.file === 'string' ? raw.file : null,
     line: Number.isInteger(raw.line) ? (raw.line as number) : null,
+    summary: text(raw.summary),
     text: text(raw.text),
   }
 }
@@ -112,6 +114,7 @@ function readRow(raw: unknown): GateRow | null {
     id: raw.id,
     finding: text(raw.finding),
     disposition: text(raw.disposition),
+    reason: text(raw.reason),
     verification: typeof raw.verification === 'string' ? raw.verification : null,
   }
 }

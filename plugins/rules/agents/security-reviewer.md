@@ -27,7 +27,7 @@ from the code.
 ## Report
 
 When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
-checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line` and `text`
+checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line`, `summary` (one line of at most 60 characters naming the problem alone) and `text`
 (for a FAIL: the path the input takes and the concrete fix). The mod records the review and
 hands the orchestrator what to fix, so end with one short line and nothing else.
 

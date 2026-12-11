@@ -57,6 +57,27 @@ export function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1) || path
 }
 
+/** Keys that repeat get a number, since the engine refuses a whole tree that repeats an element key. */
+export function uniqueKeys(keys: readonly string[]): string[] {
+  const seen = new Map<string, number>()
+
+  return keys.map(key => {
+    const count = (seen.get(key) ?? 0) + 1
+
+    seen.set(key, count)
+
+    return count === 1 ? key : `${key}-${count}`
+  })
+}
+
+/** A finding in one line: its summary, or else the first sentence of its text, whitespace collapsed. */
+export function briefOf(result: ReviewResult): string {
+  const collapse = (value: string) => value.replace(/\s+/g, ' ').trim()
+  const text = collapse(result.text)
+
+  return collapse(result.summary) || (text.match(/^.*?[.?!](?=\s+[A-Z]|$)/s)?.[0] ?? text)
+}
+
 export function forgeLine(status: ForgeStatus = { kind: 'waiting' }): string {
   switch (status.kind) {
     case 'waiting':
