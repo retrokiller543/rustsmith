@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, NO_FORGE, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, TREE } from './fixtures'
+import { startSession } from './session-kit'
 import { ask, openInbox, titles } from './inbox-kit'
 
 // Long enough that the part of an item's key naming the plan fills an element key by itself.

@@ -2,7 +2,8 @@ import type { AgentInfo } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import type { Verdict } from '../limits'
-import { fakeHost, spawnImplementer, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { fakeHost, TREE, type TestEngine, type TestOn } from './fixtures'
+import { spawnImplementer, startSession } from './session-kit'
 
 const GRANTED = 'forge grant G1: commit on branch feat/42-tz of github.com/acme/shop, for this session'
 

@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { OWN_POST_MARKER } from '../watch/model'
 import type { Reply } from './fixtures'
-import { BRANCH, fakeHost, LEDGER, openSidebar, REQUEST, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, LEDGER, REQUEST, TREE } from './fixtures'
+import { openSidebar, startSession } from './session-kit'
 
 const REQUEST_FILE = JSON.stringify({ number: 12, branch: BRANCH, worktree: TREE, handledThrough: 0, pending: [] })
 const GITHUB: Record<string, Reply> = {

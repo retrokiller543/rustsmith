@@ -1,0 +1,91 @@
+import { expect, test } from 'claude-code/testing'
+
+import { parsePlan } from '../plan'
+import { filesOf, taskBlocks } from '../tasks/files'
+import { lines } from './fixtures'
+
+test('a wrapped task is one block', () => {
+  const text = lines(
+    '- [ ] **T1 — Parse** — tier: junior; files: `a.ts`,',
+    '  `b.ts`; done when: tests pass',
+    '- [x] **T2 — Show** — files: `c.ts`',
+  )
+
+  expect([...taskBlocks(text).keys()]).toEqual(['T1', 'T2'])
+  expect(taskBlocks(text).get('T1')).toEqual('- [ ] **T1 — Parse** — tier: junior; files: `a.ts`, `b.ts`; done when: tests pass')
+  expect(taskBlocks(text).get('T2')).toEqual('- [x] **T2 — Show** — files: `c.ts`')
+})
+
+test('the key of a block is the ID its task has, whatever the line looks like', () => {
+  const text = lines('- [ ] **T1 — Parse**', '- [ ] **T2 —**', '- [ ] **T3 - Plain dash**', '- [ ] **Review** — passes')
+
+  expect([...taskBlocks(text).keys()]).toEqual(parsePlan('', text).tasks.map(task => task.id))
+})
+
+test('a step is its own block', () => {
+  const text = lines(
+    '- [ ] **T1 — Parse** — done when: x',
+    '  - [ ] **T1.1 — Lexer** — files: `lex.ts`;',
+    '    done when: y',
+    '  - [ ] **T1.2 — Parser**',
+  )
+
+  expect(taskBlocks(text).get('T1')).toEqual('- [ ] **T1 — Parse** — done when: x')
+  expect(taskBlocks(text).get('T1.1')).toEqual('- [ ] **T1.1 — Lexer** — files: `lex.ts`; done when: y')
+  expect(taskBlocks(text).get('T1.2')).toEqual('- [ ] **T1.2 — Parser**')
+})
+
+test('a blank or shallower line ends a block', () => {
+  const text = lines(
+    '- [ ] **T1 — A** — files: `a.ts`',
+    '',
+    '  Not part of it.',
+    '- [ ] **Review** — passes',
+    'After.',
+  )
+
+  expect(taskBlocks(text).get('T1')).toEqual('- [ ] **T1 — A** — files: `a.ts`')
+  expect(taskBlocks(text).get('Review')).toEqual('- [ ] **Review** — passes')
+})
+
+test('a fenced example is no block', () => {
+  const text = lines('```markdown', '- [ ] **T9 — example**', '```', '- [ ] **T1 — real**')
+
+  expect([...taskBlocks(text).keys()]).toEqual(['T1'])
+})
+
+test('files are the code spans after files: up to the first semicolon', () => {
+  expect(filesOf('files: `a.ts`, `b/c.ts`; done when: y')).toEqual(['a.ts', 'b/c.ts'])
+})
+
+test('files take the spans of a prose list and skip the words around them', () => {
+  expect(filesOf('files: new `gate/` (tool, model), `records.ts`; reuse: `fingerprint`')).toEqual(['gate/', 'records.ts'])
+})
+
+test('a brace group in a file span expands to one path per item', () => {
+  expect(filesOf('files: `plugins/forge/hooks/grants/{spec,intent,model}.ts`, forge grant skill')).toEqual([
+    'plugins/forge/hooks/grants/spec.ts',
+    'plugins/forge/hooks/grants/intent.ts',
+    'plugins/forge/hooks/grants/model.ts',
+  ])
+})
+
+test('a brace group trims its items and drops empty ones', () => {
+  expect(filesOf('files: `hooks/{a, b}.ts`, `x/{a,}.ts`')).toEqual(['hooks/a.ts', 'hooks/b.ts', 'x/a.ts'])
+})
+
+test('a block without files: names no files', () => {
+  expect(filesOf('tier: standard; done when: `x` passes')).toEqual([])
+})
+
+test('text in parentheses after a file span is not a file', () => {
+  expect(filesOf('files: `a.ts` (beside T1.2)')).toEqual(['a.ts'])
+})
+
+test('a reuse list before files: is not read as files', () => {
+  expect(filesOf('reuse: `old.ts`; files: `a.ts`')).toEqual(['a.ts'])
+})
+
+test('a file named twice is listed once', () => {
+  expect(filesOf('files: `a.ts`, `a.ts`')).toEqual(['a.ts'])
+})

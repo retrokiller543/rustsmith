@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { Reply } from './fixtures'
-import { BRANCH, fakeHost, LEDGER, mountBand, openSidebar, REQUEST, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, LEDGER, REQUEST, TREE } from './fixtures'
+import { mountBand, openSidebar, startSession } from './session-kit'
 
 const NEXT = 'feat/43-next'
 

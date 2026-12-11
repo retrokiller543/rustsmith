@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, startSession } from './fixtures'
+import { BRANCH } from './fixtures'
+import { startSession } from './session-kit'
 import { check, INPUT, openPrHost, OPEN_PR } from './open-pr-kit'
 
 const LOGINS = JSON.stringify([{ name: 'cb', url: 'https://codeberg.org', user: 'me' }])

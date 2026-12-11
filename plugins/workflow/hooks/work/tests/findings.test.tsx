@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COMMON_DIR, EXCLUDE, fakeHost, sha256, spawnReviewer, startSession, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { COMMON_DIR, EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { sha256, spawnReviewer, startSession } from './session-kit'
 import { openInbox, titles } from './inbox-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`

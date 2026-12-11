@@ -168,6 +168,14 @@ longer exists once, the first time it sees the checkout; nothing else in `.tasks
 question asked without a worktree, on a detached HEAD, or whose file cannot be written (also when
 `.tasks/` cannot be excluded) lives in memory only and shows as "not saved".
 
+Agents call `mcp__workflow__run_tasks` to start the implementers of a plan's ready tasks and steps in
+the background, one agent per unit with the agent its `tier:` names. It starts the units whose
+dependencies are ticked and whose `files:` do not overlap a unit being built, and answers at once with
+the agent IDs; their reports arrive as background agents' reports do. After verifying a unit, the lead
+ticks its line with `mcp__workflow__task_done`, which changes nothing else and refuses a task whose
+steps are not all ticked. Writing a `plan.md` under `docs/plans/` without a `**Branch:**` line, task
+lines or a done-when on each task answers with what is missing.
+
 Answers wait in the tab until you press **Send**, so ten answers reach the agent as one message.
 **Let the agent decide** is the one-shot alternative: it sends the answers you drafted and hands every other open
 item to the agent, to decide from what it knows of the project and your past answers in

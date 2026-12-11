@@ -1,0 +1,69 @@
+import type { TestEngine } from './fixtures'
+import { PANE, TREE } from './fixtures'
+
+export async function startSession($: TestEngine, cwd = TREE) {
+  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
+}
+
+/** Runs `/work` with the arguments in a full-screen composer; the text it answers. */
+export async function runWork($: TestEngine, args: string): Promise<string> {
+  const run = await $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
+
+  return run.text ?? ''
+}
+
+export async function openSidebar($: TestEngine) {
+  await runWork($, '')
+
+  return $.ui.mount(PANE)
+}
+
+export function mountBand($: TestEngine) {
+  return $.ui.mount({
+    plugin: 'workflow',
+    component: 'AbovePrompt',
+    surface: 'terminal',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  })
+}
+
+export async function openTab($: TestEngine, tab: 'review' | 'tasks') {
+  await runWork($, tab)
+
+  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
+}
+
+/** Spawns a junior implementer in the test worktree; `prompt` is what follows the `**Worktree:**` line. */
+export async function spawnImplementer($: TestEngine, prompt: string, description: string) {
+  await $.agent.spawn({
+    tool_use_id: 't1',
+    prompt: `**Worktree:** ${TREE}\n${prompt}`,
+    description,
+    subagentType: 'workflow:junior-implementer',
+    parentModel: 'claude-opus-5-5',
+    provider: { plugin: 'workflow', tier: 'user' },
+    background: false,
+    fork: false,
+  })
+}
+
+/** Spawns a reviewer in the test worktree: `rules:reviewer` with a review prompt by default. */
+export async function spawnReviewer($: TestEngine, subagentType = 'rules:reviewer', prompt = `**Worktree:** ${TREE}\nReview the working tree against GENERAL-2, GENERAL-13 and GENERAL-18.`) {
+  await $.agent.spawn({
+    tool_use_id: 't1',
+    prompt,
+    description: 'review rules',
+    subagentType,
+    parentModel: 'claude-opus-5-5',
+    provider: { plugin: 'rules', tier: 'user' },
+    background: false,
+    fork: false,
+  })
+}
+
+/** The SHA-256 of a text, as lowercase hex. */
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}

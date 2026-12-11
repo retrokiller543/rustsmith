@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, spawnReviewer, startSession, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { spawnReviewer, startSession } from './session-kit'
 import { conventions, HEADER, unreadLine } from './project-rules-note'
 
 const REVIEW_PROMPT = `**Worktree:** ${TREE}\nReview the working tree.`

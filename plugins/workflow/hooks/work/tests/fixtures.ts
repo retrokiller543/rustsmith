@@ -31,6 +31,14 @@ export type Host = {
   detachedRoot?: boolean
   /** The folders `fs.list` names inside a directory. */
   dirs?: Record<string, string[]>
+  /** Symbolic links: the path of each, and the real path it leads to, which `fs.stat` answers when asked to resolve. */
+  links?: Record<string, string>
+  /** Paths whose `fs.stat` answers without a real path although asked to resolve. */
+  unresolved?: string[]
+  /** Paths whose `fs.exists` fails with the message given. */
+  existsFails?: Record<string, string>
+  /** Paths whose `fs.stat` fails with the message given. */
+  statFails?: Record<string, string>
   /** The folders holding a `.git`. */
   gitDirs?: string[]
   /** Path prefixes whose writes fail. */
@@ -47,6 +55,12 @@ export type Host = {
   brokenCwd?: string
   /** While `message` is set, reading the session's id fails with it, so a refresh of the board fails; a test sets it once the session started. */
   brokenSessionId?: { message: string | null }
+  /** A reason every subagent spawn is refused with. */
+  spawnDeny?: string
+  /** Whether a spawn is answered without an agent ID, as an engine that starts a mod's agent without telling it which. */
+  isSpawnWithoutId?: boolean
+  /** Whether the session keeps its agents in the foreground, so `$.agent.limits()` says background agents are off. */
+  isBackgroundOff?: boolean
   /** Names of tools whose registration the engine refuses, as nothing beneath the test answers it. */
   unregistrable?: string[]
   /** Values the store holds before the test, by key. */
@@ -60,7 +74,7 @@ export type Host = {
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string> }
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string> }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -68,6 +82,11 @@ export const BRANCH = 'feat/42-tz'
 export const HOME = '/home/me'
 export const REQUEST = `${HOME}/.claude/workflow-watch/s1.json`
 export const LEDGER = `${HOME}/.claude/workflow-watch/s1.events.json`
+
+/** The rows joined into the lines of a text. */
+export function lines(...rows: string[]): string {
+  return rows.join('\n')
+}
 
 /** The git command whose reply names the repository's common directory. */
 export const COMMON_DIR = 'git rev-parse --path-format=absolute --git-common-dir'
@@ -108,6 +127,11 @@ function replyFor(commands: Host['commands'], argv: readonly string[]): Reply | 
   return key === undefined ? undefined : commands[key]
 }
 
+/** The agent type of a spawn event: the test engine hands a plugin's own `$.agent.spawn` to the hooks as the Agent tool's input, which names it `subagent_type`. */
+function typeOf(e: { subagentType?: string }): string {
+  return e.subagentType ?? (e as { subagent_type?: string }).subagent_type ?? ''
+}
+
 function isUnder(path: string, root: string | null): boolean {
   return root !== null && (path === root || path.startsWith(`${root}/`))
 }
@@ -121,7 +145,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   let isRaced = false
   let isFlaked = false
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], store: stored, envs: new Map(), stdin: new Map() }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map() }
   const versionOf = (path: string) => (trace.files.has(path) ? (versions.get(path) ?? 1) : 0)
 
   on('command.register', () => ({ value: { command: 'work' } }))
@@ -175,9 +199,15 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('agent.spawn', (_, e) => {
     trace.spawned.push(e.prompt)
+    trace.spawns.push({ subagentType: typeOf(e), description: e.description ?? '', prompt: e.prompt })
 
-    return { model: 'claude-haiku-5-5', agentId: 'a1' }
+    if (host.spawnDeny !== undefined) return { deny: host.spawnDeny }
+
+    if (host.isSpawnWithoutId === true) return { model: 'claude-haiku-5-5' }
+
+    return { model: 'claude-haiku-5-5', agentId: `a${trace.spawns.length}` }
   })
+  on('agent.limits', () => ({ value: { concurrent: 20, depth: 3, isBackgroundEnabled: host.isBackgroundOff !== true } }))
   on('agent.report', (_, e) => ({ text: e.text }))
   on('tool.call', (_, e, next) => (e.tool.startsWith('mcp__workflow__') ? next(e) : { result: {} }))
   on('vcs.list', (_, e) =>
@@ -204,13 +234,25 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     return { value: names.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
-  on('fs.exists', (_, e) => ({
-    value: trace.files.has(e.path) || host.dirs?.[e.path] !== undefined || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))),
-  }))
-  on('fs.stat', (_, e) => {
-    if (!trace.files.has(e.path)) throw new Error(`stat ${e.path} failed: ENOENT`)
+  on('fs.exists', (_, e) => {
+    const failure = host.existsFails?.[e.path]
 
-    return { value: { kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false, version: versionOf(e.path) } }
+    if (failure !== undefined) return { deny: failure }
+
+    return { value: trace.files.has(e.path) || host.dirs?.[e.path] !== undefined || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))) }
+  })
+  on('fs.stat', (_, e) => {
+    const isDir = e.path === TREE || e.path === ROOT || host.dirs?.[e.path] !== undefined
+    const failure = host.statFails?.[e.path]
+
+    if (failure !== undefined) return { deny: failure }
+
+    if (!trace.files.has(e.path) && !isDir) throw new Error(`stat ${e.path} failed: ENOENT`)
+
+    const link = host.links?.[e.path]
+    const real = e.resolve === true && !(host.unresolved ?? []).includes(e.path) ? { realPath: link ?? e.path } : {}
+
+    return { value: { kind: isDir ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: 0, isLink: link !== undefined, version: versionOf(e.path), ...real } }
   })
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('ui.toast', (_, e) => {
@@ -245,7 +287,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     if (e.ifVersion !== undefined && e.ifVersion !== versionOf(e.path)) return { value: { isSet: false, version: versionOf(e.path) } }
 
     versions.set(e.path, versionOf(e.path) + 1)
-    trace.files.set(e.path, e.text)
+    trace.files.set(host.links?.[e.path] ?? e.path, e.text)
 
     if ((host.torn ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`write ${e.path} failed: ENOSPC`)
 
@@ -269,7 +311,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     return { value: undefined }
   })
   on('fs.read', (_, e) => {
-    const written = trace.files.get(e.path)
+    const written = trace.files.get(host.links?.[e.path] ?? e.path)
     const slug = Object.keys(plans).find(one => e.path === `${TREE}/docs/plans/${one}/plan.md`)
 
     if (written !== undefined && (host.unreadable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`read ${e.path} failed: EBUSY`)
@@ -306,71 +348,4 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   })
 
   return trace
-}
-
-export async function startSession($: TestEngine, cwd = TREE) {
-  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
-}
-
-/** Runs `/work` with the arguments in a full-screen composer; the text it answers. */
-export async function runWork($: TestEngine, args: string): Promise<string> {
-  const run = await $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
-
-  return run.text ?? ''
-}
-
-export async function openSidebar($: TestEngine) {
-  await runWork($, '')
-
-  return $.ui.mount(PANE)
-}
-
-export function mountBand($: TestEngine) {
-  return $.ui.mount({
-    plugin: 'workflow',
-    component: 'AbovePrompt',
-    surface: 'terminal',
-    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
-  })
-}
-
-export async function openTab($: TestEngine, tab: 'review' | 'tasks') {
-  await runWork($, tab)
-
-  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
-}
-
-/** Spawns a junior implementer in the test worktree; `prompt` is what follows the `**Worktree:**` line. */
-export async function spawnImplementer($: TestEngine, prompt: string, description: string) {
-  await $.agent.spawn({
-    tool_use_id: 't1',
-    prompt: `**Worktree:** ${TREE}\n${prompt}`,
-    description,
-    subagentType: 'workflow:junior-implementer',
-    parentModel: 'claude-opus-5-5',
-    provider: { plugin: 'workflow', tier: 'user' },
-    background: false,
-    fork: false,
-  })
-}
-
-/** Spawns a reviewer in the test worktree: `rules:reviewer` with a review prompt by default. */
-export async function spawnReviewer($: TestEngine, subagentType = 'rules:reviewer', prompt = `**Worktree:** ${TREE}\nReview the working tree against GENERAL-2, GENERAL-13 and GENERAL-18.`) {
-  await $.agent.spawn({
-    tool_use_id: 't1',
-    prompt,
-    description: 'review rules',
-    subagentType,
-    parentModel: 'claude-opus-5-5',
-    provider: { plugin: 'rules', tier: 'user' },
-    background: false,
-    fork: false,
-  })
-}
-
-/** The SHA-256 of a text, as lowercase hex. */
-export async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }

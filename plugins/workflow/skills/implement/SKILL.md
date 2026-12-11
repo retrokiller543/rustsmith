@@ -46,14 +46,24 @@ rerun pick up where the last one stopped. A unit joins a wave once everything it
 `depends on` is ticked, and for a step, everything its task depends on. Within a wave,
 units run side by side only when their files are disjoint, otherwise in sequence. Launch
 every ready unit: a wide wave of juniors is the point of a well-split plan. The closing
-**Review** task is handled below, not by an implementer.
+**Review** task is handled below, not by an implementer. With the `/work` mod,
+`run_tasks` applies this rule itself.
 
 ## Run each wave
 
-1. Launch one implementer per unit, the whole wave in a single message, choosing the
-   agent from the unit's `tier:` (standard if absent) per `workflow:orchestrate`. Give
-   it the plan path, the unit's ID (`T1.2`), the worktree's absolute path, and anything
-   it needs from earlier units (deviations, renamed symbols).
+1. **With the `/work` mod** (the `mcp__workflow__run_tasks` tool exists), make one
+   `run_tasks` call with the plan path and `notes` for what earlier units changed
+   (deviations, renamed symbols). It starts every ready unit in the background, each with
+   the agent its `tier:` names and a brief with the plan path, the unit's ID and the
+   worktree, and answers at once with the agent IDs. It also lists the units it held back
+   (files overlap) or that wait on a dependency; call it again once the wave is ticked.
+   Pass `tasks` to start only some units. Reports arrive as background agents' reports do.
+   If it refuses, for example when background agents are off, launch as below.
+
+   Without the mod, launch one implementer per unit, the whole wave in a single message,
+   choosing the agent from the unit's `tier:` (standard if absent) per
+   `workflow:orchestrate`. Give it the plan path, the unit's ID (`T1.2`), the worktree's
+   absolute path, and anything it needs from earlier units (deviations, renamed symbols).
 2. `blocked` or `questions`: follow `workflow:orchestrate`. Decisions the plan does not
    make go to the user. Decisions an implementer reports are written under
    `## Deviations`.
@@ -65,9 +75,11 @@ every ready unit: a wide wave of juniors is the point of a well-split plan. The 
    for other tiers, ask the user. When other units don't depend on it, leave the question
    with `mcp__workflow__ask_user` (it lands in the `/work` **Needs you** tab and notifies
    them) and carry on with those units; otherwise stop and ask.
-5. On success, tick the unit in `plan.md`. Once every step of a task is ticked, verify
-   the task itself: its done-when and the project's checks for its files. Tick it when it
-   passes. When the steps don't fit together, untick the step that owns the file and
+5. On success, tick the unit in `plan.md`: with the mod, `mcp__workflow__task_done` with
+   its ID (it changes only that line); without it, edit the line. Once every step of a
+   task is ticked, verify the task itself: its done-when and the project's checks for its
+   files. Tick it the same way when it passes (`task_done` refuses a task with unticked
+   steps). When the steps don't fit together, untick the step that owns the file and
    relaunch it with the failure output, so the Tasks tab shows it running and the count
    stays honest. When no step owns the file, add a `- [ ] **T1.n — …**` line under the
    task, with tier, files and done when, run it, and record it under `## Deviations`.

@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { gateFreshness, parseGate, readRecords } from '../records'
 import { gateFile, reviewFile } from './open-pr-kit'
-import { BRANCH, EXCLUDE, fakeHost, sha256, startSession, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { sha256, startSession } from './session-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
 const REVIEW = `${RECORDS}/review.json`

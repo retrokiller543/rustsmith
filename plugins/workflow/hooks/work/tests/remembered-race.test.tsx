@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { startSession } from './fixtures'
+import { startSession } from './session-kit'
 import { openInbox, pick } from './inbox-kit'
 import { DECISIONS, MANUAL, REMEMBERED, reviewHost, STORE_KEY } from './remembered-kit'
 

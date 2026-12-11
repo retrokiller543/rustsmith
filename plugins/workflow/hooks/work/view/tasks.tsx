@@ -1,6 +1,7 @@
 import { waitingInReview } from '../inbox/collect'
 import type { Checkout, PlanTask, Run } from '../state'
 import { board } from '../state'
+import { waitsFor } from '../tasks/waves'
 import { type Elements, type Tone, RUN_TONE, runsIn } from './shared'
 
 /** Where a task stands: ticked, being built, ready to start, waiting on another task, or waiting on the person. */
@@ -20,13 +21,6 @@ function runFor(task: PlanTask, runs: readonly Run[]): Run | null {
   const matching = runs.filter(run => run.label === task.id || run.label.startsWith(`${task.id} `))
 
   return matching.find(run => run.status === 'running') ?? matching[matching.length - 1] ?? null
-}
-
-/** What a task waits for: its own `depends on`, and for a step its task's too. */
-function waitsFor(task: PlanTask, tasks: readonly PlanTask[]): string[] {
-  const parent = tasks.find(other => other.id === task.parent)
-
-  return [...(parent?.dependsOn ?? []), ...task.dependsOn]
 }
 
 function stateOf(task: PlanTask, tasks: readonly PlanTask[], steps: readonly PlanTask[], run: Run | null, runs: readonly Run[], onYou: number): TaskState {

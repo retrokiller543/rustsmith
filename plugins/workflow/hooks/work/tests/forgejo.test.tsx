@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { branchOf, ciFromStatus } from '../forgejo'
-import { BRANCH, fakeHost, openSidebar, ROOT, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, ROOT, TREE } from './fixtures'
+import { openSidebar, startSession } from './session-kit'
 
 const LOGINS = [
   { name: 'Other', url: 'https://codeberg.org', ssh_host: 'codeberg.org', user: 'me' },

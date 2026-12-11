@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, spawnReviewer, startSession, type Host, type TestOn } from './fixtures'
+import { BRANCH, type Host, type TestOn } from './fixtures'
+import { spawnReviewer, startSession } from './session-kit'
 import { openInbox, pick, shownText, titles } from './inbox-kit'
 import { DECISIONS, MANUAL, QUESTION, REMEMBERED, reviewHost, STORE_KEY } from './remembered-kit'
 

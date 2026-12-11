@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { parsePlan } from '../plan'
-import { BRANCH, fakeHost, NO_FORGE, openTab, spawnImplementer, startSession } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE } from './fixtures'
+import { openTab, spawnImplementer, startSession } from './session-kit'
 
 const PLAN = [
   '# Timezone offsets',

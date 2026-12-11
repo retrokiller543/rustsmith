@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, NO_FORGE, REQUEST, startSession, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, REQUEST, TREE } from './fixtures'
+import { startSession } from './session-kit'
 import { keptGate } from './gate-kit'
 import { slug } from '../view/inbox'
 import { ask, openInbox, pick, shownText, titles, write } from './inbox-kit'

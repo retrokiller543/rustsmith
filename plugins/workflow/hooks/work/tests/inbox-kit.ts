@@ -1,5 +1,6 @@
 import { slug } from '../view/inbox'
-import { PANE, runWork, type TestEngine } from './fixtures'
+import { PANE, type TestEngine } from './fixtures'
+import { runWork } from './session-kit'
 
 /** A mounted Needs you tab. */
 export type InboxUi = Awaited<ReturnType<typeof openInbox>>

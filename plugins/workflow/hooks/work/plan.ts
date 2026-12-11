@@ -3,9 +3,12 @@ import type { EngineInterface } from 'claude-code'
 import type { PlanProgress, PlanTask, Tier } from './state'
 
 const PLANS_DIR = 'docs/plans'
-const TASK_LINE = /^(\s*)- \[([ xX])\] \*\*(.+?)\*\*(.*)$/
+/** A task line: its indent, its mark, its bold text, and what follows. */
+export const TASK_LINE = /^(\s*)- \[([ xX])\] \*\*(.+?)\*\*(.*)$/
 /** The pattern of a task or step ID (`T3`, `T1.2`), for building the regexes that find one. */
 export const TASK_ID_SOURCE = 'T\\d+(?:\\.\\d+)*'
+/** A task or step ID alone (`T3`, `T1.2`). */
+export const UNIT_ID = new RegExp(`^${TASK_ID_SOURCE}$`)
 const ID_AND_TITLE = new RegExp(`^(${TASK_ID_SOURCE})\\s*[—–-]\\s*(.+)$`)
 const TIER = /\btier:\s*(junior|standard|senior)\b/
 const DEPENDS = /\bdepends on:\s*([T\d.,\s]+)/
@@ -19,13 +22,18 @@ const SEPARATORS = /^[\s.:,;—–-]+/
 const OWNER = /^\s*\(([^)]*)\)/
 const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\S\n]*$|(?![\s\S]))/gm
 
-function readTask(mark: string, head: string, rest: string, parent: string | null): PlanTask {
+/** The ID and title of a task line's bold text: `T1.2 — Panel` is T1.2 and Panel; any other text (`Review`) is its own ID, with no title. */
+export function idOf(head: string): { id: string; title: string } {
   const named = ID_AND_TITLE.exec(head.trim())
+
+  return { id: named?.[1] ?? head.trim(), title: named?.[2]?.trim() ?? '' }
+}
+
+function readTask(mark: string, head: string, rest: string, parent: string | null): PlanTask {
   const dependsOn = DEPENDS.exec(rest)?.[1]?.replace(/[.,\s]+$/, '').match(TASK_ID) ?? []
 
   return {
-    id: named?.[1] ?? head.trim(),
-    title: named?.[2]?.trim() ?? '',
+    ...idOf(head),
     done: mark !== ' ',
     tier: (TIER.exec(rest)?.[1] as Tier | undefined) ?? 'standard',
     dependsOn,
@@ -102,7 +110,7 @@ export function splitQuestion(bullet: string): QuestionParts {
 }
 
 /** The lines right below a task line that are indented past it and are not task lines: where its fields may wrap. */
-function continuation(lines: readonly string[], from: number, indent: number): string {
+export function continuation(lines: readonly string[], from: number, indent: number): string {
   const wrapped: string[] = []
 
   for (const line of lines.slice(from + 1)) {

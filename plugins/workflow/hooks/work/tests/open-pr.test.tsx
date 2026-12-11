@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, ROOT, spawnImplementer, spawnReviewer, startSession, TREE, type TestEngine } from './fixtures'
+import { BRANCH, ROOT, TREE, type TestEngine } from './fixtures'
+import { spawnImplementer, spawnReviewer, startSession } from './session-kit'
 import { ASK_BODY, check, gateFile, INPUT, openPrHost, OPEN_PR, REPO_GRANT, REVIEW, reviewFile, type Bash, type Setup } from './open-pr-kit'
 
 const SESSION = `forge grant G1: open-pr on branch ${BRANCH} of github.com/acme/app, for this session`
