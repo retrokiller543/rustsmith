@@ -90,15 +90,17 @@ You can also type it yourself:
 /grants add comment watched
 /grants add push branch
 /grants add commit branch
+/grants add push repo
+/grants add open-pr repo in github.com/owner/app
 /grants revoke all
 ```
 
 A grant only lets through plain commands of its action, repository and target (`gh pr comment`,
 `git push` and `git commit` of that branch, `gh pr create`, `gh issue create` and their `tea`
 forms). Merges, force pushes, amended commits, closing, deleting, resolving threads and pushes
-or commits to protected branches are never grantable. `/grants` opens a pane with each grant,
+or commits to protected branches are never grantable. A `repo` grant on `push`, `commit` or `open-pr` covers every working branch of the repository, but only for the main agent, only in the checkout's own origin repository and only for plain local branch names (not `refs/heads/x`, tags or `owner:branch`); subagents still ask. `open-pr` must then name `--repo`, and `push` must be `git push origin <branch>` with no other push address configured. `/grants` opens a pane with each grant,
 its recent uses and a button to revoke it.
-`open_pr` runs without asking only under a session `open-pr` grant for its branch, which also covers the push it makes; a `once` grant still asks.
+`open_pr` runs without asking only under a session `open-pr` grant for its branch or, from the main agent, its repository, which also covers the push it makes; a `once` grant still asks.
 The full rules are in `forge:grant`.
 
 ## Workflow plugin

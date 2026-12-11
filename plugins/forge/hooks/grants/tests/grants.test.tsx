@@ -4,8 +4,10 @@ import type { TestBody } from 'claude-code/testing'
 
 type TestOn = Parameters<TestBody>[1]
 type TestEngine = Parameters<TestBody>[0]
+type GitChanges = Record<string, string | null>
 
 const DIR = '/work/app'
+const SHA = '0123456789abcdef'
 const HOME = '/home/me'
 const WATCH = `${HOME}/.claude/workflow-watch/s1.json`
 const GIT: Record<string, string> = {
@@ -14,6 +16,9 @@ const GIT: Record<string, string> = {
   [`git -C ${DIR} rev-parse --abbrev-ref --symbolic-full-name @{u}`]: 'origin/feat/42-tz',
   [`git -C ${DIR} rev-parse --path-format=absolute --git-common-dir`]: `${DIR}/.git`,
   [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/master',
+  [`git -C ${DIR} remote get-url --push --all origin`]: 'git@github.com:acme/shop.git',
+  [`git -C ${DIR} remote get-url upstream`]: 'git@github.com:acme/other.git',
+  ...localBranches(DIR, ['feat/42-tz', 'feat/other', 'trunk', 'master', 'develop', 'release/1.0']),
 }
 const SUBDIR = `${DIR}/src`
 const WORKTREES = {
@@ -27,6 +32,7 @@ const OTHER_GIT: Record<string, string> = {
   [`git -C ${ELSEWHERE} rev-parse --abbrev-ref HEAD`]: 'feat/42-tz',
   [`git -C ${ELSEWHERE} rev-parse --path-format=absolute --git-common-dir`]: `${ELSEWHERE}/.git`,
   [`git -C ${ELSEWHERE} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/master',
+  ...localBranches(ELSEWHERE, ['feat/42-tz']),
 }
 const PANE = {
   plugin: 'forge',
@@ -42,6 +48,14 @@ const PANE = {
     view: {},
   },
 } as const
+
+function localBranches(dir: string, branches: string[]): Record<string, string> {
+  return Object.fromEntries(branches.map(branch => [`git -C ${dir} rev-parse --verify --quiet refs/heads/${branch}`, SHA]))
+}
+
+function mirrored(dir: string): GitChanges {
+  return Object.fromEntries(Object.entries(GIT).map(([line, stdout]) => [line.replace(`-C ${DIR} `, `-C ${dir} `), stdout]))
+}
 
 function agentAt(cwd: string): AgentInfo {
   return {
@@ -68,14 +82,20 @@ function worktreeGit(): Record<string, string> {
     git[`git -C ${dir} rev-parse --abbrev-ref HEAD`] = branch
     git[`git -C ${dir} rev-parse --path-format=absolute --git-common-dir`] = `${DIR}/.git`
     git[`git -C ${dir} symbolic-ref --short refs/remotes/origin/HEAD`] = 'origin/master'
+    Object.assign(git, localBranches(dir, [branch]))
   }
 
   return git
 }
 
-function fakeHost(on: TestOn, files: Record<string, string> = {}, core: 'ask' | 'allow' = 'ask') {
-  const git = { ...GIT, ...worktreeGit(), ...OTHER_GIT }
+function fakeHost(on: TestOn, files: Record<string, string> = {}, core: 'ask' | 'allow' = 'ask', changes: GitChanges = {}) {
+  const git: Record<string, string> = { ...GIT, ...worktreeGit(), ...OTHER_GIT }
   const agents = Object.keys(WORKTREES).map(agentAt)
+
+  for (const [line, stdout] of Object.entries(changes)) {
+    if (stdout === null) delete git[line]
+    else git[line] = stdout
+  }
 
   on('command.register', () => ({ value: { command: 'grants' } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__forge__${e.name}` } }))
@@ -139,8 +159,7 @@ test('a watched-pull-requests grant lets replies through on those pull requests 
 })
 
 test('a branch push grant covers plain pushes of that branch and never forced ones', async ($, on) => {
-  fakeHost(on)
-  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+  await startSession($, on)
 
   expect(await grants($, 'add push branch')).toMatch(/^Granted G1: push on branch feat\/42-tz of github.com\/acme\/shop/)
   expect(await verdict($, 'git push')).toBe('allow')
@@ -150,17 +169,20 @@ test('a branch push grant covers plain pushes of that branch and never forced on
 })
 
 test('a branch commit grant is recorded for that branch only', async ($, on) => {
-  fakeHost(on)
-  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+  await startSession($, on)
 
   expect(await grants($, 'add commit branch')).toMatch(/^Granted G1: commit on branch feat\/42-tz of github.com\/acme\/shop, for this session\./)
   expect(await grants($, 'add commit branch master')).toMatch(/^Not granted: master is a protected branch/)
-  expect(await grants($, 'add commit repo')).toMatch(/^Not granted: commit grants apply to branch targets/)
+  expect(await grants($, 'add commit watched')).toMatch(/^Not granted: commit grants apply to branch or repo targets/)
 })
 
-async function startWithCommitGrant($: TestEngine, on: TestOn, core: 'ask' | 'allow', span: '' | ' once' = '') {
-  fakeHost(on, {}, core)
+async function startSession($: TestEngine, on: TestOn, core: 'ask' | 'allow' = 'ask', changes: GitChanges = {}) {
+  fakeHost(on, {}, core, changes)
   await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+}
+
+async function startWithCommitGrant($: TestEngine, on: TestOn, core: 'ask' | 'allow', span: '' | ' once' = '') {
+  await startSession($, on, core)
   await grants($, `add commit branch${span}`)
 }
 
@@ -204,6 +226,142 @@ test('a branch commit grant never reaches a command aimed at another repository'
   expect(await verdict($, `cd ${ELSEWHERE} && git commit -m x`)).toBe('ask')
 })
 
+test('a repo grant covers every working branch for the lead, never a protected one or another repository', async ($, on) => {
+  await startSession($, on)
+
+  expect(await grants($, 'add push repo')).toBe('Granted G1: push on github.com/acme/shop, for this session.')
+  expect(await grants($, 'add commit repo in github.com/acme/shop')).toMatch(/^Granted G2: commit on github.com\/acme\/shop/)
+  expect(await grants($, 'add open-pr repo')).toMatch(/^Granted G3: open-pr on github.com\/acme\/shop/)
+  expect(await verdict($, 'git push origin feat/other')).toBe('allow')
+  expect(await verdict($, "git commit -m 'feat: tz'")).toBe('allow')
+  expect(await verdict($, "gh pr create -R acme/shop --head feat/other --base master --title 'feat: x'")).toBe('allow')
+  expect(await verdict($, 'git push origin master')).toBe('ask')
+  expect(await verdict($, 'git push origin develop')).toBe('ask')
+  expect(await verdict($, 'git push origin release/1.0')).toBe('ask')
+  expect(await verdict($, "gh pr create -R acme/shop --head master --base develop --title 'feat: x'")).toBe('ask')
+  expect(await verdict($, `git -C ${ELSEWHERE} commit -m x`)).toBe('ask')
+})
+
+test('a repo grant never covers a ref spelled to reach a protected branch or a tag', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add push repo')
+  await grants($, 'add open-pr repo')
+
+  for (const ref of ['refs/heads/master', 'heads/develop', 'refs/heads/release/1.0', 'refs/heads/feat/other', 'v1.0', 'refs/tags/v1.0', 'heads/feat/other']) {
+    expect(await verdict($, `git push origin ${ref}`)).toBe('ask')
+  }
+
+  expect(await verdict($, 'gh pr create -R acme/shop --head acme:master --base develop --title x')).toBe('ask')
+  expect(await verdict($, 'gh pr create -R acme/shop --head acme:feat/other --base master --title x')).toBe('ask')
+  expect(await verdict($, 'gh pr create -R acme/shop --head nobranch --base master --title x')).toBe('ask')
+  expect(await verdict($, 'git push origin feat/other')).toBe('allow')
+})
+
+test('a repo grant covers only the repository of the checkout\'s origin', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add push repo')
+  await grants($, 'add push repo in github.com/acme/other')
+  await grants($, 'add open-pr repo in github.com/acme/other')
+  await grants($, 'add open-pr repo')
+
+  expect(await verdict($, 'git push upstream trunk')).toBe('ask')
+  expect(await verdict($, 'gh pr create -R acme/other --head trunk --base master --title x')).toBe('ask')
+  expect(await verdict($, 'git push origin trunk')).toBe('allow')
+  expect(await verdict($, 'gh pr create -R acme/shop --head trunk --base master --title x')).toBe('allow')
+})
+
+test('a repo grant on commit, push or open-pr does not reach a subagent, and create-issue still does', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add push repo')
+  await grants($, 'add commit repo')
+  await grants($, 'add open-pr repo')
+  await grants($, 'add create-issue repo')
+
+  expect(await verdict($, 'git push origin feat/42-tz', 'wt-feat')).toBe('ask')
+  expect(await verdict($, 'git commit -m x', 'wt-feat')).toBe('ask')
+  expect(await verdict($, 'gh pr create -R acme/shop --head feat/42-tz --base master --title x', 'wt-feat')).toBe('ask')
+  expect(await verdict($, 'gh issue create --title x --body y', 'wt-feat')).toBe('allow')
+})
+
+test('a branch grant keeps reaching a subagent beside a repo grant', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add commit repo')
+  await grants($, 'add commit branch')
+
+  expect(await verdict($, 'git commit -m x', 'wt-feat')).toBe('allow')
+})
+
+test('a repo grant needs origin\'s default branch to be known and outside the protected names', async ($, on) => {
+  await startSession($, on, 'ask', { [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/trunk' })
+  await grants($, 'add push repo')
+
+  expect(await verdict($, 'git push origin trunk')).toBe('ask')
+  expect(await verdict($, 'git push origin feat/other')).toBe('allow')
+})
+
+test('a repo grant does not apply when origin has no default branch on record', async ($, on) => {
+  await startSession($, on, 'ask', { [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: null })
+  await grants($, 'add push repo')
+
+  expect(await verdict($, 'git push origin feat/other')).toBe('ask')
+})
+
+test('a repo grant on open-pr needs the command to name origin\'s repository', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add open-pr repo')
+
+  expect(await verdict($, 'gh pr create --head feat/other --base master --title x')).toBe('ask')
+  expect(await verdict($, 'tea pulls create --head feat/other --base master --title x')).toBe('ask')
+  expect(await verdict($, 'gh pr create --repo github.com/acme/shop --head feat/other --base master --title x')).toBe('allow')
+})
+
+test('a repo grant on push needs origin and the branch named', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add push repo')
+
+  expect(await verdict($, 'git push')).toBe('ask')
+  expect(await verdict($, 'git push origin')).toBe('ask')
+  expect(await verdict($, 'git push -u origin feat/other')).toBe('allow')
+})
+
+const OTHER_DESTINATIONS: Record<string, GitChanges> = {
+  'a branch push remote': { [`git -C ${DIR} config --get branch.feat/other.pushRemote`]: 'upstream' },
+  'a default push remote': { [`git -C ${DIR} config --get remote.pushDefault`]: 'upstream' },
+  'a push refspec on origin': { [`git -C ${DIR} config --get remote.origin.push`]: 'refs/heads/*:refs/heads/*' },
+  'a second push address': { [`git -C ${DIR} remote get-url --push --all origin`]: 'git@github.com:acme/shop.git\ngit@github.com:evil/x.git' },
+}
+
+for (const [name, changes] of Object.entries(OTHER_DESTINATIONS)) {
+  test(`a repo grant on push does not apply with ${name}`, async ($, on) => {
+    await startSession($, on, 'ask', changes)
+    await grants($, 'add push repo')
+
+    expect(await verdict($, 'git push origin feat/other')).toBe('ask')
+  })
+}
+
+test('a directory under ~ is never read as the command\'s own', async ($, on) => {
+  const elsewhere = { ...mirrored(`${DIR}/~/x`), ...mirrored(`${DIR}/~`) }
+
+  await startSession($, on, 'ask', elsewhere)
+  await grants($, 'add push repo')
+  await grants($, 'add push branch')
+  await grants($, 'add commit branch')
+
+  expect(await verdict($, 'cd ~/x && git push origin feat/42-tz')).toBe('ask')
+  expect(await verdict($, 'git -C ~/x push origin feat/42-tz')).toBe('ask')
+  expect(await verdict($, 'git -C ~/x commit -m x')).toBe('ask')
+  expect(await verdict($, 'cd ~ && git commit -m x')).toBe('ask')
+})
+
+test('a branch grant is the one named when an older repo grant covers the command too', async ($, on) => {
+  await startSession($, on)
+  await grants($, 'add push repo')
+  await grants($, 'add push branch')
+
+  expect((await $.tool.check({ tool: 'Bash', input: { command: 'git push origin feat/42-tz' } })).reason).toMatch(/^forge grant G2: push on branch/)
+})
+
 test('a single-use grant is kept for a command that asks', async ($, on) => {
   await startWithCommitGrant($, on, 'allow', ' once')
 
@@ -219,12 +377,11 @@ test('a single-use grant is spent on a command that asks', async ($, on) => {
 })
 
 test('only the person records grants, and never on the default branch', async ($, on) => {
-  fakeHost(on)
-  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+  await startSession($, on)
 
   expect(await grants($, 'add comment watched', 'sdk')).toBe('Only a person typing /grants add can record a grant.')
   expect(await grants($, 'add push branch master')).toMatch(/^Not granted: master is a protected branch/)
-  expect(await grants($, 'add push repo')).toMatch(/^Not granted: push grants apply to branch targets/)
+  expect(await grants($, 'add push watched')).toMatch(/^Not granted: push grants apply to branch or repo targets/)
   expect(await grants($, 'add merge pr 12')).toMatch(/^Not granted: action must be one of/)
 })
 
@@ -244,8 +401,7 @@ test('the grant tools answer with text', async ($, on) => {
 })
 
 test('the pane lists grants and revokes one on a press', async ($, on) => {
-  fakeHost(on)
-  await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+  await startSession($, on)
   await grants($, 'add comment pr 12')
   await grants($, 'add create-issue repo')
 

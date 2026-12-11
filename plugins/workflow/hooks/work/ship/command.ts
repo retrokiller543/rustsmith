@@ -2,7 +2,7 @@ import type { Reachable } from '../forge'
 import { originName, type Origin } from '../origin'
 import type { PrCommand, PullRequestDraft } from './model'
 
-const SESSION_GRANT = /^forge grant (G\d+): open-pr on branch (.+) of ([^\s,]+), for this session$/
+const SESSION_GRANT = /^forge grant (G\d+): open-pr on (?:branch (.+) of )?([^\s,]+), for this session$/
 const PULL_REQUEST_URL = /https?:\/\/\S+\/pulls?\/\d+/
 const QUOTE_OR_CONTROL = /['\u0000-\u001f\u007f]/
 
@@ -62,21 +62,24 @@ function forgejoCreate(login: string, origin: Origin, pr: PullRequestDraft): PrC
   return { argv, stdin: null }
 }
 
-export function grantQuery(forge: Reachable['kind'], worktree: string, base: string, branch: string): string | null {
-  const values = [worktree, base, branch]
+/** The shortened `open_pr` command a forge grant is asked about; it names `--repo` because a repo-wide grant covers only a command that does. */
+export function grantQuery(forge: Reachable['kind'], worktree: string, base: string, branch: string, origin: Origin): string | null {
+  const repo = forge === 'github' ? originName(origin) : `${origin.owner}/${origin.repo}`
+  const values = [worktree, base, branch, repo]
   const create = forge === 'github' ? 'gh pr create' : 'tea pulls create'
 
   if (values.some(value => QUOTE_OR_CONTROL.test(value))) return null
 
-  return `cd '${worktree}' && ${create} --base '${base}' --head '${branch}'`
+  return `cd '${worktree}' && ${create} --repo ${repo} --base '${base}' --head '${branch}'`
 }
 
-/** The id of a session `open-pr` grant on this branch of this repository, read from the reason the base check gave; null for any other. */
-export function sessionGrant(reason: string | undefined, branch: string, origin: Origin): string | null {
+/** The id of a session `open-pr` grant on this branch of this repository or, for the lead only (`agentId` undefined), on the whole repository, read from the reason the base check gave; null for any other. */
+export function sessionGrant(reason: string | undefined, branch: string, origin: Origin, agentId?: string): string | null {
   const match = SESSION_GRANT.exec(reason ?? '')
   const repo = originName(origin).toLowerCase()
+  const isRepoWide = match?.[2] === undefined
 
-  if (match === null || match[2] !== branch || match[3]?.toLowerCase() !== repo) return null
+  if (match === null || (isRepoWide ? agentId !== undefined : match[2] !== branch) || match[3]?.toLowerCase() !== repo) return null
 
   return match[1]
 }

@@ -114,3 +114,6 @@ export async function openPrHost(on: TestOn, bash: Bash, setup: Setup = {}) {
 export function check($: TestEngine, input: Record<string, unknown> = INPUT, agentId?: string) {
   return $.tool.check({ tool: OPEN_PR, input, ...(agentId === undefined ? {} : { agentId }) })
 }
+
+/** What forge's `describeGrant` words a session `open-pr` grant on the whole test repository. */
+export const REPO_GRANT = 'forge grant G2: open-pr on github.com/acme/app, for this session'

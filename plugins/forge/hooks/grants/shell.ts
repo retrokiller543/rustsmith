@@ -73,7 +73,7 @@ export function readCommand(command: string): PlainCommand | null {
   if (cd !== null) {
     const target = words(cd[1] ?? '')
 
-    if (target === null || target.length !== 1) return null
+    if (target === null || target.length !== 1 || target[0]?.startsWith('~')) return null
 
     cwd = target[0] ?? null
     head = head.slice(cd[0].length)

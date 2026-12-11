@@ -104,10 +104,13 @@ test('a grant matches only its action, repository and target', () => {
 
 test('grants on protected branches or mismatched targets are refused', () => {
   expect(refusal('push', { kind: 'branch', repo: REPO, branch: 'master' })).toMatch(/protected/)
-  expect(refusal('push', { kind: 'repo', repo: REPO })).toMatch(/branch targets/)
+  expect(refusal('push', { kind: 'watched' })).toMatch(/push grants apply to branch or repo targets/)
+  expect(refusal('push', { kind: 'repo', repo: REPO })).toBeNull()
   expect(refusal('commit', { kind: 'branch', repo: REPO, branch: 'feat/x' })).toBeNull()
   expect(refusal('commit', { kind: 'branch', repo: REPO, branch: 'master' })).toMatch(/protected/)
-  expect(refusal('commit', { kind: 'repo', repo: REPO })).toMatch(/commit grants apply to branch targets/)
+  expect(refusal('commit', { kind: 'repo', repo: REPO })).toBeNull()
+  expect(refusal('open-pr', { kind: 'repo', repo: REPO })).toBeNull()
+  expect(refusal('comment', { kind: 'repo', repo: REPO })).toMatch(/comment grants apply to/)
   expect(refusal('comment', { kind: 'watched' })).toBeNull()
 })
 
@@ -124,8 +127,8 @@ test('the protected branches are main, master, develop and release/*', () => {
 // the query it sends must read as an open-pr intent on its branch, and the grant it asks for must describe as workflow expects.
 test('the open_pr grant query reads as an open-pr intent, and its grant reads as workflow expects', () => {
   const queries = [
-    "cd '/w/t' && gh pr create --base 'master' --head 'feat/42-tz'",
-    "cd '/w/t' && tea pulls create --base 'master' --head 'feat/42-tz'",
+    "cd '/w/t' && gh pr create --repo github.com/acme/app --base 'master' --head 'feat/42-tz'",
+    "cd '/w/t' && tea pulls create --repo acme/app --base 'master' --head 'feat/42-tz'",
   ]
 
   for (const command of queries) {
@@ -140,6 +143,12 @@ test('the open_pr grant query reads as an open-pr intent, and its grant reads as
   )
   expect(describeGrant({ action: 'open-pr', target, span: 'once' })).toBe(
     'open-pr on branch feat/42-tz of github.com/acme/app, once',
+  )
+  expect(describeGrant({ action: 'open-pr', target: { kind: 'repo', repo: 'github.com/acme/app' }, span: 'session' })).toBe(
+    'open-pr on github.com/acme/app, for this session',
+  )
+  expect(describeGrant({ action: 'push', target: { kind: 'repo', repo: 'github.com/acme/app' }, span: 'session' })).toBe(
+    'push on github.com/acme/app, for this session',
   )
 })
 

@@ -214,7 +214,7 @@ function readCommit(args: readonly string[], cwd: string | null): RawIntent | nu
 function readGit(args: readonly string[]): RawIntent | null {
   const located = args[0] === '-C' ? { cwd: args[1] ?? null, rest: args.slice(2) } : { cwd: null, rest: args }
 
-  if (args[0] === '-C' && located.cwd === null) return null
+  if (args[0] === '-C' && (located.cwd === null || located.cwd.startsWith('~'))) return null
 
   if (located.rest[0] === 'push') return readPush(located.rest.slice(1), located.cwd)
 

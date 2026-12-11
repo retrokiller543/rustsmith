@@ -18,9 +18,9 @@ export type Watched = ReadonlySet<string>
 const PROTECTED = /^(main|master|develop|release\/.*)$/
 const TARGETS_BY_ACTION: Record<GrantAction, readonly GrantTarget['kind'][]> = {
   comment: ['watched', 'pull', 'issue'],
-  push: ['branch'],
-  commit: ['branch'],
-  'open-pr': ['branch'],
+  push: ['branch', 'repo'],
+  commit: ['branch', 'repo'],
+  'open-pr': ['branch', 'repo'],
   'create-issue': ['repo'],
 }
 
@@ -65,9 +65,11 @@ function targetMatches(target: GrantTarget, intent: Intent, watched: Watched): b
   }
 }
 
-/** The oldest grant that covers the intent, or null. */
+/** The oldest grant that covers the intent, one on a narrower target before any on a whole repository; null when none does. */
 export function findGrant(grants: readonly Grant[], intent: Intent, watched: Watched): Grant | null {
-  return grants.find(grant => grant.action === intent.action && targetMatches(grant.target, intent, watched)) ?? null
+  const covering = grants.filter(grant => grant.action === intent.action && targetMatches(grant.target, intent, watched))
+
+  return covering.find(grant => grant.target.kind !== 'repo') ?? covering[0] ?? null
 }
 
 export function describeTarget(target: GrantTarget): string {

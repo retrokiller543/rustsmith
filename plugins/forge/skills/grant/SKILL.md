@@ -14,12 +14,24 @@ check; everything else still asks.
 | Action | Targets | Commands it covers |
 |---|---|---|
 | `comment` | `watched`, `pull <N>`, `issue <N>` | `gh pr comment N`, `gh issue comment N`, `gh api …/pulls/N/comments/<id>/replies`, `gh api …/issues/N/comments`, `tea comment N` |
-| `push` | `branch [<name>]` | `git push`, `git push [-u] <remote> <branch>` of that branch to its own name |
-| `commit` | `branch [<name>]` | `git commit` on that branch with a message (`-m <msg>`, `--message=<msg>`, `-F <file>`, `-F - <<'EOF'`) and only `-a`, `-q`, `-s`; no paths |
-| `open-pr` | `branch [<name>]` | `gh pr create`, `tea pulls create` from that branch |
+| `push` | `branch [<name>]`, `repo` | `git push`, `git push [-u] <remote> <branch>` of that branch to its own name |
+| `commit` | `branch [<name>]`, `repo` | `git commit` on that branch with a message (`-m <msg>`, `--message=<msg>`, `-F <file>`, `-F - <<'EOF'`) and only `-a`, `-q`, `-s`; no paths |
+| `open-pr` | `branch [<name>]`, `repo` | `gh pr create`, `tea pulls create` from that branch |
 | `create-issue` | `repo` | `gh issue create`, `tea issues create` |
 
-The `/work` mod's `open_pr` tool honours only a `session` `open-pr` grant for its branch; it covers the push `open_pr`
+A `repo` grant on `push`, `commit` or `open-pr` covers every working branch of the repository, in any
+worktree, but only for the main agent: an implementer subagent still asks (a `branch` grant keeps reaching it, and so
+does `create-issue repo`). It never covers `main`, `master`, `develop`, `release/*` or the default branch. It applies only to the repository
+of the checkout's own `origin` (not `upstream`, `--repo` or `-R` of another repository) and only to a plain local
+branch name: a ref spelling (`refs/heads/x`, `heads/x`, `refs/tags/x`), a tag, `owner:branch` or a branch that does
+not exist locally asks. Beyond that, `open-pr` must name the repository (`gh pr create --repo host/owner/repo`,
+`tea pulls create --repo owner/repo`), since without it the CLI may pick `upstream`; `push` must be
+`git push [-u] origin <branch>`, with `origin` and the branch both written out, no push address of `origin` outside
+the repository and none of `branch.<name>.pushRemote`, `remote.pushDefault` or `remote.origin.push` set; and origin's
+default branch must be on record (`refs/remotes/origin/HEAD`). A `branch` grant on the same command is named first
+when both cover it. Any command whose `cd` or `git -C` directory starts with `~` is never covered.
+
+The `/work` mod's `open_pr` tool honours only a `session` `open-pr` grant for its branch or, from the main agent, its repository; it covers the push `open_pr`
 makes, and a `once` grant still asks.
 
 `watched` means every pull request the `workflow` watcher follows in this session, as its
@@ -53,6 +65,8 @@ for a broader one than they described. The user can also type it:
 /grants add comment watched
 /grants add push branch
 /grants add commit branch
+/grants add push repo
+/grants add open-pr repo in github.com/owner/app
 /grants add comment pr 12 once
 /grants add create-issue repo in git.example.org/team/app
 ```

@@ -1,10 +1,11 @@
 import { read } from 'claude-code'
 import type { CommandRunInput, EngineInterface, Register } from 'claude-code'
 
+import type { Grant, GrantAction } from '../../types'
 import { addGrant, EMPTY_BOOK, readBook, revokeGrants, useGrant, watchedPulls } from './book'
 import { readIntent } from './intent'
 import { describeGrant, findGrant, isProtectedBranch } from './model'
-import { checkoutAt, defaultBranch, isSameRepository, joinDir, resolveIntent } from './resolve'
+import { checkoutAt, defaultBranch, isRepoGrantable, isSameRepository, joinDir, resolveIntent } from './resolve'
 import { readCommand, words } from './shell'
 import { type GrantInput, INPUT_SCHEMA, readSpec, type SpecResult, wordsToInput } from './spec'
 import { drawPane, listText, statusText } from './view'
@@ -15,6 +16,7 @@ const GRANT_TOOL = 'grant'
 const LIST_TOOL = 'grants'
 const GRANT_NAME = 'mcp__forge__grant'
 const LIST_NAME = 'mcp__forge__grants'
+const BRANCH_ACTIONS: ReadonlySet<GrantAction> = new Set(['push', 'commit', 'open-pr'])
 const PERSON = new Set(['composer', 'bridge'])
 const USAGE = [
   'Usage:',
@@ -87,6 +89,16 @@ async function directoryOf($: EngineInterface, sessionDir: string, agentId: stri
   return (await $.agent.list()).find(agent => agent.id === agentId)?.cwd ?? null
 }
 
+function isRepoWideBranchGrant(grant: Grant): boolean {
+  return grant.target.kind === 'repo' && BRANCH_ACTIONS.has(grant.action)
+}
+
+function isUsable(grant: Grant, isAllowed: boolean, agentId: string | undefined, isRepoGrantable: boolean): boolean {
+  if (isAllowed && grant.span !== 'session') return false
+
+  return !isRepoWideBranchGrant(grant) || (agentId === undefined && isRepoGrantable)
+}
+
 /** The grant that lets a Bash command through without asking, if any; `isAllowed` leaves single-use grants for a command that asks. */
 async function grantFor($: EngineInterface, command: string, agentId: string | undefined, isAllowed: boolean) {
   const plain = readCommand(command)
@@ -97,19 +109,19 @@ async function grantFor($: EngineInterface, command: string, agentId: string | u
   if (plain === null || raw === null || baseDir === null) return null
 
   const dir = plain.cwd === null ? baseDir : joinDir(baseDir, plain.cwd)
+  const target = raw.cwd === null ? dir : joinDir(dir, raw.cwd)
   const intent = await resolveIntent($, raw, dir)
 
   if (intent === null) return null
 
-  if (intent.action === 'push' || intent.action === 'commit') {
-    const target = raw.cwd === null ? dir : joinDir(dir, raw.cwd)
-
-    if (intent.branch === null || isProtectedBranch(intent.branch, await defaultBranch($, dir))) return null
-
-    if (!(await isSameRepository($, target, sessionDir))) return null
+  if (BRANCH_ACTIONS.has(intent.action)) {
+    if (intent.branch === null || isProtectedBranch(intent.branch, await defaultBranch($, target))) return null
   }
 
-  const grants = (await readBook($)).grants.filter(one => !isAllowed || one.span === 'session')
+  if ((intent.action === 'push' || intent.action === 'commit') && !(await isSameRepository($, target, sessionDir))) return null
+
+  const isGrantable = BRANCH_ACTIONS.has(intent.action) && (await isRepoGrantable($, raw, intent, target))
+  const grants = (await readBook($)).grants.filter(one => isUsable(one, isAllowed, agentId, isGrantable))
   const grant = findGrant(grants, intent, await watchedPulls($))
 
   return grant === null ? null : { grant, intent }
