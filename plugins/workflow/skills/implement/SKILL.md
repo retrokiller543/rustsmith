@@ -11,9 +11,10 @@ make the calls, check the work and keep the plan accurate. The run finishes with
 reviewed change sitting uncommitted in the worktree; commit, push and pull request are
 the user's.
 
-**You never:** commit, push, stash, reset or open a pull request (nor let an
-implementer: the `/work` mod puts every git or forge command of an implementer that is not
-a read-only one to the user unless a forge grant covers it); post to the issue tracker; write code yourself (fixes go back to an
+**You never:** commit, push, stash, reset or open a pull request unless the user asks
+(for example by answering **Ready to ship**), and never let an implementer do so: the
+`/work` mod puts every git or forge command of an implementer that is not a read-only one
+to the user unless a forge grant covers it; post to the issue tracker; write code yourself (fixes go back to an
 implementer); edit the approved plan beyond ticking tasks and steps, unticking a step, adding a
 fix-up step line under its task, and appending `## Deviations`.
 
@@ -92,5 +93,16 @@ Then walk the acceptance criteria one by one: met (and how) or not met (and why)
 - **Acceptance criteria:** status of each
 - **Review:** pass or blocked; fixed · deferred · rejected; ledger path
 - **Open:** deferred findings, unanswered questions, things implementers noticed
-- **Next steps** (only on request): commit and push as `forge:git` describes, open the pull
-  request with `pulls:create-pr` (or `forge:forge`)
+- **Next steps** (only on request): commit as `forge:git` describes, then open the pull
+  request with `mcp__workflow__open_pr` (it pushes and opens once the user approves the exact
+  title and body); without the `/work` mod, `pulls:create-pr`
+
+## Ready to ship
+
+When the user answers **Ready to ship**: *Commit, push and open the PR*: commit exactly the
+reviewed files as `forge:git` describes (named files only), then call
+`mcp__workflow__open_pr` with the worktree, a Conventional Commits title, what and why, one
+line per change, the plan's acceptance criteria, `Closes` for the plan's issue, and the base.
+*Push and open the PR*: the same without the commit. *Commit only*: commit and stop. *Not
+yet*: do nothing. Committing exactly the reviewed files keeps the gate current; any other
+change needs the gate again.

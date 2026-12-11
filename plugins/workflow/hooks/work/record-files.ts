@@ -34,10 +34,10 @@ export async function readJson($: EngineInterface, path: string): Promise<unknow
   return $.fs.read(path).then(parseJson, () => null)
 }
 
-/** Runs a command in a directory; its output, or null when it failed, was cut short or could not run. */
-export async function capture($: EngineInterface, argv: readonly string[], cwd: string): Promise<string | null> {
+/** Runs a command in a directory, with `env` added to its environment when given; its output, or null when it failed, was cut short or could not run. */
+export async function capture($: EngineInterface, argv: readonly string[], cwd: string, env?: Record<string, string>): Promise<string | null> {
   try {
-    const run = await $.process.run(argv, { cwd, timeoutMs: TIMEOUT_MS })
+    const run = await $.process.run(argv, env === undefined ? { cwd, timeoutMs: TIMEOUT_MS } : { cwd, timeoutMs: TIMEOUT_MS, env })
 
     return run.exitCode === 0 && !run.isStdoutTruncated ? run.stdout : null
   } catch {
@@ -45,9 +45,24 @@ export async function capture($: EngineInterface, argv: readonly string[], cwd: 
   }
 }
 
+/** The first output of a command, trimmed; null when it printed nothing, failed or could not run. */
+export async function captureLine($: EngineInterface, argv: readonly string[], cwd: string, env?: Record<string, string>): Promise<string | null> {
+  return (await capture($, argv, cwd, env))?.trim() || null
+}
+
+/** The commit a worktree's HEAD names; null when git cannot read it. */
+export async function headOf($: EngineInterface, worktree: string): Promise<string | null> {
+  return captureLine($, ['git', 'rev-parse', 'HEAD'], worktree)
+}
+
+/** Whether a parsed value is a JSON object (or array), so its fields may be read as unknown. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 /** The absolute path of the git directory every worktree of a path's repository shares, or null when git cannot name it. */
 export async function commonDirOf($: EngineInterface, path: string): Promise<string | null> {
-  return (await capture($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], path))?.trim() || null
+  return captureLine($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], path)
 }
 
 /** Why the mod refuses to work on a worktree an agent named: null when it belongs to the repository of the session's directory. */

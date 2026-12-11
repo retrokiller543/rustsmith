@@ -60,7 +60,7 @@ export type Host = {
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; store: Map<string, unknown> }
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string> }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -121,7 +121,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   let isRaced = false
   let isFlaked = false
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], store: stored }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], store: stored, envs: new Map(), stdin: new Map() }
   const versionOf = (path: string) => (trace.files.has(path) ? (versions.get(path) ?? 1) : 0)
 
   on('command.register', () => ({ value: { command: 'work' } }))
@@ -289,6 +289,10 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
       : { stdout: `${head}\n` }
 
     calls.push(line)
+
+    if (e.init?.env !== undefined) trace.envs.set(line, e.init.env)
+
+    if (e.init?.stdin !== undefined) trace.stdin.set(line, e.init.stdin)
 
     return {
       value: {

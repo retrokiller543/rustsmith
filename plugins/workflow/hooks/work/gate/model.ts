@@ -30,6 +30,7 @@ export type GateFile = Ledger & {
   branch: string | null
   head: string
   fingerprint: string
+  tree: string | null
   at: string
 }
 

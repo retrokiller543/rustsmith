@@ -27,6 +27,7 @@ const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   decision: { mark: '◆', tone: 'error', name: 'gate decision' },
   manual: { mark: '◆', tone: 'warning', name: 'manual review' },
   plan: { mark: '?', tone: 'warning', name: 'plan question' },
+  ship: { mark: '▲', tone: 'success', name: 'ready to ship' },
 }
 
 /** A short FNV-1a hash, so keys that read the same once cut still differ. */

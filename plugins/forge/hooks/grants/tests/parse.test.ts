@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { readIntent } from '../intent'
-import { findGrant, refusal } from '../model'
+import { describeGrant, findGrant, refusal } from '../model'
 import { readCommand } from '../shell'
 import { wordsToInput } from '../spec'
 
@@ -109,6 +109,38 @@ test('grants on protected branches or mismatched targets are refused', () => {
   expect(refusal('commit', { kind: 'branch', repo: REPO, branch: 'master' })).toMatch(/protected/)
   expect(refusal('commit', { kind: 'repo', repo: REPO })).toMatch(/commit grants apply to branch targets/)
   expect(refusal('comment', { kind: 'watched' })).toBeNull()
+})
+
+// The workflow mod's isProtected (ship/refusals.ts) holds the same pattern; change both together.
+test('the protected branches are main, master, develop and release/*', () => {
+  for (const branch of ['main', 'master', 'develop', 'release/1.2']) {
+    expect(refusal('push', { kind: 'branch', repo: REPO, branch })).toMatch(/protected/)
+  }
+
+  expect(refusal('push', { kind: 'branch', repo: REPO, branch: 'releases' })).toBeNull()
+})
+
+// The workflow mod's ship/command.ts (grantQuery, sessionGrant) depends on both halves of this test:
+// the query it sends must read as an open-pr intent on its branch, and the grant it asks for must describe as workflow expects.
+test('the open_pr grant query reads as an open-pr intent, and its grant reads as workflow expects', () => {
+  const queries = [
+    "cd '/w/t' && gh pr create --base 'master' --head 'feat/42-tz'",
+    "cd '/w/t' && tea pulls create --base 'master' --head 'feat/42-tz'",
+  ]
+
+  for (const command of queries) {
+    expect(readCommand(command)?.cwd).toBe('/w/t')
+    expect(intentOf(command)).toMatchObject({ action: 'open-pr', branch: 'feat/42-tz' })
+  }
+
+  const target = { kind: 'branch', repo: 'github.com/acme/app', branch: 'feat/42-tz' } as const
+
+  expect(describeGrant({ action: 'open-pr', target, span: 'session' })).toBe(
+    'open-pr on branch feat/42-tz of github.com/acme/app, for this session',
+  )
+  expect(describeGrant({ action: 'open-pr', target, span: 'once' })).toBe(
+    'open-pr on branch feat/42-tz of github.com/acme/app, once',
+  )
 })
 
 test('command words read into grant input', () => {
