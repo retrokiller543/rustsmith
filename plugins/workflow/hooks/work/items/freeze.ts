@@ -43,3 +43,13 @@ function readingOf(text: string): string {
 export function isAllowedEdit(approved: string, next: string): boolean {
   return frozenPart(approved) === frozenPart(next) && readingOf(approved) === readingOf(next)
 }
+
+/** The fields of an Edit call that change the text. */
+export type TextEdit = { old_string: string; new_string: string; replace_all?: boolean }
+
+/** The texts a file may hold after an Edit: none when the text to replace is not in it as given, and two for a deletion, since the tool may take the line break after it along. */
+export function textsAfter(held: string, { old_string: old, new_string: next, replace_all: isAll }: TextEdit): string[] {
+  const olds = next === '' && !old.endsWith('\n') ? [old, `${old}\n`] : [old]
+
+  return olds.filter(one => held.includes(one)).map(one => (isAll === true ? held.replaceAll(one, () => next) : held.replace(one, () => next)))
+}

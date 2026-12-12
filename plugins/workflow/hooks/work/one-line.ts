@@ -11,6 +11,11 @@ export function hasLineBreak(text: string): boolean {
   return LINE_BREAK.test(text)
 }
 
+/** A name as it is compared without regard to case, as a file system that ignores case compares two names. */
+export function folded(name: string): string {
+  return name.normalize('NFC').toUpperCase().toLowerCase()
+}
+
 const BOLD = /\*\*(?=\S)(.+?)(?<=\S)\*\*/gu
 const EMPHASIS = /(?<![\p{L}\p{N}_*])([*_])(?=[\p{L}\p{N}])(.+?)(?<=[\p{L}\p{N}])\1(?![\p{L}\p{N}_*])/gu
 const CODE_SPAN = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/gu

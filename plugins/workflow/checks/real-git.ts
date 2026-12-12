@@ -8,9 +8,14 @@ import type { EngineInterface } from 'claude-code'
 
 mock.module('claude-code', () => ({ atom: (value: unknown) => ({ value }), read: () => undefined, update: () => undefined }))
 
-const { addWorktree, commitPlan } = await import('../hooks/work/items/git')
+const { addWorktree, commitPlan, mainWorktreeOf } = await import('../hooks/work/items/git')
+const { frozenRefusal } = await import('../hooks/work/items/guard')
+const { itemsKey } = await import('../hooks/work/items/registry')
+const { reviewsKey } = await import('../hooks/work/items/review')
 const { parseStacks } = await import('../hooks/work/items/stacks')
 const { parsePlan } = await import('../hooks/work/plan')
+const { defaultBranchOf, hasBaseOf, ORIGIN_REFS } = await import('../hooks/work/ship/facts')
+const { board } = await import('../hooks/work/state')
 
 /**
  * Checks the work tool's git steps against real repositories, which `claude plugin test` cannot do: it has no
@@ -29,6 +34,8 @@ const GIT_ENV = {
   GIT_COMMITTER_NAME: 'Check',
   GIT_COMMITTER_EMAIL: 'check@example.invalid',
 }
+/** The environment every command here runs with: this one's without its `GIT_*` variables, since an inherited GIT_DIR or GIT_INDEX_FILE, as a git hook sets them, would lead git to another repository. */
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))), ...GIT_ENV }
 const PLAN_PATH = 'docs/plans/p/plan.md'
 const REPO_ROOT = path.resolve(import.meta.dir, '../../..')
 const folders: string[] = []
@@ -45,10 +52,12 @@ function lookAt(target: string): fs.Stats | null {
   }
 }
 
-/** The part of the engine that `items/git.ts` uses, on node, with the engine's semantics as its type declarations give them. */
-function engine(): EngineInterface {
+/** The part of the engine that `items/git.ts` and `items/guard.ts` use, on node, with the engine's semantics as its type declarations give them: the mod's store holds `stored`, and an old git is one before 2.36, which does not know `-z` for a listing of worktrees. */
+function engine({ stored = {}, isOld = false }: { stored?: Record<string, unknown>; isOld?: boolean } = {}): EngineInterface {
   const run = async (argv: readonly string[], init?: { cwd?: string; env?: Record<string, string> }) => {
-    const result = spawnSync(argv[0] ?? '', argv.slice(1), { cwd: init?.cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV, ...init?.env } })
+    if (isOld && argv[1] === 'worktree' && argv.includes('-z')) return { exitCode: 129, stdout: '', stderr: "error: unknown switch `z'", isStdoutTruncated: false, isStderrTruncated: false }
+
+    const result = spawnSync(argv[0] ?? '', argv.slice(1), { cwd: init?.cwd, encoding: 'utf8', env: { ...ENV, ...init?.env } })
 
     return { exitCode: result.status ?? 127, stdout: result.stdout ?? '', stderr: result.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false }
   }
@@ -98,6 +107,7 @@ function engine(): EngineInterface {
   }
   const fsShim = {
     exists: async (target: string) => fs.existsSync(target),
+    read: async (target: string) => fs.readFileSync(target, 'utf8'),
     stat,
     list,
     write,
@@ -105,12 +115,12 @@ function engine(): EngineInterface {
     rename: async (from: string, to: string) => fs.renameSync(from, to),
   }
 
-  return { process: { run }, fs: fsShim } as unknown as EngineInterface
+  return { process: { run }, fs: fsShim, store: { get: async (key: string) => stored[key] } } as unknown as EngineInterface
 }
 
 /** Runs git in a directory and answers its trimmed output; throws when git fails. */
 function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } })
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: ENV })
 
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} in ${cwd} failed: ${result.stderr}`)
 
@@ -119,7 +129,7 @@ function git(cwd: string, ...args: string[]): string {
 
 /** Whether git fails for these arguments in a directory. */
 function gitFails(cwd: string, ...args: string[]): boolean {
-  return spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }).status !== 0
+  return spawnSync('git', args, { cwd, encoding: 'utf8', env: ENV }).status !== 0
 }
 
 /** A fresh repository with one commit on master, inside a fresh temporary folder that is removed after the test, whether it failed or not. */
@@ -175,6 +185,104 @@ test('a later branch starts from the one below it', async () => {
   expect(git(repo, 'rev-parse', 'feat/b')).not.toBe(git(repo, 'rev-parse', 'master'))
 })
 
+test('beside a local branch named origin/trunk, the default branch and a new branch still come from origin, with no upstream', async () => {
+  const { root, repo } = repository()
+  const first = git(repo, 'rev-parse', 'HEAD')
+
+  git(repo, 'branch', 'trunk')
+  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
+  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  git(repo, 'fetch', '-q')
+  git(repo, 'remote', 'set-head', 'origin', 'trunk')
+  git(repo, 'config', 'branch.autoSetupMerge', 'always')
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'second')
+  git(repo, 'branch', '--no-track', 'origin/trunk')
+
+  expect(git(repo, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')).not.toBe('origin/trunk')
+  expect(await defaultBranchOf(engine(), repo)).toBe('trunk')
+  expect(await hasBaseOf(engine(), repo, 'trunk')).toBe(true)
+  expect(await hasBaseOf(engine(), repo, 'nope')).toBe(false)
+
+  const tree = await worktreeOf(repo, 'feat/a', `${ORIGIN_REFS}trunk`)
+
+  expect(git(tree, 'rev-parse', 'HEAD')).toBe(first)
+  expect(git(tree, 'symbolic-ref', 'HEAD')).toBe('refs/heads/feat/a')
+  expect(gitFails(repo, 'config', '--get', 'branch.feat/a.merge')).toBe(true)
+
+  const upper = await worktreeOf(repo, 'feat/b', 'refs/heads/feat/a')
+
+  expect(git(upper, 'rev-parse', 'HEAD')).toBe(first)
+  expect(git(upper, 'symbolic-ref', 'HEAD')).toBe('refs/heads/feat/b')
+  expect(gitFails(repo, 'config', '--get', 'branch.feat/b.merge')).toBe(true)
+})
+
+test('the main worktree is named from any folder of a repository, by an old git too; a bare repository is named as one, and outside there is none', async () => {
+  const { root, repo } = repository()
+  const tree = await worktreeOf(repo, 'feat/a')
+
+  fs.mkdirSync(`${tree}/docs`)
+  git(root, 'clone', '-q', '--bare', repo, `${root}/lib.git`)
+  git(`${root}/lib.git`, 'worktree', 'add', '-q', `${root}/lib`, 'master')
+
+  for (const isOld of [false, true]) {
+    expect(await mainWorktreeOf(engine({ isOld }), `${tree}/docs`)).toMatchObject({ path: repo, isBare: false })
+    expect(await mainWorktreeOf(engine({ isOld }), `${root}/lib`)).toMatchObject({ path: `${root}/lib.git`, isBare: true })
+    expect(await mainWorktreeOf(engine({ isOld }), root)).toBeNull()
+  }
+})
+
+test('an old git finds a worktree that is locked, and refuses to list one whose path has a line break', async () => {
+  const { root, repo } = repository()
+  const tree = await worktreeOf(repo, 'feat/a')
+
+  git(repo, 'worktree', 'lock', '--reason', 'on a\nstick', tree)
+  git(repo, 'worktree', 'add', '-q', '--detach', `${root}/detached`)
+  expect(await addWorktree(engine({ isOld: true }), repo, 'feat/a', 'master')).toEqual({ ok: true, worktree: tree, isNew: false })
+  git(repo, 'worktree', 'add', '-q', '-b', 'other', `${root}/x\nbranch refs/heads/feat/b`)
+  expect(await addWorktree(engine({ isOld: true }), repo, 'feat/b', 'master')).toMatchObject({ ok: false, reason: expect.stringContaining('line break') })
+  expect(await addWorktree(engine(), repo, 'feat/b', 'master')).toMatchObject({ ok: true, isNew: true })
+})
+
+test('an approved plan stays frozen when files beside it or above it make a repository of their own, and is not frozen beside a bare one', async () => {
+  const { root, repo } = repository()
+  const tree = await worktreeOf(repo, 'feat/a')
+  const draft = `${repo}/.tasks/drafts/p/plan.md`
+  const text = '# P\n\n**Branch:** feat/a\n\n## Tasks\n\n- [ ] **T1 — One** — done when: x\n'
+  const item = { kind: 'plan', session: 's', slug: 'p', draft, issues: [], stacks: [], approved: { digest: 'd', at: 'then' }, handedOffAt: null }
+  const review = { slug: 'p', digest: 'd', text, stacks: [], answer: null, isWithdrawn: false }
+  const $ = engine({ stored: { [itemsKey(repo)]: { version: 1, items: [item] }, [reviewsKey(repo)]: { version: 1, reviews: [review] } } })
+  const write = (file: string, content: string) => frozenRefusal($, { tool: 'Write', file_path: file, content })
+
+  git(root, 'clone', '-q', '--bare', repo, `${root}/lib.git`)
+  git(`${root}/lib.git`, 'worktree', 'add', '-q', `${root}/lib`, 'master')
+  board.checkouts = [{ repo: `${root}/lib` }] as typeof board.checkouts
+
+  for (const [file, above] of [[`${tree}/${PLAN_PATH}`, `${tree}/docs`], [draft, `${repo}/.tasks`]] as const) {
+    const folder = path.dirname(file)
+
+    fs.mkdirSync(folder, { recursive: true })
+
+    for (const isBare of [null, false, true]) {
+      if (isBare !== null) {
+        for (const name of ['objects', 'refs']) fs.mkdirSync(`${folder}/${name}`, { recursive: true })
+
+        fs.writeFileSync(`${folder}/HEAD`, 'ref: refs/heads/master\n')
+        fs.writeFileSync(`${folder}/config`, `[core]\n\tbare = ${isBare}\n`)
+        expect(git(folder, 'rev-parse', '--absolute-git-dir')).toBe(folder)
+      }
+
+      expect((await write(file, `${text}more\n`))?.deny).toContain('it is frozen')
+      expect(await write(file, text.replace('[ ]', '[x]'))).toBeNull()
+    }
+
+    fs.rmSync(folder, { recursive: true })
+    git(above, 'init', '-q')
+    expect((await write(file, `${text}more\n`))?.deny).toContain('it is frozen')
+  }
+
+  expect(await write(`${root}/lib/${PLAN_PATH}`, 'x')).toBeNull()
+})
+
 test('commitPlan commits only the plan while another staged file stays staged, and a second call commits nothing', async () => {
   const { repo } = repository()
   const tree = await worktreeOf(repo, 'feat/a')
@@ -212,6 +320,14 @@ test('a failing pre-commit hook gives its message and leaves HEAD, and the same 
 
   expect(await commitPlan(engine(), tree, 'p', '# P\n')).toEqual({ ok: true, isCommitted: true })
   expect(git(tree, 'rev-parse', 'HEAD')).not.toBe(head)
+})
+
+test('a worktree git cannot add is refused with git\'s reason, not its progress', async () => {
+  const { repo } = repository()
+
+  git(repo, 'branch', 'feat')
+
+  expect(await addWorktree(engine(), repo, 'feat/a', 'master')).toMatchObject({ ok: false, reason: expect.stringContaining('fatal: ') })
 })
 
 test('a branch checked out in the main worktree is refused', async () => {

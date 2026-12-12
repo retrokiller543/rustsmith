@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-work-registry
+**Branch:** feat/workflow/42-work-tool
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -400,10 +400,10 @@ test file that proves it.
     `/` as `+`, no upstream) and `commitPlan($, worktree, slug, text)` (only that path); tests:
     branch exists → checked out, not recreated; bad branch name → refused; other staged files → not
     in the commit; unchanged plan → no commit; done when: `items-git` passes
-- [ ] **T11 — The work tool and the freeze** (GENERAL-2, GENERAL-5, GENERAL-7) — depends on: T3; done
+- [x] **T11 — The work tool and the freeze** (GENERAL-2, GENERAL-5, GENERAL-7) — depends on: T3; done
   when: one test walks draft → ready → person approves → worktree exists with the plan committed → a
   forbidden edit is refused
-  - [ ] **T11.1 — The `work` tool, approval and the hooks** — tier: senior (joins store, git,
+  - [x] **T11.1 — The `work` tool, approval and the hooks** — tier: senior (joins store, git,
     inbox and the freeze, and only the person may approve); depends on: T3;
     files: new `items/tool.ts`, `items/checks.ts`, `items/actions.ts`, `items/review.ts`, `items/guard.ts`,
     `items/register.ts`, `register.tsx`, `inbox/collect.ts`,
@@ -412,7 +412,7 @@ test file that proves it.
     a protected branch name → refused; base left out → origin's default branch; a second plan before Review → refused; `approve` with no answer, or
     after the draft changed → refused; "let the agent decide" → not an approval; Write and Edit that
     break the freeze → refused; done when: `items-tool` passes
-  - [ ] **T11.2 — Skills: the lead stays at the base** — tier: standard; depends on: T11.1; files:
+  - [x] **T11.2 — Skills: the lead stays at the base** — tier: standard; depends on: T11.1; files:
     `skills/orchestrate/SKILL.md`, `skills/plan-first/`, `skills/act-first/SKILL.md`, `README.md`;
     "Branch and worktree" in `orchestrate` and "Pick the branch and checkout" give way to the `work`
     tool, with the `git worktree` commands kept for work without the mod, and the plan format gains `## Stacks`; "Understand the request" becomes:
@@ -457,6 +457,12 @@ test file that proves it.
     closes `blocked` puts one item under Notifications, naming the branch and its open rows, and
     notifies once; the item goes when a new gate is opened; tests: closed `blocked` → one item and one
     notice; closed `pass` → none; opened again → gone; done when: `gate-blocked` passes
+  - [ ] **T4.7 — An answer is given once** — tier: standard; files: `gate/tool.ts`, `decisions.ts`,
+    `inbox/collect.ts`, `tests/gate-answers.test.tsx`; the person's answer to a manual review finding,
+    "let the agent decide" included, counts for the gate row made from that finding, read from the
+    mod's own store and not from `decisions.json`; tests: answered before the gate opens → the row is
+    not asked again and `decide` takes it; the finding reads differently → asked; an answer only in
+    `decisions.json` → asked; done when: `gate-answers` passes
 - [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17; its PR closes #48) — depends on: T4; done when: a plan
   with three branches shows each task once, and `run_tasks` sends each unit to its own worktree
   - [ ] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
@@ -604,11 +610,25 @@ test file that proves it.
   ran past the time limit on a busy machine.
 - **T11** is new: T3 came to about 1300 code lines, so its last two steps (T3.6 and T3.7) became a task
   with a pull request of its own. The stack has ten branches.
+- **T11.1:** it starts with three findings left over from T3's review, so `tasks/tick.ts`, `items/git.ts`
+  and `checks/real-git.ts` change as well. `registry.ts` gets `requireReadable`: the freeze and the tool
+  refuse when the stored plans are of a newer version, while the panels keep reading them as none. Its
+  refusals are tested in `tests/items-refusals.test.tsx`, beside `items-tool`.
+- **T11.1** after its first review: the tab shows the exact stored text the person approves
+  (`view/plan-text.tsx`), and a draft changed after it was shown is withdrawn. Git refs are named in
+  full in `ship/facts.ts` too, since a local branch called `origin/<default>` made the short ones
+  ambiguous. `plugins/forge` had the same two gaps in its push grants (that, and protected names in
+  another case), so it changes with it, in a commit of its own.
+- **T11.1** after its second review: the digest recorded at the approval decides which text is frozen
+  and committed. `work` refuses in a repository whose main entry is bare, and, like `open_pr`, where
+  origin's default branch is not known, so it cannot be used in a repository without an `origin`.
 - **T9.2** also covers a plan that is given up, and one whose session is gone: until then, an approved
   plan holds its session's place, and a new session cannot go on with it.
 - **T9.5** is new: the person works in plain text and never calls a skill by name.
 - **T4.5:** the person does not want to be asked about a pull request in Needs you, because `open_pr`
   asks. The step removes the "Ready to ship" item instead of fixing its race.
+- **T4.7** is new: in T11's gate the person had already answered a manual finding, and the gate asked
+  for the same decision again.
 - **T4.6** is new: #45, which T1's pull request (#51) closes, also says that a gate closing `blocked`
   does not notify the person.
 - **T4.1:** the person moved the line between the dialog and Needs you: the dialog is for a quick

@@ -1,6 +1,6 @@
 ---
 name: act-first
-description: The lighter flow for changing code without a plan written ahead - work out the goal and done-when, make a working branch in its own worktree, build the change as you go through the implementers of workflow:orchestrate (or a small edit yourself), pass workflow:review-gate, open the pull request, watch it until it is green and merged, then clean up. Use when the change fits one pull request with no open design question ("fix the timezone bug", "add a /health endpoint"), or whenever the user says to just do it. Anything bigger, or with a design to settle, is workflow:plan-first, the default. A one- or two-line local edit needs neither flow.
+description: Use when the person wants a small change made now with no plan ("just fix the typo check", "add a /health endpoint", "fix the timezone bug", "just do it") and it fits one pull request with no design to settle. Makes a working branch in its own worktree, builds the change as it goes through the implementers of workflow:orchestrate, passes workflow:review-gate, opens the pull request, watches it until it is merged, then cleans up. Bigger work, or work with a design question, is workflow:plan-first. A one- or two-line edit needs neither flow.
 argument-hint: "<what to change>"
 ---
 
@@ -22,14 +22,16 @@ in a few lines, from the request or the issue it names (read through `issues:iss
 something is unclear and only the user can settle it, ask as orchestrate ("Ask the user") says.
 
 You may write yourself a plan, notes or a checklist, but keep it in `.tasks/<branch, / replaced
-by +>/`. It is never committed, registered or tracked. The folder is kept out of git only
-once the mod has written a record, so run `git check-ignore -q .tasks/x` first and, when it
-fails, add `.tasks/` to `$(git rev-parse --git-common-dir)/info/exclude`.
+by +>/` in the branch's worktree. It is never committed, registered or tracked. The folder is
+kept out of git only once the mod has written a record, so run `git check-ignore -q .tasks/x`
+first and, when it fails, add `.tasks/` to `$(git rev-parse --git-common-dir)/info/exclude`.
 
 ## Branch and worktree
 
-Set up the branch as `workflow:orchestrate` ("Branch and worktree") says, also for a small
-change. `git status --short` is clean before you start, or what is there is shown to the user.
+Make the branch's worktree as `workflow:orchestrate` ("Branch and worktree") says: with the mod,
+`mcp__workflow__work` with `action: start`, the goal, the branch and the issues; without it,
+`git worktree add`. You stay in the base checkout. `git -C <worktree> status --short` is clean
+before you start, or what is there is shown to the user.
 
 ## Build
 
@@ -39,10 +41,10 @@ waves", "Act on what comes back") says, and you verify it yourself.
 
 ## Gate the result
 
-Run `workflow:review-gate` with kind `code`, the working tree as scope, the issue if any, and
-implementers as the ones who fix. On pass, walk the done-when and report: what changed
-(`git status --short`), what you ran to verify and the outcome, the review result and deferred
-findings.
+Run `workflow:review-gate` with kind `code`, the branch's worktree as scope, the issue if any,
+and implementers as the ones who fix. On pass, walk the done-when and report: what changed
+(`git -C <worktree> status --short`), what you ran to verify and the outcome, the review result
+and deferred findings.
 
 ## Pull request
 
@@ -58,5 +60,8 @@ running until it is merged.
 ## When it outgrows one pull request
 
 If the work turns out to need a design decision, several pull requests, or more than you can
-hold, stop building. Propose a plan to the user as orchestrate ("Ask the user") says; on a
-yes, continue in `workflow:plan-first` with the branch you have as the plan's first branch.
+hold, stop building. Propose a plan to the person as orchestrate ("Ask the user") says. On a yes,
+continue in `workflow:plan-first` with this branch as the bottom branch of the plan's first stack:
+the plan's `## Stacks` names it, and its base is the one you started from. With the mod, `work`
+with `action: approve` takes the branch and its worktree over from this work, and the work stops
+being a separate item; without it, the worktree stays as it is.

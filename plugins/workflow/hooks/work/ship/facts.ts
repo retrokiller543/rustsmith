@@ -15,7 +15,8 @@ import { isImplementer } from '../runs'
 import { countCodeLines } from './lines'
 import type { BodyFacts, Refusal, ShipFacts, ShipInput } from './model'
 
-const ORIGIN_PREFIX = 'origin/'
+/** Where git keeps origin's branches. The whole ref, since a local branch named `origin/main` would make the short one ambiguous. */
+export const ORIGIN_REFS = 'refs/remotes/origin/'
 const STATUS_FAILED = '(git status failed)'
 
 /** The lines of a command's output, none of them trimmed, since `git status` puts meaning in its leading spaces. */
@@ -29,16 +30,15 @@ async function dirtyPaths($: EngineInterface, worktree: string): Promise<string[
   return status === null ? [STATUS_FAILED] : linesOf(status).map(line => line.slice(3))
 }
 
-async function defaultBranchOf($: EngineInterface, worktree: string): Promise<string | null> {
-  const ref = await captureLine($, ['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], worktree)
+/** The default branch of `origin` as this clone knows it now; null when it has no `origin/HEAD`. */
+export async function defaultBranchOf($: EngineInterface, worktree: string): Promise<string | null> {
+  const ref = await captureLine($, ['git', 'symbolic-ref', `${ORIGIN_REFS}HEAD`], worktree)
 
-  if (ref === null) return null
-
-  return ref.startsWith(ORIGIN_PREFIX) ? ref.slice(ORIGIN_PREFIX.length) : ref
+  return ref?.startsWith(ORIGIN_REFS) === true ? ref.slice(ORIGIN_REFS.length) : null
 }
 
 async function aheadOf($: EngineInterface, worktree: string, base: string): Promise<number | null> {
-  const counted = await captureLine($, ['git', 'rev-list', '--count', `${ORIGIN_PREFIX}${base}..HEAD`], worktree)
+  const counted = await captureLine($, ['git', 'rev-list', '--count', `${ORIGIN_REFS}${base}..HEAD`], worktree)
   const ahead = Number(counted)
 
   return counted === null || !Number.isInteger(ahead) ? null : ahead
@@ -53,8 +53,8 @@ async function pushOriginsOf($: EngineInterface, worktree: string): Promise<Orig
 }
 
 /** Whether `origin/<base>` names a commit; `git diff` failing on a base that exists is another matter. */
-async function hasBaseOf($: EngineInterface, worktree: string, base: string): Promise<boolean> {
-  return (await captureLine($, ['git', 'rev-parse', '--verify', '--quiet', `${ORIGIN_PREFIX}${base}^{commit}`], worktree)) !== null
+export async function hasBaseOf($: EngineInterface, worktree: string, base: string): Promise<boolean> {
+  return (await captureLine($, ['git', 'rev-parse', '--verify', '--quiet', `${ORIGIN_REFS}${base}^{commit}`], worktree)) !== null
 }
 
 async function pullsOf(
@@ -105,7 +105,7 @@ export async function readShipFacts($: EngineInterface, input: ShipInput, agentI
   const review = readReviewFile(await readJson($, `${recordsDir(worktree, branch)}/review.json`))
   const origin = await readOrigin($, worktree)
   const forge = origin === null ? null : await reachHost($, origin.host)
-  const range = `${ORIGIN_PREFIX}${input.base}`
+  const range = `${ORIGIN_REFS}${input.base}`
   const hasBase = await hasBaseOf($, worktree, input.base)
 
   return {
@@ -140,6 +140,6 @@ export function bodyFactsOf(facts: ShipFacts): BodyFacts {
     isReviewCurrent,
     rows: gate?.rows ?? [],
     lines: countCodeLines(facts.numstat ?? ''),
-    isIntoDefault: defaultBranch === null || defaultBranch === input.base,
+    isIntoDefault: defaultBranch === input.base,
   }
 }

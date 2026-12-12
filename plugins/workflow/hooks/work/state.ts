@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import type { ReadyPlan } from './items/model'
 import type { Records } from './records'
 import type { WatchView } from './watch/model'
 
@@ -83,6 +84,8 @@ export type Board = {
   /** The last forge read of each repository, by its `repo` path. */
   forge: Map<string, ForgeStatus>
   watch: WatchView | null
+  /** The finished drafts of this session that wait on the person, by their repository's `repo` path. */
+  readyPlans: Map<string, ReadyPlan[]>
 }
 
 export const board: Board = {
@@ -92,6 +95,7 @@ export const board: Board = {
   runs: new Map(),
   forge: new Map(),
   watch: null,
+  readyPlans: new Map(),
 }
 
 export function repaint($: EngineInterface) {

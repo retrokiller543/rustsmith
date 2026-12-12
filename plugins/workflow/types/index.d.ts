@@ -32,7 +32,7 @@ export type Draft = { key: string; choice: string | null; note: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    /** `expanded` holds the keys of the Needs you items whose context the person unfolded. */
-    workflow: { questions: QuestionBook; drafts: Draft[]; expanded: string[] }
+    /** `expanded` holds the keys of the Needs you items whose context the person unfolded, and `parts` by key the part a long plan's text was turned to. */
+    workflow: { questions: QuestionBook; drafts: Draft[]; expanded: string[]; parts: Record<string, number> }
   }
 }

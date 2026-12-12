@@ -1,22 +1,25 @@
 import type { Draft } from '../../../types'
 import { draftText } from '../inbox/answers'
 import type { InboxItem, InboxKind } from '../inbox/collect'
+import type { Unfolded } from '../inbox/expanded'
 import { isYoloable } from '../inbox/yolo'
+import { planBlock } from './plan-text'
 import { type Elements, type Tone, uniqueKeys } from './shared'
 
-/** What the tab's controls do: pick an option for an item, write its note, undo its draft, show or fold its context, send every draft as one message, leave the rest to the agent, or drop the drafts. */
+/** What the tab's controls do: pick an option for an item, write its note, undo its draft, show or fold its context, turn to another part of a plan's text, send every draft as one message, leave the rest to the agent, or drop the drafts. */
 export type InboxActions = {
   choose: (item: InboxItem, option: string) => void
   note: (item: InboxItem, text: string) => void
   undo: (item: InboxItem) => void
   toggle: (item: InboxItem) => void
+  turn: (item: InboxItem, part: number) => void
   send: () => void
   yolo: () => void
   discard: () => void
 }
 
-/** One item as it is drawn: its element id, the draft, and whether its context is unfolded. */
-type Shown = { item: InboxItem; id: string; draft: Draft | undefined; isOpen: boolean }
+/** One item as it is drawn: its element id, the draft, whether its context is unfolded, and the part of a plan's text shown then. */
+type Shown = { item: InboxItem; id: string; draft: Draft | undefined; isOpen: boolean; part: number }
 
 /** A question's context longer than this is folded to its first line. */
 const FOLD_AFTER = 80
@@ -27,6 +30,7 @@ const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   decision: { mark: '◆', tone: 'error', name: 'gate decision' },
   manual: { mark: '◆', tone: 'warning', name: 'manual review' },
   plan: { mark: '?', tone: 'warning', name: 'plan question' },
+  ready: { mark: '▣', tone: 'warning', name: 'plan approval' },
   ship: { mark: '▲', tone: 'success', name: 'ready to ship' },
 }
 
@@ -55,7 +59,11 @@ function label(shorthand: string): string {
   return shorthand.charAt(0).toUpperCase() + shorthand.slice(1)
 }
 
-function contextBlock({ Box, Text, Button }: Elements, { item, id, isOpen }: Shown, actions: InboxActions) {
+function contextBlock(elements: Elements, { item, id, isOpen, part }: Shown, actions: InboxActions) {
+  const { Box, Text, Button } = elements
+
+  if (item.approves !== undefined) return planBlock(elements, item.approves, { id, detail: item.detail, part: isOpen ? part : null }, { toggle: () => actions.toggle(item), turn: to => actions.turn(item, to) })
+
   const isLong = (item.kind === 'question' || item.kind === 'plan') && (item.detail.length > FOLD_AFTER || item.detail.includes('\n'))
   const isFolded = isLong && !isOpen
 
@@ -156,7 +164,7 @@ export function drawInbox(
   elements: Elements,
   items: readonly InboxItem[],
   drafts: readonly Draft[],
-  expanded: readonly string[],
+  { open, parts }: Unfolded,
   actions: InboxActions,
 ) {
   const { Box, Text } = elements
@@ -168,7 +176,8 @@ export function drawInbox(
     item,
     id: ids[index] ?? slug(item.key),
     draft: draftOf(item),
-    isOpen: expanded.includes(item.key),
+    isOpen: open.includes(item.key),
+    part: parts[item.key] ?? 0,
   }))
 
   if (items.length === 0) return <Text dimColor>Nothing needs you right now.</Text>

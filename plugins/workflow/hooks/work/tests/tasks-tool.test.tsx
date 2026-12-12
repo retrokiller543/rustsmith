@@ -137,6 +137,18 @@ test('writing a plan without its Branch line or done-whens adds a note for the m
   expect(written.context).toEqual([MISSING_NOTE])
 })
 
+test('a draft is told what it lacks while it can still change, however its path is spelled', async ($, on) => {
+  const path = `${TREE}/.tasks/drafts/q/plan.md`
+
+  await begin($, on)
+
+  for (const spelled of [path, `${path} `, `${TREE}/x/../.tasks/drafts/q/plan.md`]) {
+    const written = await $.tool.call({ tool: 'Write', file_path: spelled, content: BAD_PLAN })
+
+    expect(written.context).toEqual([MISSING_NOTE.replace('docs/plans', '.tasks/drafts')])
+  }
+})
+
 test('a complete plan, or a file that is no plan, gets no note', async ($, on) => {
   await begin($, on)
 

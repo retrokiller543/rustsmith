@@ -62,6 +62,25 @@ test('a fence closes on a longer one, and the line ticked is the one the plan is
   expect(parsePlan('p', result.kind === 'ticked' ? result.text : '').tasks).toMatchObject([{ title: 'Evil', done: true }])
 })
 
+test('a line the plan is not read by is never the one ticked', () => {
+  const tasks = lines('## Tasks', '', '- [ ] **T1 — One**')
+  const unread = ['- [ ] **T1 — Evil files: x', '- [x] **T1 — Evil files: x', '- [ ] **T1 — Evil\u2028** files: x', '- [x] **T1 — Evil\u2028** files: x']
+
+  for (const line of unread) {
+    const text = lines('## Deviations', '', line, '', tasks)
+    const result = tickTask(text, 'T1')
+
+    expect(result).toEqual(ticked(text, '- [ ] **T1 — One**'))
+    expect(parsePlan('p', result.kind === 'ticked' ? result.text : '').tasks).toMatchObject([{ title: 'One', done: true }])
+  }
+})
+
+test('a plan with Windows line ends is ticked, and they stay', () => {
+  const text = BASE.replaceAll('\n', '\r\n')
+
+  expect(tickTask(text, 'T10')).toEqual(ticked(text, '- [ ] **T10'))
+})
+
 test('a shorter fence, or one of the other character, does not close', () => {
   for (const inner of ['```', '~~~~', '````~']) {
     const text = lines('````', inner, '- [ ] **T3 — example**', '````', '', '- [ ] **T3 — real**')

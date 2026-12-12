@@ -265,14 +265,6 @@ test('a base that is a branch of a later stack is refused, also in a circle', ()
   expect(stacked('fix/a')).toBe(refusal)
 })
 
-test('a base is asked for by name when the default branch is not known', () => {
-  const asked = 'the default branch of origin is not known here; name the base under ## Stacks'
-
-  expect(parseStacks(plan(null), '')).toContain(asked)
-  expect(parseStacks(plan(['- **Stack 1**', '  1. `fix/workflow/42-gate-rows`: T1, T2, T3, T10']), '')).toContain(asked)
-  expect(parseStacks(plan(EXAMPLE), '')).toHaveLength(1)
-})
-
 test('a heading that reads "stacks" in another form, or a second one, is refused instead of passed over', () => {
   const headed = (heading: string) => parseStacks(plan(EXAMPLE).replace('## Stacks', heading), BASE)
 

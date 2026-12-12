@@ -8,6 +8,7 @@ import { registerGateHooks } from './gate/register'
 import { registerGateTool } from './gate/tool'
 import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
+import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
 import { registerShipHooks, registerShipTool } from './ship/register'
@@ -73,6 +74,8 @@ function startTimers($: EngineInterface) {
 }
 
 export const register: Register = on => {
+  registerFreezeHooks(on)
+
   on('session.start', async ($, e, next) => {
     const result = await next(e)
 
@@ -85,6 +88,7 @@ export const register: Register = on => {
     void refreshEverything($).catch(ignore)
     startTimers($)
     await registerInboxTools($).catch(registrationFailed($, 'Needs you'))
+    await registerWorkTool($).catch(registrationFailed($, 'work'))
     await registerTaskTools($).catch(registrationFailed($, 'task'))
     await registerGateTool($).catch(registrationFailed($, 'gate'))
     await registerShipTool($).catch(registrationFailed($, 'pull request'))
@@ -168,6 +172,7 @@ export const register: Register = on => {
   })
 
   registerInboxHooks(on)
+  registerWorkHooks(on)
   registerTaskHooks(on)
   registerGateHooks(on)
   registerShipHooks(on)

@@ -166,7 +166,8 @@ function criteriaOf(value: unknown): Criterion[] | string {
   return criteria
 }
 
-function issueRefs(value: unknown): string[] | string {
+/** The issue references of a list, or why one is not a reference; none when there is no list. */
+export function issueRefs(value: unknown): string[] | string {
   const entries = Array.isArray(value) ? value : []
   const refs: string[] = []
   for (const entry of entries) {
