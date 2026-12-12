@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { CliError, runChecked } from '../cli'
 import { messageOf } from '../errors'
 import { branchFolder, capture, captureLine, commonDirOf } from '../record-files'
+import { writeChecked } from '../safe-write'
 import { isBranchName } from '../ship/input'
 import { safeLine } from '../ship/model'
 import { resolved } from '../tasks/target'
@@ -219,41 +220,9 @@ async function planRefusal($: EngineInterface, worktree: string, slug: string): 
   return null
 }
 
-/** Writes a plan whole through a temporary file beside it, so a reader never sees half of it; null when it is in place, or why it is not. Nothing is followed: a leftover temporary file is removed first, the new one is made only where nothing is, and the folders are checked again before the move. Whatever stops the move, the temporary file is removed once this call may have made it, and left alone when something else made it. */
-async function writePlan($: EngineInterface, worktree: string, slug: string, text: string): Promise<string | null> {
-  const path = `${worktree}/docs/plans/${slug}/${PLAN_FILE}`
-  const temporary = `${path}.tmp`
-  let isMine = false
-
-  try {
-    const before = await planRefusal($, worktree, slug)
-
-    if (before !== null) return before
-
-    await $.fs.remove(temporary).catch(() => undefined)
-
-    isMine = true
-
-    if (!(await $.fs.write(temporary, text, { ifVersion: 0 })).isSet) {
-      isMine = false
-
-      return `${temporary} was made by something else while the plan was written.`
-    }
-
-    const after = await planRefusal($, worktree, slug)
-
-    if (after !== null) return after
-
-    await $.fs.rename(temporary, path)
-
-    isMine = false
-
-    return null
-  } catch (error) {
-    return messageOf(error)
-  } finally {
-    if (isMine) await $.fs.remove(temporary).catch(() => undefined)
-  }
+/** Writes a plan whole through a temporary file beside it; null when it is in place, or why it is not. The folders are checked before the write and again before the move. */
+function writePlan($: EngineInterface, worktree: string, slug: string, text: string): Promise<string | null> {
+  return writeChecked($, `${worktree}/docs/plans/${slug}/${PLAN_FILE}`, text, 'the plan', () => planRefusal($, worktree, slug))
 }
 
 /** Commits the plan file of a worktree as it stands, that file alone, whatever else is staged there; no commit when it is already committed as it is. Nothing is written: a tick or an edit made while this runs stays in the file. */

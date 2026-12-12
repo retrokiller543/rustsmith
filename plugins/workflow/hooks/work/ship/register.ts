@@ -1,6 +1,7 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { messageOf } from '../errors'
+import { approvals } from '../approvals'
+import { TOO_LONG } from '../errors'
 import { refreshForge, type Reachable } from '../forge'
 import type { Origin } from '../origin'
 import { askText, buildBody } from './body'
@@ -13,7 +14,6 @@ import { openPullFor, refusals, refusalText } from './refusals'
 export const OPEN_PR_TOOL = 'open_pr'
 export const OPEN_PR_NAME = 'mcp__workflow__open_pr'
 
-const REMEMBERED = 20
 const PROCESS_TIMEOUT_MS = 120_000
 const ARROW = '\u2190'
 const CHANGED =
@@ -33,26 +33,7 @@ type Ready = {
 /** What a call to `open_pr` comes to: the reason it is refused, or the pull request to open. */
 type Prepared = { refused: string } | { refused?: undefined; ready: Ready }
 
-/** The snapshot of each call the person was shown, by `tool_use_id`; the oldest of more than `REMEMBERED` is dropped. */
-const approved = new Map<string, string>()
-
-function remember(id: string, snapshot: string) {
-  approved.set(id, snapshot)
-
-  for (const oldest of approved.keys()) {
-    if (approved.size <= REMEMBERED) break
-
-    approved.delete(oldest)
-  }
-}
-
-function takeApproved(id: string | undefined): string | null {
-  const snapshot = id === undefined ? null : (approved.get(id) ?? null)
-
-  if (id !== undefined) approved.delete(id)
-
-  return snapshot
-}
+const approved = approvals()
 
 function refused(text: string): { refused: string } {
   return { refused: `open_pr refused: ${text}` }
@@ -178,18 +159,18 @@ export function registerShipHooks(on: On) {
     const { ready } = prepared
     const reason = await isGranted($, ready, e.agentId)
 
-    if (e.tool_use_id !== undefined) remember(e.tool_use_id, ready.snapshot)
+    if (e.tool_use_id !== undefined) approved.remember(e.tool_use_id, ready.snapshot)
 
     if (reason !== null) return { decision: 'allow' as const, reason }
 
     return { decision: 'ask' as const, reason: askText(ready.forge, ready.origin, ready.draft) }
   }).catch(($, e, next) => ({
     decision: 'deny' as const,
-    reason: `open_pr could not be checked: ${safeLine(messageOf(next.error))}; nothing was pushed or opened.`,
+    reason: `open_pr could not be checked: ${safeLine(next.error.message ?? TOO_LONG)}; nothing was pushed or opened.`,
   }))
 
   on('tool.run', { tool: OPEN_PR_NAME }, async ($, e) => {
-    const shown = takeApproved(e.tool_use_id)
+    const shown = approved.take(e.tool_use_id)
     const prepared = await prepare($, e, e.agentId)
 
     if (prepared.refused !== undefined) return { deny: prepared.refused }
@@ -198,6 +179,6 @@ export function registerShipHooks(on: On) {
 
     return open($, prepared.ready)
   }).catch(($, e, next) => ({
-    deny: `open_pr failed: ${safeLine(messageOf(next.error))}. Check whether the branch was pushed before calling it again.`,
+    deny: `open_pr failed: ${safeLine(next.error.message ?? TOO_LONG)}. Check whether the branch was pushed before calling it again.`,
   }))
 }

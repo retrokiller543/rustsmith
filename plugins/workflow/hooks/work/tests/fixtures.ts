@@ -9,7 +9,7 @@ export type TestOn = Parameters<TestBody>[1]
 export type TestEngine = Parameters<TestBody>[0]
 
 /** A canned command result, keyed by the command line's leading words. */
-export type Reply = { stdout?: string; stderr?: string; exitCode?: number }
+export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** Whether the engine dropped the output over its limit. */ isTruncated?: boolean }
 
 /** What the fake host answers for one test. */
 export type Host = {
@@ -31,6 +31,16 @@ export type Host = {
   unlistable?: string[]
   /** A message the clock fails with when read. */
   brokenClock?: string
+  /** Commands that cannot run: the engine rejects the first whose line starts with a key, with the message given. */
+  unrunnable?: Record<string, string>
+  /** Whether the engine has nothing that takes a submitted prompt, so that every one fails. */
+  isPromptRefused?: boolean
+  /** What the settings hold, as `$.settings.read` answers it; none when left out. */
+  settings?: Record<string, unknown>
+  /** A message the settings cannot be read with. */
+  brokenSettings?: string
+  /** Whether the test answers `clock.now` itself, as `mock.clock` does. */
+  isClockHeld?: boolean
   /** Whether the primary worktree is on a detached HEAD. */
   detachedRoot?: boolean
   /** The folders `fs.list` names inside a directory. A `git worktree add` that succeeds adds the folder it makes. */
@@ -84,7 +94,7 @@ export type Host = {
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string> }
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -188,17 +198,20 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const kept = versionedStore(host.store, host.racedStore)
   const stored = kept.values
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map() }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [] }
 
   fakeFs(on, host, trace)
 
   on('command.register', () => ({ value: { command: 'work' } }))
   on('tool.register', (_, e, next) => ((host.unregistrable ?? []).includes(e.name) ? next(e) : { value: { tool: `mcp__workflow__${e.name}` } }))
-  on('clock.now', () => {
-    if (host.brokenClock !== undefined) throw new Error(host.brokenClock)
+  if (host.isClockHeld !== true) {
+    on('clock.now', () => {
+      if (host.brokenClock !== undefined) throw new Error(host.brokenClock)
 
-    return { value: 1_000 }
-  })
+      return { value: 1_000 }
+    })
+  }
+
   on('store.get', (_, e) => {
     if (host.brokenStore !== undefined) return { deny: host.brokenStore }
 
@@ -259,11 +272,15 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     return { value: undefined }
   })
-  on('prompt.submit', (_, e) => {
-    trace.prompts.push(e.text)
+  if (host.isPromptRefused !== true) {
+    on('prompt.submit', (_, e) => {
+      trace.prompts.push(e.text)
 
-    return { text: e.text }
-  })
+      return { text: e.text }
+    })
+  }
+
+  on('settings.read', () => (host.brokenSettings === undefined ? { value: host.settings ?? {} } : { deny: host.brokenSettings }))
   on('process.run', async (_, e) => {
     const line = e.argv.join(' ')
     const cwd = e.init?.cwd ?? ''
@@ -275,11 +292,17 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     calls.push(line)
 
+    const broken = Object.entries(host.unrunnable ?? {}).find(([prefix]) => line.startsWith(prefix))
+
+    if (broken !== undefined) return { deny: broken[1] }
+
     const held = Object.keys(host.holds ?? {}).find(prefix => line.startsWith(prefix))
 
     if (held !== undefined) await host.holds?.[held]
 
     if (added !== undefined && (reply.exitCode ?? 0) === 0) host.dirs = { ...host.dirs, [added]: [] }
+
+    if (e.init?.sandbox === true) trace.sandboxed.push(line)
 
     if (e.init?.env !== undefined) trace.envs.set(line, e.init.env)
 
@@ -290,7 +313,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
         exitCode: reply.exitCode ?? 0,
         stdout: reply.stdout ?? '',
         stderr: reply.stderr ?? (reply.exitCode ? 'not found' : ''),
-        isStdoutTruncated: false,
+        isStdoutTruncated: reply.isTruncated === true,
         isStderrTruncated: false,
       },
     }

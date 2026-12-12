@@ -24,12 +24,12 @@ type Frozen = { slug: string; digest: string; draft: string; approved: string | 
 export type Refusal = { deny: string }
 
 /** A refusal as one safe line, since the path in it is the agent's. */
-function refusal(reason: string): Refusal {
+export function refusal(reason: string): Refusal {
   return { deny: safeLine(reason) }
 }
 
 /** Where a path leads, every link followed; for a file that is not there yet, its name in the folder it would be written to. The path as spelled where the file system cannot say. */
-async function landing($: EngineInterface, path: string): Promise<string> {
+export async function landing($: EngineInterface, path: string): Promise<string> {
   const found = await resolved($, path).catch(() => undefined)
   const cut = path.lastIndexOf('/')
 

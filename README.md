@@ -65,6 +65,7 @@ update.
 | `workflow:orchestrate` | delegating code changes to an implementer subagent of the right tier |
 | `workflow:review` | running the project's tools and checking its rules on a change |
 | `workflow:review-gate` | a review with a findings ledger that must pass before commit or PR |
+| `workflow:setup` | setting up the workflow for a project: reads its build files, CI and instruction files, asks only about gaps and conflicts, writes `.claude/workflow.toml` |
 | `forge:forge` | reading and writing issues, PRs and CI on GitHub (`gh`) or Forgejo (`tea`, `fj`) |
 | `forge:git` | branch names, base branches, Conventional Commits, PR titles and closing lines, identity |
 | `forge:grant` | standing approvals for comments, pushes, pull requests and issues this session (`/grants`) |
@@ -217,6 +218,36 @@ the sidebar reads through `gh pr list --author @me`. For a host matching a `tea 
 by web URL or SSH host, it reads through `tea api`. Pull requests refresh every two minutes, and
 right after a turn that pushed or ran a `gh pr`, `tea pulls` or `fj pr` command. Local state
 refreshes every 15 seconds. The sidebar writes nothing to the forge; only `open_pr` does, after you approve it or under your `open-pr` grant.
+
+### Project config
+
+`.claude/workflow.toml` is optional, and the workflow works without it. It holds `version = 1` and
+`[checks] commit`, a command that must pass before an implementer commits (empty: none, and the
+done-when of the task is the check). It is read from the base checkout, never from a task worktree,
+and a malformed file is reported with its line and never half-read.
+
+Ask to set the workflow up for the project, or type `/work setup`. The lead reads the build files,
+CI workflows and instruction files, asks in **Needs you** only about gaps and conflicts (the detected
+command first, with where it was found), and calls `mcp__workflow__write_config`. That tool exists
+only while the setup runs and only for the main conversation. When the lead loads the skill itself,
+the tool joins the tool list only at the next turn: the lead ends the turn with what it found, and
+the mod wakes it once to go on, unless a question of the session still waits in Needs you. After
+`/work setup` the tool is there from the start, and nothing else wakes the session.
+
+The command is run by the mod, so the Bash permission rules apply to it first. A command a rule
+denies is refused; one an allow rule of your own covers runs; any other, an allow by a mode, a grant
+or the sandbox too, asks you, showing the whole command, that it runs now in the base checkout, and
+that it is saved and runs later in the worktree of the task, on the files the implementer changed,
+before every implementer commit without asking again. With your sandbox on, the check runs inside
+it, and when the sandbox or the settings cannot be had, nothing runs and nothing is written. What
+runs must be what you were shown, and it must be one line without control or invisible characters,
+and no look-alike space. The command runs once in the base checkout, and the file, with a comment on
+each field, is written only when it exits with 0, whatever it printed; a failing command is refused
+with its output and nothing is written. Running the setup again starts from the values in a good
+file, and a file that cannot be read is never written over, nor one that changed while the command
+ran. The config counts only at its own place: a link in the way of `.claude` or `workflow.toml` is
+refused, for reading and for writing. An agent's Write or Edit of the file is refused; you can
+always edit it by hand.
 
 ### Watching a pull request
 
