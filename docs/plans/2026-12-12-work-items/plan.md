@@ -579,7 +579,7 @@ test file that proves it.
     the right skill for each prompt, and the PR body holds the result before and after
 - [x] **T10 — Live probe** — depends on: T5; done by the lead, no code; done when: one `run_tasks`
   agent showed its ID, its report and its Tasks row in a live session
-- [ ] **Review** — `workflow:review` passes on each branch of the stack
+- [x] **Review** — `workflow:review` passes on each branch of the stack
 
 ## Deviations
 - **T1:** `close` from `verifying` with rows still not addressed gives `blocked` instead of a refusal, so
