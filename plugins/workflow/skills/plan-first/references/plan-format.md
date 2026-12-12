@@ -1,65 +1,9 @@
----
-name: plan
-description: Write an implementation plan before any code - starting from a GitHub or Forgejo issue (#42, owner/repo#42, an issue URL) or a free-form description - by reading the issue, the affected code and all applicable rules (numbered constitutions, P# rules in AGENTS.md, CLAUDE.md), then recording goal, acceptance criteria, approach, rules check and implementer-ready tasks with their tier (workflow:orchestrate) in docs/plans/YYYY-MM-DD-slug/plan.md on the plan's own branch, using a git worktree when that branch is not checked out. Use when asked to plan, spec or design a change, or to save a plan approved in plan mode. Build it afterwards with workflow:implement.
-argument-hint: <issue | description>
----
+# Plan format
 
-# Plan
+Read while writing or changing a plan (`workflow:plan-first`, "Write the plan"). The plan is a
+file an implementer subagent can work from without coming back to ask.
 
-`$ARGUMENTS` is an issue reference or a description. The output is a plan file that an
-implementer subagent can work from without coming back to ask. No code gets written
-here.
-
-The flow is three layers: **what** (goal and acceptance criteria), **how** (approach,
-checked against the rules) and **pieces** (tasks sized for one implementer each).
-
-## Understand the request
-
-With an issue, read it completely through `issues:issue` (or `forge:forge` when the
-`issues` plugin is not installed): body, comments, linked, parent and sub-issues. Its
-acceptance criteria become the plan's.
-
-With a description, take it as stated and ask once whether an issue exists; having none
-is fine.
-
-Collect everything unclear - goal, scope, behaviour that has to be chosen - and ask it
-all in one message before going deeper. Gaps in the spec are filled by the user, not by
-assumption.
-
-## Gather the rules
-
-Read the rule sources listed in `workflow:orchestrate` ("Where rules come from"),
-including nested instruction files under the directories the change will touch. Keep a
-list of the rules this change could run into.
-
-## Study the code
-
-Read what will change and the nearest existing examples of the same kind of thing.
-Refer to actual files, functions and patterns, and plan to reuse them rather than
-inventing new ones. Every assumption the plan depends on gets checked against the code.
-If part of the change lives in a repository you cannot read, say so and park it under
-open questions or in its own plan.
-
-## Pick the branch and checkout
-
-Each plan is tied to one branch, named and based as `forge:git` describes (the project's
-own instructions or branch pattern win).
-
-- Already on it: stay.
-- Not on it: do not switch the main checkout. Work in a worktree instead, beside the
-  project at `../<project>-worktrees/<branch, / replaced by +>`, never inside it: editors
-  index a checkout inside the project as part of it (Java and Rust tooling badly so). With
-  neither branch nor worktree existing, run
-  `git worktree add -b <branch> ../<project>-worktrees/<folder> <base>`; with a branch but no
-  worktree, `git worktree add ../<project>-worktrees/<folder> <branch>`. Then
-  `EnterWorktree` that path. With a worktree already listed by `git worktree list`, enter
-  it. Apply any worktree setup the project documents.
-
-Be inside the worktree before writing the plan, so the file is committed on the branch
-it describes. New branches start from the project's integration branch: whatever its
-instructions say, else `origin`'s default (`git symbolic-ref refs/remotes/origin/HEAD`).
-
-## Write the file
+## The file
 
 Path: `docs/plans/YYYY-MM-DD-slug/plan.md`, with today's date and a 2–4 word kebab-case
 slug, unless the project already keeps plans elsewhere. The `/work` sidebar locates a
@@ -116,7 +60,7 @@ struck through, or marked `Answered: <answer>`. Mark each one that way once it i
 - [ ] **Review** — `workflow:review` passes on the whole change
 ```
 
-### Writing tasks
+## Writing tasks
 
 The goal is a plan that is fast to build without losing quality: as much as possible built
 in parallel, by juniors, because the plan already made every decision. Planning time spent
@@ -175,9 +119,3 @@ them there.
 **With the `/work` mod**, saving `plan.md` (Write or Edit under `docs/plans/`) answers
 with what the plan lacks: the `**Branch:**` line, task lines, or a done-when on a task or
 step. `run_tasks` and the sidebar read these, so fix them before asking for approval.
-
-## Get approval
-
-Present the path, the goal, the tasks and the open questions, and iterate until the
-user approves. Nothing is implemented before that. A plan already approved in plan mode
-just needs saving here unchanged. Then hand off to `workflow:implement`.

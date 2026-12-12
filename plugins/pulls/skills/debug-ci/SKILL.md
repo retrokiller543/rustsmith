@@ -41,7 +41,7 @@ not have.
 
 | Finding | Meaning |
 |---|---|
-| Fails locally too | the cause is in the branch: name the file and line, and offer a fix (made by `workflow:orchestrate`, left uncommitted) |
+| Fails locally too | the cause is in the branch: name the file and line, and offer a fix (made through `workflow:act-first` on this branch, stopping before the commit) |
 | Passes locally, fails in CI | environment: toolchain or tool version, a missing secret or service, platform, caching; name the difference you can see |
 | Passed on rerun before, or unrelated to the change | flaky or outside the branch: say so, change nothing |
 

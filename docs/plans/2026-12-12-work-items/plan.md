@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** fix/workflow/42-gate-rows
+**Branch:** refactor/workflow/42-skill-layers
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -25,10 +25,15 @@ keeps the guardrails.
 ## Acceptance criteria
 
 **Asking the person**
-- Every decision the lead needs goes to Needs you through `ask_user`, and the person is
-  notified. Replies report and explain. The dialog (AskUserQuestion) is for when the person is in
-  the conversation: a small choice that follows from what they just said, such as filing an issue
-  for a gap they pointed out, or ways to build something shown side by side.
+- The lead puts two kinds of question in Needs you, through `ask_user`, and the person is
+  notified: the open questions of a plan, and later any question that does not block the work or
+  that follows from what was agreed. Replies report and explain.
+- The dialog (AskUserQuestion) is for a question the work cannot go on without, and for a small
+  choice that follows from what the person just said, such as filing an issue for a gap they
+  pointed out, or ways to build something shown side by side.
+- The lead never asks what a mod already asks or checks: manual review findings and plan approval
+  are put in Needs you by the workflow mod, `open_pr` asks for the pull request, and the forge mod
+  asks for a commit or push without a grant.
 - One section in `workflow:orchestrate` says how to ask. Every other skill of the plugin points
   to it, and none tells the lead to ask in a message or to "stop and ask" without saying where.
 - The rule is also a short section of the system prompt, so it holds before any skill is loaded
@@ -104,7 +109,8 @@ keeps the guardrails.
 **Needs you**
 - Sections: Decisions, Questions, Notifications. Items added by other mods (forge grant
   requests) are a follow-up issue, filed at handoff.
-- The ship item is gone as soon as `open_pr` has opened the pull request.
+- Nothing in Needs you asks about opening a pull request: `open_pr` asks the person itself, with
+  the title and body in view. The "Ready to ship" item is gone.
 
 **Gate**
 - A row starts `open` (`needs-decision` when manual) and becomes `fixed` only through `decide`.
@@ -218,9 +224,9 @@ are equal and either the text is the same or the finding is within 3 lines of wh
 line moved to. Matching is one to one, nearest first. A wrong miss is harmless: the finding
 still gets a row of its own.
 
-**Ship item race.** `refreshForge` joins a read that is already running. When that read began
-before the pull request existed, the ship item stays until the next poll. `open_pr` will ask for a
-read that starts after it.
+**No ship item.** A passed gate puts "Ready to ship" in Needs you, and `open_pr` then asks again.
+One ask is enough, and `open_pr`'s shows what will be published, so the item goes. That also ends
+its race with the forge read, which kept it listed after the pull request was open.
 
 **Ready for a native backend.** The backend is meant to move later to a native process with its state
 in SQLite, leaving only the UI in TypeScript. That is out of scope, but the new code is shaped for it:
@@ -328,10 +334,10 @@ test file that proves it.
   - [x] **T1.5 — Show `open` rows** — tier: junior; depends on: T1.1; files: `gate/markdown.ts`,
     `view/review.tsx`, `view/shared.tsx`, `tests/gate-markdown.test.ts`; tests: two open and one
     fixed → the summary counts them apart; done when: `gate-markdown` passes
-- [ ] **T2 — Skills in two layers** (GENERAL-17, GENERAL-21) — depends on: T1; done when:
+- [x] **T2 — Skills in two layers** (GENERAL-17, GENERAL-21) — depends on: T1; done when:
   `grep -rnE 'workflow:(plan|implement)([^a-z-]|$)' README.md plugins` finds nothing, and
   `claude plugin validate` passes for each plugin touched
-  - [ ] **T2.1 — orchestrate, plan-first, act-first** — tier: standard; files:
+  - [x] **T2.1 — orchestrate, plan-first, act-first** — tier: standard; files:
     `skills/orchestrate/SKILL.md`, new `skills/plan-first/SKILL.md`,
     `skills/plan-first/references/plan-format.md`, `skills/act-first/SKILL.md`; removes `skills/plan/`,
     `skills/implement/`; moves text as the table under Approach says, and changes no behaviour of the
@@ -339,7 +345,7 @@ test file that proves it.
     act-first for "just do it" and one-PR changes with nothing to design; done when: every section of the
     two removed skills is found in exactly one new place, no rule is stated in two skills, and
     both flows also work without the mod
-  - [ ] **T2.2 — Everyone who names the old skills** — tier: junior; files: `README.md`,
+  - [x] **T2.2 — Everyone who names the old skills** — tier: junior; files: `README.md`,
     `view/tasks.tsx`, `skills/review-gate/SKILL.md`, `plugins/issues/skills/breakdown-issue/SKILL.md`,
     `plugins/issues/skills/create-issue/SKILL.md`, `plugins/issues/skills/issue/SKILL.md`,
     `plugins/pulls/skills/debug-ci/SKILL.md`; `workflow:plan` becomes `workflow:plan-first`,
@@ -400,9 +406,10 @@ test file that proves it.
   text, a search that finds no other instruction
   - [ ] **T4.1 — One section on how to ask** — tier: standard; files:
     `skills/orchestrate/SKILL.md`, `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`,
-    `skills/watch-pr/SKILL.md`, `skills/review-gate/SKILL.md`; the section says: decisions go to
-    `ask_user`, one call each, options with the recommended one first, context that stands alone;
-    the dialog instead when the person just raised the topic and the answer is a quick choice; a reply never ends on a question; nothing left to do → end the turn, the
+    `skills/watch-pr/SKILL.md`, `skills/review-gate/SKILL.md`; the section says what
+    goes where, as the criteria under "Asking the person" list it (Needs you, the dialog, and what
+    the mods ask by themselves); one `ask_user` call per question, options with the recommended one
+    first, context that stands alone; the lines about "Ready to ship" go; a reply never ends on a question; nothing left to do → end the turn, the
     answer starts the next; without the mod, ask in the chat; done when: `grep -rniE
     'stop and ask|in one message|ask the user' skills` finds only lines that point to the section
   - [ ] **T4.2 — The standing instruction and the tool's own words** — tier: junior; files: new
@@ -420,10 +427,15 @@ test file that proves it.
     `tests/inbox-layout.test.tsx`; adds: `Section = 'decisions' | 'questions' | 'notifications'` and
     `sectionOf(kind: InboxKind): Section`; tests: one item of each kind → three headings in order
     with counts; an empty section → no heading; done when: `inbox-layout` passes
-  - [ ] **T4.5 — The ship item race** — tier: standard; files: `forge.ts`, `ship/register.ts`,
-    `tests/ready-to-ship.test.tsx`; adds: `rereadForge($)`, which waits for a running read and then
-    starts its own; tests: a read begun before the pull request was opened is still running → after
-    `open_pr` the item is gone; done when: `ready-to-ship` passes
+  - [ ] **T4.5 — No "Ready to ship" item** — tier: standard; depends on: T4.4; files:
+    `inbox/collect.ts`, `inbox/yolo.ts`, `inbox/sections.ts`, `tests/ready-to-ship.test.tsx`,
+    `README.md` (the **Needs you** row); removes `shipItems`, the `ship` kind and its shorthands; tests: gate passed and no pull request → no
+    item and no notice; done when: `ready-to-ship` passes and nothing names the `ship` kind
+  - [ ] **T4.6 — A blocked gate tells the person** — tier: standard; depends on: T4.5; files:
+    `gate/register.ts`, `gate/tool.ts`, `inbox/collect.ts`, `tests/gate-blocked.test.tsx`; a gate that
+    closes `blocked` puts one item under Notifications, naming the branch and its open rows, and
+    notifies once; the item goes when a new gate is opened; tests: closed `blocked` → one item and one
+    notice; closed `pass` → none; opened again → gone; done when: `gate-blocked` passes
 - [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17; its PR closes #48) — depends on: T4; done when: a plan
   with three branches shows each task once, and `run_tasks` sends each unit to its own worktree
   - [ ] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
@@ -498,8 +510,9 @@ test file that proves it.
     `forgejo.ts`, `tests/watch-forgejo.test.tsx`; tests: the same story; what the server does not say →
     null, never a guess; done when: `watch-forgejo` passes
   - [ ] **T8.4 — Events and the skill** — tier: standard; depends on: T8.2, T8.3; files:
-    `watch/watcher.ts`, `skills/watch-pr/SKILL.md`, `tests/watch.test.tsx`; the wake text names the
-    failing checks and tells bots from people; tests: conflict → one event, not one per poll; base
+    `watch/watcher.ts`, `ship/register.ts`, `skills/watch-pr/SKILL.md`, `tests/watch.test.tsx`; the
+    wake text names the failing checks and tells bots from people; `open_pr`'s answer and the skill
+    say to start watching the pull request without asking; tests: conflict → one event, not one per poll; base
     moved → one event; done when: `watch` passes
 - [ ] **T9 — Stages, handoff and cleanup** (GENERAL-1, GENERAL-2, GENERAL-4) — depends on: T5, T8;
   done when: one test walks a plan of two branches from Plan to Merged and cleanup
@@ -537,5 +550,16 @@ test file that proves it.
 - **T5.4** is new (#48): while T1 was being reworked after its review, the Tasks tab showed no active
   work. The person then asked for more statuses, with a task complete only once its review passed,
   and chose that the next task in the stack waits for that. T5.2 and T5.3 changed to match.
+- **T2.1:** the rule on branches and worktrees was in both flows, so it moved to a section in
+  `orchestrate`, which the table under Approach does not list. A one- or two-line edit still needs
+  no flow, as before.
+- **T8.4:** the person wants every pull request of a plan watched without being asked, so `open_pr`
+  no longer says to offer it.
+- **T4.5:** the person does not want to be asked about a pull request in Needs you, because `open_pr`
+  asks. The step removes the "Ready to ship" item instead of fixing its race.
+- **T4.6** is new: #45, which T1's pull request (#51) closes, also says that a gate closing `blocked`
+  does not notify the person.
 - **T4.1:** the person moved the line between the dialog and Needs you: the dialog is for a quick
-  choice on what they are talking about, not only for something urgent.
+  choice on what they are talking about, not only for something urgent. Later they listed what the
+  lead asks in Needs you at all: plan questions, and questions that do not block the work or follow from
+  what was agreed. Manual findings, commits, pushes and pull requests are asked by the mods.

@@ -76,5 +76,6 @@ not named.
 
 ## Done
 
-Return the link, title, base ← head, and draft state. Offer `workflow:watch-pr` to follow
-it until it merges.
+Return the link, title, base ← head, and draft state. When `workflow:plan-first` or
+`workflow:act-first` called this skill, go back to that flow, which starts
+`workflow:watch-pr`; otherwise offer it, to follow the pull request until it merges.

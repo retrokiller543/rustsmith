@@ -59,7 +59,7 @@ counts as approval; say which grant you used.
 
 - **Starting work:** assign it to the user and, if the repository uses one, add its
   in-progress label (look at the labels it has; never invent one). Then branch as
-  `forge:git` describes, and plan with `workflow:plan` when it is installed.
+  `forge:git` describes, and plan with `workflow:plan-first` when it is installed.
 - **Blocked:** comment what blocks it and link the blocker.
 - **Done:** leave closing to the pull request's `Closes #N`; close by hand only for work
   merged into a non-default branch, or with no pull request at all.
