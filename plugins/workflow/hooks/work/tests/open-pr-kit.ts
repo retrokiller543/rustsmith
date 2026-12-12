@@ -1,4 +1,5 @@
-import { BRANCH, fakeHost, sha256, TREE, WORKTREE_COMMANDS, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, TREE, WORKTREE_COMMANDS, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { sha256 } from './session-kit'
 import { keptGate } from './gate-kit'
 import { RECORDS } from './remembered-kit'
 

@@ -1,0 +1,55 @@
+import { expect, test } from 'claude-code/testing'
+
+import { checkPlan, MISSING_BRANCH, MISSING_TASKS } from '../tasks/check'
+import { lines } from './fixtures'
+
+const BRANCH_LINE = '**Branch:** feat/x'
+const NO_DONE_WHEN = '- [ ] **T1 — A** — tier: junior; files: `a.ts`'
+const NO_STEP_DONE_WHEN = '  - [ ] **T2.1 — B1** — files: `b.ts`;'
+
+const VALID = lines(
+  '# P',
+  '',
+  BRANCH_LINE,
+  '',
+  '## Tasks',
+  '',
+  '- [ ] **T1 — A** — tier: junior; files: `a.ts`; done when: tests pass',
+  '- [ ] **T2 — B** — done when: x',
+  '  - [ ] **T2.1 — B1** — files: `b.ts`;',
+  '    done when: y',
+  '- [ ] **Review** — `workflow:review` passes',
+)
+const WITHOUT_DONE_WHENS = lines(
+  '# P',
+  '',
+  BRANCH_LINE,
+  '',
+  '## Tasks',
+  '',
+  NO_DONE_WHEN,
+  '- [ ] **T2 — B** — done when: x',
+  NO_STEP_DONE_WHEN,
+  '- [ ] **Review** — `workflow:review` passes',
+)
+
+test('a complete plan passes', () => {
+  expect(checkPlan(VALID)).toEqual([])
+})
+
+test('no Branch line', () => {
+  expect(checkPlan(VALID.replace(`${BRANCH_LINE}\n\n`, ''))).toEqual([MISSING_BRANCH])
+  expect(checkPlan(VALID.replace(`${BRANCH_LINE}\n\n`, `\`\`\`\n${BRANCH_LINE}\n\`\`\`\n\n`))).toEqual([MISSING_BRANCH])
+})
+
+test('no task lines', () => {
+  expect(checkPlan(lines('# P', '', BRANCH_LINE, '', '## Tasks', '', 'None yet.', '- [ ] **Review** — passes'))).toEqual([MISSING_TASKS])
+})
+
+test('tasks without a done-when', () => {
+  expect(checkPlan(WITHOUT_DONE_WHENS)).toEqual(['a done when on T1, T2.1'])
+})
+
+test('everything missing is listed in order', () => {
+  expect(checkPlan(WITHOUT_DONE_WHENS.replace(`${BRANCH_LINE}\n\n`, ''))).toEqual([MISSING_BRANCH, 'a done when on T1, T2.1'])
+})

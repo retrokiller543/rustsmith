@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
-import { fakeHost, ROOT, startSession, TREE } from './fixtures'
+import { fakeHost, ROOT, TREE } from './fixtures'
+import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, shownText, titles } from './inbox-kit'
 import { ELSEWHERE, FILE, HOST, QUESTIONS } from './questions-kit'
 

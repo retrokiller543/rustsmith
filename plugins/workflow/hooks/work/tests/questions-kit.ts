@@ -1,5 +1,6 @@
 import { ask, openInbox } from './inbox-kit'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
+import { startSession } from './session-kit'
 
 export const QUESTIONS = `${TREE}/.tasks/feat+42-tz/questions.md`
 export const ELSEWHERE = `${ROOT}/.tasks/main/questions.md`

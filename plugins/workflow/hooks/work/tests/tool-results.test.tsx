@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COMMON_DIR_REPLY, EXCLUDE, fakeHost, NO_FORGE, startSession, TREE } from './fixtures'
+import { COMMON_DIR_REPLY, EXCLUDE, fakeHost, NO_FORGE, TREE } from './fixtures'
+import { startSession } from './session-kit'
 import { openInbox, titles } from './inbox-kit'
 
 // The engine accepts only a string, an array or nothing as the `result` of a plugin's tool. The test

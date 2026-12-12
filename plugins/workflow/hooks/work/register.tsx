@@ -13,6 +13,8 @@ import { refreshLocal, rememberStart } from './local'
 import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
 import { checkoutIn, forgetFinishedRuns, isImplementer, runEnded, runStarted, runUsedTool, tierOf } from './runs'
+import { forgetAgent } from './tasks/started'
+import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
 import { drawReview } from './view/review'
 import { drawTasks } from './view/tasks'
@@ -83,6 +85,7 @@ export const register: Register = on => {
     void refreshEverything($).catch(ignore)
     startTimers($)
     await registerInboxTools($).catch(registrationFailed($, 'Needs you'))
+    await registerTaskTools($).catch(registrationFailed($, 'task'))
     await registerGateTool($).catch(registrationFailed($, 'gate'))
     await registerShipTool($).catch(registrationFailed($, 'pull request'))
 
@@ -123,6 +126,7 @@ export const register: Register = on => {
     const order = takeOrder(e.agentId)
 
     runEnded($, e.agentId, e.status)
+    forgetAgent(e.agentId)
 
     return next(order === null ? e : { ...e, text: order })
   }).catch(($, e, next) => next(e))
@@ -138,7 +142,7 @@ export const register: Register = on => {
 
     if (isPush) forceWatchPoll()
 
-    return result
+    return checkWrittenPlan($, e, result)
   }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
@@ -164,6 +168,7 @@ export const register: Register = on => {
   })
 
   registerInboxHooks(on)
+  registerTaskHooks(on)
   registerGateHooks(on)
   registerShipHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))

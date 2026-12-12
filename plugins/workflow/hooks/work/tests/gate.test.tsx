@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { gateAnswersKey, gateKey, YOLO_ANSWER } from '../decisions'
-import { BRANCH, COMMON_DIR, ROOT, sha256, startSession, TREE, type Host, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, COMMON_DIR, ROOT, TREE, type Host, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { sha256, startSession } from './session-kit'
 import { FAILING, F2, GATE, host, gate, RECORDS, review, REVIEW, stored } from './gate-flow-kit'
 
 const LEDGER = `${RECORDS}/review-findings.md`

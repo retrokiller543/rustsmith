@@ -1,7 +1,8 @@
 import { GATE_RECORD, gateDigestsKey } from '../gate/digest'
 import type { GateFinding, Ledger } from '../gate/model'
 import type { GateRow, GateState } from '../records'
-import { BRANCH, ROOT, sha256 } from './fixtures'
+import { BRANCH, ROOT } from './fixtures'
+import { sha256 } from './session-kit'
 
 /** A ledger row: F1, fixed, with no rule, finding, reason or verification unless given. */
 export const row = (overrides: Partial<GateRow>): GateRow => ({

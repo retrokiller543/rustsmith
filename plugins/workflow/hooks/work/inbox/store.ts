@@ -164,7 +164,7 @@ async function writeAt($: EngineInterface, path: string, text: string, version: 
  * The write is conditional and lands in the file itself, not through a temporary one: another session's change
  * is never overwritten, at the price that a reader may see the file part written.
  */
-async function change($: EngineInterface, path: string, edit: (text: string | null) => string | null) {
+export async function change($: EngineInterface, path: string, edit: (text: string | null) => string | null) {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
     const isThere = await $.fs.exists(path)
     const version = isThere ? (await $.fs.stat(path)).version : 0

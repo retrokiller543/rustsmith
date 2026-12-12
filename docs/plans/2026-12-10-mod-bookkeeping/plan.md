@@ -1551,14 +1551,236 @@ PR 4, #23: one-step pull request
 
 PR 5, #24: task waves and the plan check
 
-- [ ] **T8 — `run_tasks`, `task_done` and the plan check** (tier: senior — confirm in a
-  live session how a plugin-spawned background agent's report reaches the lead, and
-  return the agent IDs so the lead can wait on them either way) — files: new `tasks/`,
-  `plan.ts`, `register.tsx`, `skills/implement/SKILL.md`, `skills/plan/SKILL.md`; reuse:
-  `parsePlan`, `tierOf`, `runStarted`; done when: tests show the ready wave picked with
-  overlapping files held back, one spawn per task with the right agent and brief,
-  `task_done` ticking only its line, and the plan check's context for a plan missing its
-  Branch line and done-whens
+- [ ] **T8 — `run_tasks`, `task_done` and the plan check** (GENERAL-1, -2, -13 to -19; junior steps T8.1–T8.4 run as one wave; T8.6 and T8.7 are one implementer each; paths below are under `plugins/workflow/` unless they start with `plugins/`; needs the two-layer plan change merged: `workUnits`, `PlanTask.parent`, the dotted `TASK_ID` in `runs.ts`) — done when:
+  `claude plugin test plugins/workflow` passes, with tests showing: the ready wave picked
+  from work units (a step also waiting on its task's dependencies), overlapping files held
+  back and running units skipped; one background spawn per unit with the right agent and
+  brief; `task_done` ticking only its own line and refusing a task with unticked steps; and
+  the plan check's context for a plan with no Branch line and no done-whens. Also: T8.5's
+  finding is recorded under `## Deviations`, and in a live session `run_tasks` on a small
+  plan shows its units as running in the `/work` Tasks tab and their reports reach the lead
+  - [x] **T8.1 — Task blocks and their `files:`** — tier: junior; files: `hooks/work/tasks/files.ts`, `hooks/work/tests/tasks-files.test.ts`;
+    copy: the `TASK_LINE` and `ID_AND_TITLE` regexes and the `readTasks` loop in
+    `hooks/work/plan.ts`, and `hooks/work/tests/plan-questions.test.ts` for the test file
+    (`import { expect, test } from 'claude-code/testing'`, a `lines.join('\n')` helper);
+    adds, each export with a one-line doc comment: `taskBlocks(text)` runs on `prose(text)` (from `../plan`). For each line matching
+    `/^(\s*)- \[[ xX]\] \*\*(.+?)\*\*/`, it builds one block: that line, plus the lines
+    after it that are deeper-indented than it and are not task lines themselves. A blank
+    line, a task line, or a line indented no deeper ends the block. Each line is trimmed
+    and the lines are joined with one space. The key is `/^(T\d+(?:\.\d+)*)\s*[—–-]/` on the
+    bold text, or the bold text trimmed (`Review`); entries are in plan order.
+    `filesOf(block)`: find `/\bfiles:/`; take the text after it up to the first `;` outside
+    backticks (or the end); collect every `` `…` `` span in it, trimmed; expand one
+    `{a,b,c}` group per span into one path per item; drop duplicates, keeping the first
+    order. No `files:` gives `[]`. Tests (one `test()` each):
+    "a wrapped task is one block": ``"- [ ] **T1 — Parse** — tier: junior; files: `a.ts`,\n  `b.ts`; done when: tests pass\n- [x] **T2 — Show** — files: `c.ts`"`` →
+    `T1` ↦ ``"- [ ] **T1 — Parse** — tier: junior; files: `a.ts`, `b.ts`; done when: tests pass"``, `T2` ↦ ``"- [x] **T2 — Show** — files: `c.ts`"``;
+    "a step is its own block": ``"- [ ] **T1 — Parse** — done when: x\n  - [ ] **T1.1 — Lexer** — files: `lex.ts`;\n    done when: y\n  - [ ] **T1.2 — Parser**"`` →
+    `T1` ↦ `"- [ ] **T1 — Parse** — done when: x"`, `T1.1` ↦ ``"- [ ] **T1.1 — Lexer** — files: `lex.ts`; done when: y"``, `T1.2` ↦ `"- [ ] **T1.2 — Parser**"`;
+    "a blank or shallower line ends a block": ``"- [ ] **T1 — A** — files: `a.ts`\n\n  Not part of it.\n- [ ] **Review** — passes\nAfter."`` →
+    `T1` ↦ ``"- [ ] **T1 — A** — files: `a.ts`"``, `Review` ↦ `"- [ ] **Review** — passes"`;
+    "a fenced example is no block": ``"```markdown\n- [ ] **T9 — example**\n```\n- [ ] **T1 — real**"`` → keys `['T1']`;
+    filesOf: ``"files: `a.ts`, `b/c.ts`; done when: y"`` → `['a.ts', 'b/c.ts']`;
+    ``"files: new `gate/` (tool, model), `records.ts`; reuse: `fingerprint`"`` → `['gate/', 'records.ts']`;
+    ``"files: `plugins/forge/hooks/grants/{spec,intent,model}.ts`, forge grant skill"`` → `['plugins/forge/hooks/grants/spec.ts', 'plugins/forge/hooks/grants/intent.ts', 'plugins/forge/hooks/grants/model.ts']`;
+    ``"tier: standard; done when: `x` passes"`` → `[]`;
+    ``"files: `a.ts` (beside T1.2)"`` → `['a.ts']`;
+    ``"reuse: `old.ts`; files: `a.ts`"`` → `['a.ts']`;
+    ``"files: `a.ts`, `a.ts`"`` → `['a.ts']`;
+    done when: `claude plugin test plugins/workflow` passes, `tests/tasks-files.test.ts` included
+  - [x] **T8.2 — Wave picker** — tier: junior; files: `hooks/work/tasks/waves.ts`, `hooks/work/tests/tasks-waves.test.ts`;
+    copy: `waitsFor` in `hooks/work/view/tasks.tsx`, word for word, now exported from here (the
+    view keeps its own copy until T8.6 removes it); `workUnits` from `../plan`; the test file as in T8.1,
+    with tasks built by `parsePlan('p', lines.join('\n')).tasks`; adds, each export with a one-line doc comment:
+    `export type WaveInput = { tasks: readonly PlanTask[]; files: ReadonlyMap<string, readonly string[]>; running: ReadonlySet<string>; only: readonly string[] | null }`,
+    `export type Wave = { start: PlanTask[]; heldBack: PlanTask[]; waiting: PlanTask[] }` (`PlanTask` from `../state`);
+    `overlaps(a, b)`: for each path, trim it, drop a leading `./` and a trailing `/`,
+    split it on `/` and drop empty and `.` segments. True when the shorter list's
+    segments appear as a contiguous run in the longer one (for equal lengths, the lists
+    are equal). Two segments match when they are equal, or when one contains `*` and
+    matches the other as a glob, `*` standing for any characters.
+    `pickWave({ tasks, files, running, only })`: the candidates are `workUnits(tasks)`
+    that are not done, whose ID matches `/^T\d+(\.\d+)*$/`, are not in `running`, and,
+    when `only` is not null, whose ID or `parent` is in `only`. A candidate is `waiting`
+    when some ID in `waitsFor(unit, tasks)` names a task of `tasks` that is not done; an
+    ID the plan does not have does not block. The others, in plan order, go to `start`
+    unless they clash with a unit already in `start` or in `running`, in which case they
+    go to `heldBack`. Two units clash when any of their files `overlaps`, or when either
+    has no files (no entry in `files`, or an empty one). All three lists keep plan order.
+    Tests (`files` written as `{id: [...]}`; `running` and `only` are empty / null unless
+    given):
+    "disjoint ready units all start": `[x] T1`, `T2 depends on: T1`, `T3 depends on: T1`; files `{T2:['a.ts'], T3:['b.ts']}` → start `[T2, T3]`, heldBack `[]`, waiting `[]`;
+    "an overlap with an earlier pick is held back": ready `T2`, `T3`; files `{T2:['inbox/store.ts'], T3:['plugins/workflow/hooks/work/inbox/store.ts']}` → start `[T2]`, heldBack `[T3]`;
+    "a step waits on its task's dependencies": `T1` (files a.ts), `T2 depends on: T1` with steps `T2.1` (b.ts) and `T2.2 depends on: T2.1` (c.ts) → start `[T1]`, waiting `[T2.1, T2.2]`;
+    "steps of a ready task start together": `[x] T1`, `T2 depends on: T1` with `[x] T2.1`, `T2.2 depends on: T2.1` (x.ts), `T2.3 depends on: T2.1` (y.ts) → start `[T2.2, T2.3]`;
+    "a running unit is skipped and blocks its files": ready `T2` (a.ts), `T3` (a.ts), `T4` (b.ts); running `{'T2'}` → start `[T4]`, heldBack `[T3]`;
+    "a unit without files runs alone": ready `T2` (none), `T3` (b.ts) → start `[T2]`, heldBack `[T3]`; ready `T2` (b.ts), `T3` (none) → start `[T2]`, heldBack `[T3]`; ready `T2` (none), `T5` (z.ts), running `{'T5'}` → start `[]`, heldBack `[T2]`;
+    "ticked units and Review are never listed": `[x] T1`, `[ ] Review` → all three `[]`;
+    "only picks units, and a task's ID picks its steps": the "steps of a ready task" plan plus ready `T3` (z.ts); only `['T2']` → start `[T2.2, T2.3]`; only `['T3']` → start `[T3]`;
+    "an unknown dependency does not block": `T2 depends on: T9` (no T9 in the plan; a.ts) → start `[T2]`;
+    overlaps: `('inbox/store.ts','inbox/store.ts')` → true; `('inbox/store.ts','plugins/workflow/hooks/work/inbox/store.ts')` → true;
+    `('register.tsx','inbox/register.tsx')` → true; `('inbox/store.ts','inbox/questions.ts')` → false;
+    `('gate/','plugins/workflow/hooks/work/gate/tool.ts')` → true; `('gate','gateway/tool.ts')` → false;
+    `('plugins/rules/agents/*.md','plugins/rules/agents/reviewer.md')` → true; `('agents/*.md','agents/reviewer.ts')` → false;
+    `('./a.ts','a.ts')` → true; `('a/b.ts','b.ts/a')` → false;
+    done when: `claude plugin test plugins/workflow` passes, `tests/tasks-waves.test.ts` included
+  - [x] **T8.3 — Brief builder** — tier: junior; files: `hooks/work/tasks/brief.ts`, `hooks/work/tests/tasks-brief.test.ts`;
+    copy: `TIER_BY_AGENT` in `hooks/work/runs.ts` (this is its inverse); `prose` from
+    `../plan`; the test file as in T8.1; adds, each export with a one-line doc comment:
+    `export type BriefInput = { planPath: string; worktree: string; branch: string | null; unit: PlanTask; parent: PlanTask | null; notes: string | null }`;
+    `agentFor(tier: Tier): string`: `junior` → `'workflow:junior-implementer'`, `standard` →
+    `'workflow:implementer'`, `senior` → `'workflow:senior-implementer'`.
+    `descriptionFor(unit)`: the title; `unit.id` when the title is empty; a title longer
+    than 50 characters becomes `title.slice(0, 49).trimEnd() + '…'`.
+    `branchOf(text)`: group 1 of `/^\*\*Branch:\*\*\s*(\S+)/m` on `prose(text)`, else null.
+    `briefFor(input)`: these lines joined with `\n`, with no trailing newline:
+    ``Build <id> of the plan <planPath>.``, `''`, ``**Branch:** <branch>`` (left out
+    when `branch` is null), ``**Worktree:** <worktree>``, ``**Plan:** <planPath>``,
+    ``**Task:** <id> — <title>``, ``**Part of:** <parent.id> — <parent.title>`` (only
+    for a step), `''`, then ``Read the plan's Goal, Approach and Rules check, then the line of <id>. Build only <id>, in the worktree above. Leave plan.md alone: the lead verifies the work and ticks it.``
+    For a step, replace ``the line of <id>`` with ``the lines of <parent.id> and <id>``.
+    When `notes` is non-empty, add `''` and ``**From earlier units:** <notes>``. The
+    unit ID must be the first `T`-ID in the text, because `runStarted` labels the run by
+    the first one. Tests:
+    "agents by tier": the three pairs above;
+    "description": title `'Parse the plan'` → `'Parse the plan'`; title `''`, id `'T3'` → `'T3'`; `'a'.repeat(60)` → `'a'.repeat(49) + '…'`;
+    "branch": `"# P\n\n**Branch:** feat/20/24-task-waves\n"` → `'feat/20/24-task-waves'`; `"# P"` → null; ``"```\n**Branch:** x\n```"`` → null;
+    "a task's brief": `{ planPath: '/w/docs/plans/p/plan.md', worktree: '/w', branch: 'feat/x', unit: T2 'Show the wave', parent: null, notes: null }` →
+    ``"Build T2 of the plan /w/docs/plans/p/plan.md.\n\n**Branch:** feat/x\n**Worktree:** /w\n**Plan:** /w/docs/plans/p/plan.md\n**Task:** T2 — Show the wave\n\nRead the plan's Goal, Approach and Rules check, then the line of T2. Build only T2, in the worktree above. Leave plan.md alone: the lead verifies the work and ticks it."``;
+    "a step's brief with notes and no branch": unit T1.2 'Parser', parent T1 'Parse', branch null, notes ``"`readTasks` is now `taskLines`."`` →
+    ``"Build T1.2 of the plan /w/docs/plans/p/plan.md.\n\n**Worktree:** /w\n**Plan:** /w/docs/plans/p/plan.md\n**Task:** T1.2 — Parser\n**Part of:** T1 — Parse\n\nRead the plan's Goal, Approach and Rules check, then the lines of T1 and T1.2. Build only T1.2, in the worktree above. Leave plan.md alone: the lead verifies the work and ticks it.\n\n**From earlier units:** `readTasks` is now `taskLines`."``;
+    done when: `claude plugin test plugins/workflow` passes, `tests/tasks-brief.test.ts` included
+  - [x] **T8.4 — Tick one line** — tier: junior; files: `hooks/work/tasks/tick.ts`, `hooks/work/tests/tasks-tick.test.ts`;
+    copy: the fence rule of `FENCED` in `hooks/work/plan.ts`; the split, edit one line and
+    join pattern of `settleInFile` in `hooks/work/inbox/store.ts`; the test file as in
+    T8.1; adds, each export with a one-line doc comment:
+    `export type TickResult = { kind: 'ticked'; text: string } | { kind: 'already' } | { kind: 'missing' } | { kind: 'open-steps'; steps: string[] }`;
+    `tickTask(text, id)`. Split `text` on `\n` and walk the lines, tracking
+    fences: outside a fence, a line matching ``/^ {0,3}(`{3,}|~{3,})/`` opens one with that
+    run. Inside a fence, a line matching ``/^ {0,3}(`{3,}|~{3,})\s*$/`` whose run is the
+    same character and at least as long closes it. Lines inside a fence are skipped. The
+    target is the first line outside a fence matching
+    `new RegExp('^(\\s*)- \\[([ xX])\\] \\*\\*' + escaped(id) + '(?=\\*\\*|\\s|[—–-])')`,
+    where `escaped` is `id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')`. Results: no such line →
+    `{ kind: 'missing' }`; mark `x` or `X` → `{ kind: 'already' }`; when
+    `parsePlan('', text).tasks` has steps with `parent === id` that are not done →
+    `{ kind: 'open-steps', steps: <their IDs in plan order> }`. Otherwise replace the first
+    `- [ ]` on that line with `- [x]` and return `{ kind: 'ticked', text: lines.join('\n') }`;
+    every other byte stays as it was. Tests, with
+    BASE = `"## Tasks\n\n- [ ] **T1 — Parse** — done when: x\n  - [x] **T1.1 — Lexer**\n  - [ ] **T1.2 — Parser**\n- [ ] **T10 — Ten**\n- [X] **T2 — Done already**\n- [ ] **Review** — passes"`:
+    "a step is ticked in place": `(BASE, 'T1.2')` → ticked, BASE with `  - [ ] **T1.2` changed to `  - [x] **T1.2`;
+    "a task with open steps is refused": `(BASE, 'T1')` → `{ kind: 'open-steps', steps: ['T1.2'] }`;
+    "T1 never touches T1.x or T10": `(BASE with T1.2 ticked, 'T1')` → ticked, only the `T1 — Parse` line changed;
+    `(BASE, 'T10')` → ticked, only the T10 line changed; `(BASE, 'T2')` → already; `(BASE, 'T9')` → missing; `(BASE, 'Review')` → ticked, only the Review line changed;
+    "a fenced example is left alone": ``"```markdown\n- [ ] **T3 — example**\n```\n\n- [ ] **T3 — real**"`` → ticked, only the last line changed; the same with `~~~` fences → the same;
+    done when: `claude plugin test plugins/workflow` passes, `tests/tasks-tick.test.ts` included
+  - [ ] **T8.5 — Live check: where a plugin-spawned agent's report goes** — tier: senior; files: none in the repository (a throwaway mod under the session scratchpad) (reason: an engine behaviour the types leave open: `$.agent.spawn` runs "the Agent tool in the background under this call's origin" and answers with the subagent's `turn.complete`, but whether the report also reaches the main conversation is not stated; checked in a live session by the lead);
+    in a live session, call `$.agent.spawn({ prompt, description, subagentType: 'workflow:junior-implementer' })`
+    from a plugin tool's `tool.run` handler in the main conversation, and find out:
+    (a) whether the agent's final report reaches the main conversation the way an Agent
+    tool `run_in_background` report does, and when (during the turn, or as the next turn);
+    (b) whether the workflow mod's `agent.report` hook sees it, so `runEnded` marks the
+    run; (c) whether the lead can wait on it or read it by agent ID; (d) what a spawn
+    returns when `$.agent.limits()` says `isBackgroundEnabled: false`, or when the
+    `concurrent` limit is reached. If (a) is no, design the fallback T8.6 builds: the
+    workflow mod's `turn.complete` (or `agent.report`) hook passes on each report of an agent that `run_tasks`
+    started with `$.prompt.submit` (as the wake in `hooks/work/watch/watcher.ts` does),
+    keyed by the IDs `run_tasks` keeps. Done when: the report answers (a) to (d) with
+    transcript evidence and the fallback if one is needed. The lead writes this under
+    `## Deviations`
+  - [x] **T8.6 — Plan check, the tools and the wiring** — tier: standard; depends on: T8.1, T8.2, T8.3, T8.4, T8.5; files: `hooks/work/tasks/check.ts`, `hooks/work/tests/tasks-check.test.ts`, `hooks/work/tasks/tool.ts`, `hooks/work/register.tsx`, `hooks/work/inbox/store.ts`, `hooks/work/view/tasks.tsx`, `hooks/work/tests/fixtures.ts`, `hooks/work/tests/tasks-tool.test.tsx`;
+    First `tasks/check.ts` (the plan check): copy `openQuestions` in `hooks/work/plan.ts` for shape, use `taskBlocks` from `./files`;
+    its tests in `tests/tasks-check.test.ts` as in T8.1. It adds `const MISSING_BRANCH = "a **Branch:** line naming the plan's branch"`,
+    `const MISSING_TASKS = 'task lines such as - [ ] **T1 — <title>** — done when: <check>'`;
+    `checkPlan(text)` returns, in this order: `MISSING_BRANCH` when `prose(text)` has no
+    line matching `/^\*\*Branch:\*\*\s*\S/m`; `MISSING_TASKS` when no key of
+    `taskBlocks(text)` matches `/^T\d+(\.\d+)*$/`; otherwise, when some such block does not
+    match `/\bdone[ -]when\b/i`, `'a done when on ' + <those IDs in plan order>.join(', ')`.
+    The `Review` line is never checked. Tests, with
+    VALID = ``"# P\n\n**Branch:** feat/x\n\n## Tasks\n\n- [ ] **T1 — A** — tier: junior; files: `a.ts`; done when: tests pass\n- [ ] **T2 — B** — done when: x\n  - [ ] **T2.1 — B1** — files: `b.ts`;\n    done when: y\n- [ ] **Review** — `workflow:review` passes"``:
+    "a complete plan passes": VALID → `[]`;
+    "no Branch line": VALID without its Branch line → `[MISSING_BRANCH]`; a Branch line only inside a ```` ``` ```` fence → `[MISSING_BRANCH]`;
+    "no task lines": `"# P\n\n**Branch:** feat/x\n\n## Tasks\n\nNone yet.\n- [ ] **Review** — passes"` → `[MISSING_TASKS]`;
+    "tasks without a done-when": VALID with `; done when: tests pass` cut from T1 and the `    done when: y` line removed → `['a done when on T1, T2.1']`;
+    "everything missing is listed in order": that last plan without its Branch line → `[MISSING_BRANCH, 'a done when on T1, T2.1']`.
+    Then the tools: copy `registerInboxTools` and `registerInboxHooks` in `hooks/work/inbox/register.tsx`
+    (registration, `reply`, `.catch` that denies), the `ASK_SCHEMA` shape in
+    `inbox/questions.ts`, `findPlan` and `checkoutAt` for the worktree path, and
+    `tests/tool-results.test.tsx` for the tests. Build:
+    `tasks/tool.ts` exports `RUN_TASKS_SCHEMA` (`plan`: path of the plan.md, absolute or
+    relative to `$.session.cwd()`; `worktree`: absolute, used when `plan` is left out;
+    `tasks`: string array, only these units or the steps of these tasks; `notes`: string
+    added to every brief), `TASK_DONE_SCHEMA` (`task` required, plus `plan` and
+    `worktree`), `registerTaskTools($)` and `registerTaskHooks(on)` (tools `run_tasks` and
+    `task_done`, i.e. `mcp__workflow__run_tasks` and `mcp__workflow__task_done`), and
+    `checkWrittenPlan($, e, result)`.
+    Resolving the plan: from `plan`, the worktree is the part before `/docs/plans/`; from
+    `worktree`, run `refreshLocal` when `checkoutAt` misses (as `ask_user` does), then use
+    `findPlan`. With neither, deny `run_tasks needs plan (the plan.md path) or worktree.`
+    `run_tasks`: deny `Background agents are off in this session; launch the implementers with the Agent tool.`
+    when `(await $.agent.limits()).isBackgroundEnabled` is false. Otherwise build `files`
+    from `taskBlocks` + `filesOf`, and `running` from `board.runs` that are `running` with
+    `checkout === worktree` (the ID is the label's first word). Call `pickWave`. For each
+    `start` unit, run `$.agent.spawn({ prompt: briefFor(…), description: descriptionFor(unit), subagentType: agentFor(unit.tier) })`
+    with no `cwd`; the mod's own `agent.spawn` hook calls `runStarted`. Reply in this
+    shape, leaving out empty lines: `Started from <planPath>:`, then
+    `- <id> <title>: <agent>, agent <agentId>` per unit;
+    `Held back (files overlap a unit being built): <ids>`;
+    `Waiting on dependencies: <id> (after <waitsFor ids>), …`;
+    `Not started: <id>: <deny reason>`; and last, `Their reports arrive as background agents' reports do. Verify each unit, tick it with task_done, then call run_tasks again for the next wave.`
+    That last sentence follows T8.5's finding; build T8.5's fallback here if it needs one.
+    When nothing started, the reply opens `Nothing to start in <planPath>.` instead. When
+    every unit is done, the whole reply is `Every unit of <planPath> is ticked. Verify the tasks whose steps are all ticked, then run the review.`
+    `task_done`: through `change` in `inbox/store.ts` (add `export` to it and change
+    nothing else), apply `tickTask`. `ticked` → `Ticked <id>.`, plus
+    ` Every step of <parent> is ticked: verify <parent>'s done-when, then tick it with task_done.`
+    when that was a step's last open sibling. `already` → `<id> was already ticked.`
+    `missing` → deny `No task <id> in <planPath>.` `open-steps` → deny
+    `<id> has unticked steps: <ids>. Tick them first.`
+    `checkWrittenPlan`: when `e.tool` is `Write` or `Edit`, `e.file_path` matches
+    `/\/docs\/plans\/[^/]+\/plan\.md$/` and `result` is neither a deny nor `isError`, check
+    `e.content` for Write and the re-read file for Edit with `checkPlan`. When something is
+    missing, return `result` with
+    `The plan <path> is missing: <items joined with '; '>. The /work sidebar and run_tasks read these.`
+    appended to its `context`; otherwise return `result` unchanged.
+    `register.tsx`: `await registerTaskTools($).catch(ignore)` in `session.start` next to
+    `registerInboxTools`; `registerTaskHooks(on)` next to `registerInboxHooks(on)`; and the
+    existing `tool.call` hook returns `checkWrittenPlan($, e, result)`.
+    `view/tasks.tsx`: import `waitsFor` from `../tasks/waves` and delete its local copy.
+    `tests/fixtures.ts`: `Trace` gains
+    `spawns: { subagentType: string; description: string; prompt: string }[]`; the fake
+    `agent.spawn` answers `agentId: 'a' + <spawn count>` (the first is still `a1`), or
+    `{ deny }` when the new `Host.spawnDeny?: string` is set; the new `on('agent.limits')`
+    answers `{ concurrent: 20, depth: 3, isBackgroundEnabled: !host.isBackgroundOff }`
+    (new `Host.isBackgroundOff?: boolean`). Seed plans through `files` (and also `plans`
+    for the worktree path), so that `fs.stat` versions work.
+    Tests in `tests/tasks-tool.test.tsx`: a plan with `[x] T1`, junior
+    `T2 depends on: T1` (``files: `a.ts` ``), senior `T3` (``files: `src/a.ts` ``), and `T4`
+    with step `T4.1` (``files: `c.ts` ``) → two spawns, T2 as `workflow:junior-implementer`
+    and T4.1 as `workflow:implementer`, each prompt equal to `briefFor` of that unit, T3
+    held back, and the reply naming `agent a1` and `agent a2`. A second call while both run
+    starts nothing and still holds T3 back. `worktree` instead of `plan` gives the same
+    result. Neither one → the deny. `spawnDeny` → a `Not started` line.
+    `isBackgroundOff` → the deny. `task_done` T2 → only T2's line ticked in
+    `trace.files`; T4 → refused for T4.1; T4.1 → the "Every step of T4" reply; T9 →
+    refused; T2 again → already. A Write of a plan with no Branch line and no done-whens →
+    `context` holds the missing-items note. A complete plan, or a write outside
+    `docs/plans/*/plan.md` → no note. An Edit → the note from the file as stored. Existing
+    tests stay green.
+    done when: `claude plugin test plugins/workflow` passes, `tests/tasks-check.test.ts` and `tests/tasks-tool.test.tsx` included
+  - [x] **T8.7 — Skills and README** — tier: standard; depends on: T8.5; files: `skills/implement/SKILL.md`, `skills/plan/SKILL.md`, `README.md` (repository root);
+    copy: the "**With the `/work` mod** (the `mcp__workflow__report_findings` tool exists)"
+    paragraph in `skills/review/SKILL.md`. Implement, "Run each wave": with the mod
+    (`mcp__workflow__run_tasks` exists), step 1 is one `run_tasks` call with the plan path
+    and `notes` for what earlier units changed, which starts the wave and returns the agent
+    IDs. Without the mod, launch with the Agent tool as today. Step 5 ticks with
+    `mcp__workflow__task_done`, first the unit and then, after verifying, its task.
+    "Plan the waves" stays as the rule the tool applies; how reports arrive follows T8.5.
+    Plan skill, under "Writing tasks": saving `plan.md` with the mod answers with what is
+    missing (Branch line, task lines, done-whens); fix those before asking for approval.
+    Keep `tier:` and `depends on:` on a task's first line. README: one paragraph beside
+    the `ask_user` one on `run_tasks` and `task_done`, and one sentence on the plan
+    check. done when: the three texts say this, and `claude plugin validate plugins/workflow` passes
 - [ ] **Review** — `workflow:review` passes on each PR of the stack
 
 ## Deviations
@@ -1740,3 +1962,48 @@ PR 5, #24: task waves and the plan check
   HTML and block Markdown. The ask names the repository, the snapshot holds the origin
   and the exact argv and stdin, and a session grant must name the same repository.
   Agent-written git config and hooks running in the push are deferred to #33.
+- **T8 split into steps (PR 5).** T8 was one senior task; it now has seven steps under
+  the junior rule: four junior steps (T8.1–T8.4) that depend on nothing and ran as one
+  wave, the live check T8.5, and two standard steps. The plan check, first drafted as
+  its own junior step, moved into T8.6, because a junior step may depend only on a
+  contract step and the check needs `taskBlocks`. `prose` was already exported, so no
+  step adds that export.
+- **T8.1 and T8.2 cautious paths (PR 5).** Two cases the steps left open could have let
+  two units edit one file at once, so both now hold work back instead. In `filesOf`, the
+  items of a `{a, b}` group are trimmed and empty ones dropped (`hooks/{a, b}.ts` used to
+  give `hooks/ b.ts`). In `overlaps`, a path is cut at its first `**` segment and read
+  as that directory: segment-by-segment matching missed `hooks/**/x.ts` against
+  `hooks/a/b/x.ts`. A running ID the plan does not list, and a path that is only `.`,
+  clash with everything, which is also the cautious reading.
+- **T8.6 tests and the test engine (PR 5).** In `claude plugin test`, a spawn a mod
+  starts with `$.agent.spawn` comes back without an `agentId` (only core sets one), and
+  the mod's own `agent.spawn` hook sees the Agent tool's snake_case input
+  (`subagent_type`) instead of `AgentSpawnInput`, so it throws and is skipped. The tests
+  therefore check the spawns on the fixture's trace and the reply text through
+  `waveLines`. Whether a live spawn returns its `agentId` and reaches `runStarted` is part
+  of T8.5. `registerTaskTools` reports a failed registration with `registrationFailed` (a
+  toast), not `.catch(ignore)` (GENERAL-2).
+- **`run_tasks` keeps its own record of started units (PR 5, review gate).** The Tasks
+  tab's runs alone can't tell `run_tasks` what it started: a live spawn may come back
+  without an agent ID, and two calls in one message would each read the same state. So
+  `tasks/started.ts` records each unit before its spawn is awaited, `run_tasks` calls
+  run one at a time, and the record counts as running beside the tab's runs. An entry is
+  dropped when its agent reports (by ID), when `task_done` ticks it, when the plan shows
+  it ticked (also by hand), or when its spawn is refused. An explicit `tasks: [id]`
+  restarts a recorded unit, which is how the lead relaunches one whose agent failed.
+  A spawn without an agent ID counts as started, shown as `agent (no ID given)`.
+- **Plan paths are confined (PR 5, review gate).** `run_tasks` and `task_done` take a
+  `plan` path only when, with `.` and `..` collapsed and links resolved, it is
+  `<known worktree>/docs/plans/<slug>/plan.md`. `inbox/store.ts`'s `fileFor` has the same
+  text-only check without link resolution; that predates this change and is noted on
+  #33.
+- **T8.5 moves to #42 (PR 5, the user's call).** PR 5 ships without the live check; the
+  tests cover a second `run_tasks` call after its own spawns instead. The live check of
+  where a plugin-spawned agent's report goes becomes part of #42's work-item flow.
+- **Five gate findings go to a stacked follow-up PR (PR 5, two-round limit).** After two
+  fix rounds the last verify found: a check-then-use window on the plan path (deny a
+  missing plan, read and write the checked real path and stat it again, skip linked
+  `docs/plans` entries in `findPlan`); a missing-file test that matches `ENOENT`
+  anywhere in the message instead of ` failed: ENOENT` at its end; a test rebuilding
+  `STUCK` and `descriptions()`; and a test name that claims more than it covers. The
+  follow-up PR stacks on PR 5.

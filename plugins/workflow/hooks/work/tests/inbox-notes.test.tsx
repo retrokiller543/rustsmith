@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { loadDrafts } from '../inbox/answers'
 import { slug } from '../view/inbox'
-import { fakeHost, NO_FORGE, startSession, type TestEngine, type TestOn } from './fixtures'
+import { fakeHost, NO_FORGE, type TestEngine, type TestOn } from './fixtures'
+import { startSession } from './session-kit'
 import { ask, openInbox, pick, shownText, write } from './inbox-kit'
 
 const OPTIONS = ['--tz', '--zone']

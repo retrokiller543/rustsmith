@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COMMON_DIR, EXCLUDE, fakeHost, ROOT, startSession, TREE } from './fixtures'
+import { COMMON_DIR, EXCLUDE, fakeHost, ROOT, TREE } from './fixtures'
+import { startSession } from './session-kit'
 import { ask, openInbox, shownText, titles } from './inbox-kit'
 import { HOST, QUESTIONS } from './questions-kit'
 

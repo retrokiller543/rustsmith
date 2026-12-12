@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { ciFromChecks } from '../github'
-import { BRANCH, fakeHost, openSidebar, startSession } from './fixtures'
+import { BRANCH, fakeHost } from './fixtures'
+import { openSidebar, startSession } from './session-kit'
 
 const PULL_REQUESTS = [
   {

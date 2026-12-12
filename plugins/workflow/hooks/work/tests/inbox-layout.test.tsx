@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, startSession, TREE, type TestEngine } from './fixtures'
+import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, TREE, type TestEngine } from './fixtures'
+import { startSession } from './session-kit'
 import { ask, openInbox, titles } from './inbox-kit'
 
 const HOST = { commands: { ...NO_FORGE, ...COMMON_DIR_REPLY } }

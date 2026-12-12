@@ -169,6 +169,13 @@ standard unless stated; write it on every step.
 
 The final review, open questions and deviations stay with the lead agent, not a task.
 
+Keep `tier:` and `depends on:` on a task's first line; `run_tasks` and the sidebar read
+them there.
+
+**With the `/work` mod**, saving `plan.md` (Write or Edit under `docs/plans/`) answers
+with what the plan lacks: the `**Branch:**` line, task lines, or a done-when on a task or
+step. `run_tasks` and the sidebar read these, so fix them before asking for approval.
+
 ## Get approval
 
 Present the path, the goal, the tasks and the open questions, and iterate until the

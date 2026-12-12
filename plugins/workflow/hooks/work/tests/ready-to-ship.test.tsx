@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, ROOT, sha256, startSession, TREE, type TestEngine, type TestOn, type Trace } from './fixtures'
+import { BRANCH, fakeHost, ROOT, TREE, type TestEngine, type TestOn, type Trace } from './fixtures'
+import { sha256, startSession } from './session-kit'
 import { gateDigestsKey, GATE_RECORD } from '../gate/digest'
 import { keptGate } from './gate-kit'
 import { ask, openInbox, titles } from './inbox-kit'

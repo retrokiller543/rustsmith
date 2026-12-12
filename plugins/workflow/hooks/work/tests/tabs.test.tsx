@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { parsePlan } from '../plan'
 import { parseGate, parseReview, readResult } from '../records'
 import { briefOf } from '../view/shared'
-import { BRANCH, fakeHost, NO_FORGE, openTab, sha256, spawnImplementer, startSession, TREE, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, TREE, type TestEngine, type TestOn } from './fixtures'
+import { openTab, sha256, spawnImplementer, startSession } from './session-kit'
 
 const HEAD = '3f2c9e1'
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
