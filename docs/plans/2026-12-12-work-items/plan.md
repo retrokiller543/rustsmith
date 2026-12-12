@@ -1,0 +1,487 @@
+# Work items: one plan, its stacks, and the stages every /work panel reads
+
+**Branch:** fix/workflow/42-gate-rows
+**Issue:** #42
+
+> Approved 2026-12-12. Paths are relative to
+> `plugins/workflow/hooks/work/` unless they start with `skills/`, `types/` or `plugins/`.
+
+## Goal
+
+The `/work` mod stops guessing what a piece of work is. A session registers **one active
+plan**, which names its issues and declares one or more **stacks** of PR branches. The mod
+creates each branch's worktree, commits the approved plan, tracks every task and PR through
+six **stages**, and gives the person one place to answer: a sectioned **Needs you** inbox.
+The lead stays in the checkout the session started in and never enters a task worktree.
+
+The loop at the centre is: **the lead asks in Needs you, the person is notified, the person
+answers.** The lead broke it while writing this very plan, by asking in its replies, so the
+plan fixes why that happened as well as the gate bugs found on #44 and #46.
+
+Work runs in one of two modes on top of the same orchestration: **plan-first**, the normal flow
+and the one the mod supports best, and **act-first**, for small or "just do it" work that needs no plan but
+keeps the guardrails.
+
+## Acceptance criteria
+
+**Asking the person**
+- Every decision the lead needs goes to Needs you through `ask_user`, and the person is
+  notified. Replies report and explain. The dialog (AskUserQuestion) stays for an urgent yes
+  or no, and for choosing between ways to build something shown side by side.
+- One section in `workflow:orchestrate` says how to ask. Every other skill of the plugin points
+  to it, and none tells the lead to ask in a message or to "stop and ask" without saying where.
+- The rule is also a short section of the system prompt, so it holds before any skill is loaded
+  and after a compaction.
+- A question asked without a worktree is saved in the base checkout, so it survives a restart and
+  keeps its number. When `ask_user` fails, the agent is sent to the dialog, not to the chat.
+
+**Skills in two layers**
+- `workflow:orchestrate` is the bottom layer: how to drive subagents, and nothing about where the
+  work came from. It takes over from `workflow:implement` the waves, judging reports and verifying.
+- `workflow:plan-first` is the full flow from idea to cleanup. It replaces `workflow:plan` and
+  `workflow:implement`.
+- `workflow:act-first` does not plan the work ahead. The lead plans as it goes and picks the right
+  implementer for each piece as it comes up. It may still write itself a plan, but that plan is
+  never committed, registered or tracked. It keeps these guardrails: a working branch in its own
+  worktree, the limits on implementers, questions in Needs you, the same review gate as plan-first before a
+  pull request, and approval for a push unless a grant covers it.
+- Plan-first is the default. Act-first is for a change that fits one pull request with no open design
+  question, or whenever the person says to just do it. When act-first work outgrows that, the lead
+  proposes a plan in Needs you, and the branch it has becomes the plan's bottom branch.
+- `/work` shows an act-first item with its branch, PR and stage, beside the plan. It has no
+  tasks and no plan approval, and does not count towards the one-plan limit.
+
+**Plan and registry**
+- The lead writes the draft at `<base>/.tasks/drafts/<slug>/plan.md`, a path the mod hands out
+  when the plan is registered. `master` stays clean while the person iterates.
+- A session works on one plan. Registering a second is refused until the first is at stage
+  Review or later. Another session in the same repo may hold its own plan; the UI shows it
+  read-only, and the docs advise strongly against working on two at once.
+- A finished draft shows in Needs you as "Plan ready", and only the person's answer there lets the
+  plan be approved, for exactly the text they saw.
+- After approval the plan is frozen: the mod refuses an edit to anything but tick marks and
+  the `## Deviations` section.
+- On approval the mod creates the bottom branch's worktree and commits
+  `docs/plans/<slug>/plan.md` there. It changes docs only, so nothing is built.
+- When the last unit of a branch in the first stack is ticked, the mod commits the plan as it
+  then reads onto that branch, before its review, so the gate covers it.
+- Worktrees are created by the mod, only for branches `## Stacks` declares, and registered as
+  they are made.
+- The Tasks tab, `run_tasks` and `task_done` read the registry: each task shows once, under the
+  branch that owns it, and its implementer is sent to that branch's worktree.
+
+**Stages**
+- Plan, Build, Ship, Green, Review and Merged show per branch and for the whole plan, read
+  from evidence: ticks, gate pass, PR state, CI, open bot threads, the merge.
+- Handoff is refused until every PR is green, cleanup until every PR is merged.
+- Handoff posts a summary to Needs you: each PR, what it holds, its deferred findings.
+- Cleanup removes the plan's worktrees, local branches and records and ends the entry. It
+  never removes a worktree with uncommitted changes or commits that were not merged.
+
+**Project config and implementer commits**
+- `.claude/workflow.toml` is optional, and everything works without it.
+- It holds only what is stable and cannot be read from the repository. The base branch is not in it:
+  each stack names its own base, and the default is origin's default branch at that moment.
+- It is read from the base checkout, never a task worktree, so an implementer cannot change the
+  check it is held to. A malformed file is reported with its line, never half-read.
+- `/work setup` has the lead read the project first, then ask only about gaps and conflicts,
+  in Needs you, with the detected value first and its evidence shown.
+- The lead never writes the file. `write_config`, usable only while setup runs, fills defaults,
+  runs the commit check once, and writes the file with a comment on each field.
+- An implementer may commit in its own worktree. With `checks.commit` set, the mod runs it first
+  and refuses the commit when it fails. Amending, pushing and everything else stay limited.
+
+**Needs you**
+- Sections: Decisions, Questions, Notifications. Items added by other mods (forge grant
+  requests) are a follow-up issue, filed at handoff.
+- The ship item is gone as soon as `open_pr` has opened the pull request.
+
+**Gate**
+- A row starts `open` (`needs-decision` when manual) and becomes `fixed` only through `decide`.
+- A row is matched to the same finding in a later review, following its line as the code moves. A
+  different finding of the same rule in the same file gets its own row.
+- A rule that cannot apply is reported `not-applicable` and never becomes a row.
+- A gate without findings passes on `open` then `close`.
+- The person's answer in the dialog counts for the gate row it names. An answer the agent
+  supplied itself never does.
+
+**Watcher**
+- Tells automated reviewers from people, knows which review threads are resolved, reports each
+  failing check by name, and reports merge conflicts and a stack base that moved.
+
+**Probe left from #24**
+- Seen live: an agent started by `run_tasks` has an ID, its report reaches the lead, and its
+  row shows in the Tasks tab.
+
+## Approach
+
+**Why the lead asked in the wrong place.** Three causes, each checked in the code:
+
+1. `workflow:plan` says to "ask it all in one message", and `workflow:implement` says "stop and
+   ask". Neither names Needs you. Only `workflow:orchestrate` does, for questions asked "without
+   blocking work".
+2. `ask_user` describes itself as a way to leave a question "without stopping", which reads as a
+   side channel, not as *the* way to ask.
+3. The rule lives in skills. Before one is loaded, or after a compaction, nothing states it.
+
+T4 answers them in that order. The mod does not check how a turn ended: instructions only, as
+decided. It sits right after the registry in the stack, because config
+setup, planning and handoff all ask through it.
+
+**Skill layers.**
+
+| Skill | Layer | Holds |
+|---|---|---|
+| `workflow:orchestrate` | driving subagents | where rules come from, how to ask, tiers, briefs, waves, judging reports, verifying |
+| `workflow:plan-first` | flow | understand, plan, approval, build in waves, gate, PRs, green, the person's review, cleanup |
+| `workflow:act-first` | flow | goal and done-when, branch, build, gate, PR, green, the person's review, cleanup |
+
+A flow says what happens next and leaves every "how do I run this agent" to `orchestrate`. The plan
+format and the rules for writing tasks move to `plan-first/references/plan-format.md`, read only while
+planning. `review`, `review-gate` and `watch-pr` stay as they are, used by both flows. The old
+names go without an alias, and every mention in the other plugins is updated in the same PR.
+
+In act-first the lead may make a small edit itself, and keeps any notes or plan of its own in
+`.tasks/`. Anything larger goes to an implementer with an
+inline brief, as `orchestrate` describes today.
+
+**Registry.** One module, `items/registry.ts`, owns the store key `workflow:items:<repo>`,
+written with `updateStore` like the gate answers. Agents cannot write that store. An item is a
+plan or an act, so the two modes share worktrees, stages and cleanup.
+
+**`## Stacks`** is the source of truth for branches. `**Branch:**` stays and names the bottom
+branch, so a plan without the section reads as one stack of one branch:
+
+```markdown
+## Stacks
+
+- **Stack 1**: base `master`
+  1. `fix/workflow/42-gate-rows`: T1
+  2. `feat/workflow/42-plan-registry`: T2, T3
+```
+
+**`work` tool.** Actions `draft`, `ready`, `approve`, `branch`, `start` (act-first), `handoff`, `cleanup`. It runs git
+with its working directory set to the worktree, so the lead never needs `cd`. `approve` takes
+the person's answer from the mod's store, keyed by the digest of the text they were shown, the
+way `gate decide` already works. "Let the agent decide" never approves a plan.
+
+**Plan commits.** The first stack carries the plan file. Committing it when a branch's last
+unit is ticked, and not right before the push, matters: a commit after the gate passed
+would change the reviewed files and make `open_pr` refuse.
+
+**Project config.** A strict TOML subset: flat `[table]` headers, `key = value` with strings,
+string arrays, integers and booleans, and `#` comments. The engine offers no parser, so the mod
+carries this one behind `parseConfig(text): Config | ConfigError`.
+
+```toml
+version = 1
+
+[checks]
+commit = ""                # default: none, and done-when is the check
+```
+
+The base branch was in an earlier draft and is gone: it changes often and would go stale here. The
+issue tracker is gone too, since nothing reads it yet. The format has room for it later.
+
+`checks.commit` runs through `sh -c` in the task worktree, trusted like a justfile because it comes
+from the base checkout.
+
+**Gate matching.** The gate already stores the git tree it reviewed. `git diff -U0` between
+that tree and the new one says where each old line went. A row and a finding match when rule and file
+are equal and either the text is the same or the finding is within 3 lines of where the row's
+line moved to. Matching is one to one, nearest first. A wrong miss is harmless: the finding
+still gets a row of its own.
+
+**Ship item race.** `refreshForge` joins a read that is already running. When that read began
+before the pull request existed, the ship item stays until the next poll. `open_pr` will ask for a
+read that starts after it.
+
+**Ready for a native backend.** The backend is meant to move later to a native process with its state
+in SQLite, leaving only the UI in TypeScript. That is out of scope, but the new code is shaped for it:
+pure logic never touches `$`, each kind of state has one module that reads and writes it, and views
+read only the board.
+
+**Order.** gate → skill layers → registry → asking and inbox → Tasks tab → config → implementer commits →
+watcher → stages. Each branch builds and passes its gate alone, and skill changes ship with the
+code they describe.
+
+**Compatibility.** Old plans, gate records and questions files stay readable. Store keys are new.
+
+## Stacks
+
+- **Stack 1**: base `master`
+  1. `fix/workflow/42-gate-rows`: T1
+  2. `refactor/workflow/42-skill-layers`: T2
+  3. `feat/workflow/42-work-registry`: T3
+  4. `feat/workflow/42-asking-and-inbox`: T4
+  5. `feat/workflow/42-tasks-from-registry`: T5
+  6. `feat/workflow/42-project-config`: T6
+  7. `feat/workflow/42-implementer-commits`: T7
+  8. `feat/workflow/42-pr-watcher`: T8
+  9. `feat/workflow/42-work-stages`: T9
+
+## Rules check
+
+- GENERAL-1: each stage handles no PR, no CI, and a PR closed without merging.
+- GENERAL-2: a failed git or forge call comes back as a refusal with its cause. Cleanup lists what
+  it left.
+- GENERAL-5: registry writes go through `updateStore`, which retries on a version change.
+- GENERAL-6: stages, sections, actions and dispositions are unions.
+- GENERAL-7: git gets argv lists; branch names pass `git check-ref-format --branch`; a slug is
+  `[a-z0-9-]+`. The one shell string is `checks.commit`, from the base checkout.
+- GENERAL-13 to -17: house style; `inbox/collect.ts` (252 lines), `tasks/tool.ts` (262) and
+  `gate/tool.ts` (257) get new modules beside them instead of growing.
+- GENERAL-18 (manual): every step names its tests.
+- GENERAL-21 (manual): new disposition `open`, new status `not-applicable`, new `## Stacks` and
+  config format are additive. `workflow:plan` and `workflow:implement` are removed without an
+  alias. Decided with the user in this plan.
+
+## Files to touch
+
+- `gate/`, `records.ts`, `findings/`, `plan.ts`, `local.ts`, `state.ts`, `forge.ts`, `limits.ts`,
+  `register.tsx`, `tasks/`, `inbox/`, `ship/`, `watch/`, `view/`
+- new `items/`, `config/`
+- `types/index.d.ts`, `skills/*/SKILL.md`, new `skills/setup/SKILL.md`, `README.md`
+- `plugins/issues/skills/*/SKILL.md`, `plugins/pulls/skills/debug-ci/SKILL.md`
+- `plugins/rules/agents/*.md`, `plugins/rust-core/agents/reviewer.md`
+- tests in `tests/`
+
+## Open questions
+
+- **Does act-first work need the review gate before its pull request?** (user) Answered:
+  yes, the same gate as plan-first. The only difference between the modes is planning ahead.
+- **What does the mod do when the lead ends a turn on a question it never put in Needs you?** (user)
+  Answered: no check, instructions only.
+- **Does the config hold the integration branch?** (user) Answered: no, it changes too often.
+- **How are the skills split?** (user) Answered: orchestrate at the bottom, plan-first and act-first on top.
+- **Which command runs before an implementer's commit?** (user) Answered: `checks.commit` of an
+  optional config made by `/work setup`; without it, done-when is enough.
+- **How much of the inbox goes into #42?** (user) Answered: the sections only.
+- **Does `workflow:plan` get the interview guidance?** (user) Answered: yes, and the inbox is
+  preferred over the dialog for most questions.
+- **How many PRs?** (user) Answered: 8, as drafted. The skill layers add a ninth, which is docs only.
+
+## Tasks
+
+Every step is also done only when `claude plugin test plugins/workflow` passes. Each names the
+test file that proves it.
+
+- [ ] **T1 — Gate rows that match the work** (GENERAL-1, GENERAL-6, GENERAL-21) — done when: the
+  five Gate criteria each have a passing test
+  - [ ] **T1.1 — Contract: the new words** — tier: junior; files: `records.ts`,
+    `tests/gate-model.test.ts`; adds: `Disposition` gains `'open'`, `ResultStatus` gains
+    `'not-applicable'`, `FindingStatus = Exclude<ResultStatus, 'pass' | 'not-applicable'>`, and the
+    matching entries in `DISPOSITIONS` and `STATUSES`; done when: a stored row with `open` and
+    a result with `not-applicable` read back unchanged, and old records still read
+  - [ ] **T1.2 — Ledger rules and matching** — tier: standard; depends on: T1.1; files:
+    `gate/model.ts`, `gate/open.ts`, `gate/decide.ts`, `gate/verify.ts`, `gate/tool.ts`, new
+    `gate/match.ts`, `tests/gate-match.test.ts`, `tests/gate-verify.test.ts`,
+    `tests/gate-decide.test.ts`, `tests/gate.test.tsx`; adds: `parseHunks(diff: string):
+    Map<string, Hunk[]>`, `movedTo(hunks: readonly Hunk[], line: number): { from: number; to:
+    number }`, `matchRows(rows, findings, hunks): Map<string, number>` (row ID to finding index);
+    tests: same rule and file at another place → new row, old row `resolved`; 10 lines added above
+    → same row; reworded text on the moved line → same row; no line on either side → matched only
+    when each is the only one; failing row starts `open`; `close` with an `open` row → refused,
+    naming it; no rows, `open` then `close` → `pass`; done when: `gate-match` and the gate
+    tests pass
+  - [ ] **T1.3 — Reviewers can say "does not apply"** — tier: junior; depends on: T1.1; files:
+    `findings/model.ts`, `tests/findings.test.tsx`, `plugins/rules/agents/reviewer.md`,
+    `plugins/rules/agents/security-reviewer.md`, `plugins/rust-core/agents/reviewer.md`,
+    `skills/review/SKILL.md`, `skills/review/references/records.md`; `not-applicable` joins the
+    report schema and counts as covered for `verify`. The agents' text says: use it for a rule with
+    nothing to check in this change, and leave out a rule another reviewer owns; tests: a
+    `not-applicable` result → no row, nothing in the work order; done when: `findings` passes
+  - [ ] **T1.4 — A dialog answer counts for its row** (GENERAL-7) — tier: standard; depends on:
+    T1.1; files: new `gate/dialog.ts`, `gate/register.ts`, `skills/review-gate/SKILL.md`,
+    `tests/gate-dialog.test.tsx`; a `tool.call` hook on `AskUserQuestion` finds questions that open
+    with `Gate row <id> in <branch>` and settles the matching Needs you item through `settle` in
+    `inbox/answers.ts`. It reads the answers from the result only, and ignores a subagent's call and a
+    call whose input already held `answers`; tests: answered → `decide` accepts; dismissed →
+    still waiting; prefilled `answers` → still waiting; other branch → untouched; done when:
+    `gate-dialog` passes
+  - [ ] **T1.5 — Show `open` rows** — tier: junior; depends on: T1.1; files: `gate/markdown.ts`,
+    `view/review.tsx`, `view/shared.tsx`, `tests/gate-markdown.test.ts`; tests: two open and one
+    fixed → the summary counts them apart; done when: `gate-markdown` passes
+- [ ] **T2 — Skills in two layers** (GENERAL-17, GENERAL-21) — depends on: T1; done when:
+  `grep -rnE 'workflow:(plan|implement)([^a-z-]|$)' README.md plugins` finds nothing, and
+  `claude plugin validate` passes for each plugin touched
+  - [ ] **T2.1 — orchestrate, plan-first, act-first** — tier: standard; files:
+    `skills/orchestrate/SKILL.md`, new `skills/plan-first/SKILL.md`,
+    `skills/plan-first/references/plan-format.md`, `skills/act-first/SKILL.md`; removes `skills/plan/`,
+    `skills/implement/`; moves text as the table under Approach says, and changes no behaviour of the
+    planned flow; each description says when it applies, so a request picks one flow: plan-first by default,
+    act-first for "just do it" and one-PR changes with nothing to design; done when: every section of the
+    two removed skills is found in exactly one new place, no rule is stated in two skills, and
+    both flows also work without the mod
+  - [ ] **T2.2 — Everyone who names the old skills** — tier: junior; files: `README.md`,
+    `view/tasks.tsx`, `skills/review-gate/SKILL.md`, `plugins/issues/skills/breakdown-issue/SKILL.md`,
+    `plugins/issues/skills/create-issue/SKILL.md`, `plugins/issues/skills/issue/SKILL.md`,
+    `plugins/pulls/skills/debug-ci/SKILL.md`; `workflow:plan` becomes `workflow:plan-first`,
+    `workflow:implement` becomes `workflow:plan-first`, and `debug-ci` offers its fix through
+    `workflow:act-first`; the README table gets one row per skill; done when: T2's grep finds
+    nothing in these files
+- [ ] **T3 — Registry, the work tool and the freeze** (GENERAL-2, GENERAL-5, GENERAL-7) —
+  depends on: T2; done when: one test walks draft → ready → person approves → worktree exists with
+  the plan committed → a forbidden edit is refused
+  - [ ] **T3.1 — Contract: item types** — tier: junior; files: new `items/model.ts`; adds:
+    `WorkBranch = { name: string; tasks: string[]; worktree: string | null; pull: number | null }`,
+    `Stack = { name: string; base: string; branches: WorkBranch[] }`, `PlanItem = { kind: 'plan';
+    session: string; slug: string; draft: string; issues: string[]; stacks: Stack[]; approved: {
+    digest: string; at: string } | null; handedOffAt: string | null }`, `ActItem = { kind: 'act';
+    session: string; goal: string; issues: string[]; base: string; branch: WorkBranch; handedOffAt:
+    string | null }`, `WorkItem = PlanItem | ActItem`, `WORK_ACTIONS` and `WorkAction`;
+    done when: the plugin's types check
+  - [ ] **T3.2 — Read `## Stacks`** — tier: junior; depends on: T3.1; files: new
+    `items/stacks.ts`, `tests/items-stacks.test.ts`; copy: `plan.ts` `questionSection` and
+    `bullets`; adds: `parseStacks(text: string): Stack[] | string` (the string says what is wrong);
+    tests: the example above → one stack, two branches; two stacks → both; no section → one branch
+    from `**Branch:**`; section inside a code fence → ignored; a task under two branches, an
+    unknown task, a task under none → each refused by name; done when: `items-stacks` passes
+  - [ ] **T3.3 — Freeze check** — tier: junior; depends on: T3.1; files: new `items/freeze.ts`,
+    `tests/items-freeze.test.ts`; adds: `frozenPart(text: string): string` (tick marks blanked,
+    `## Deviations` to the next heading removed, fenced text kept) and `isAllowedEdit(approved:
+    string, next: string): boolean`; tests: tick and untick → allowed; text under Deviations →
+    allowed; changed criterion, new task line, a second `## Deviations` heading → refused; done
+    when: `items-freeze` passes
+  - [ ] **T3.4 — Registry store** — tier: standard; depends on: T3.1; files: new
+    `items/registry.ts`, `tests/items-registry.test.ts`; copy: `decisions.ts` `keepGateAnswers`;
+    adds: `itemsIn($, repo)`, `planOf($, repo, session)`, `changeItem($, repo, branch, change)`,
+    `endItem($, repo, branch)`, where `branch` is the item's bottom branch; tests: two sessions → two entries; a write by another session in
+    between → both kept; broken stored value → empty; done when: `items-registry` passes
+  - [ ] **T3.5 — Worktree and plan commit** (GENERAL-7) — tier: standard; depends on: T3.1; files:
+    new `items/git.ts`, `tests/items-git.test.ts`; copy: `ship/command.ts` for argv and
+    `record-files.ts` `capture`; adds: `addWorktree($, repo, branch, base)` (beside the project,
+    `/` as `+`, no upstream) and `commitPlan($, worktree, slug, text)` (only that path); tests:
+    branch exists → checked out, not recreated; bad branch name → refused; other staged files → not
+    in the commit; unchanged plan → no commit; done when: `items-git` passes
+  - [ ] **T3.6 — The `work` tool, approval and the hooks** — tier: senior (joins store, git,
+    inbox and the freeze, and only the person may approve); depends on: T3.2, T3.3, T3.4, T3.5;
+    files: new `items/tool.ts`, `items/register.ts`, `register.tsx`, `inbox/collect.ts`,
+    `inbox/answers.ts`, `tasks/plan-path.ts`, `tests/items-tool.test.tsx`; actions `draft`, `ready`,
+    `approve`, `branch`, `start`; tests: `start` with a plan active → allowed, with its own worktree; on
+    a protected branch name → refused; base left out → origin's default branch; a second plan before Review → refused; `approve` with no answer, or
+    after the draft changed → refused; "let the agent decide" → not an approval; Write and Edit that
+    break the freeze → refused; done when: `items-tool` passes
+  - [ ] **T3.7 — Skills: the lead stays at the base** — tier: standard; depends on: T3.6; files:
+    `skills/plan-first/`, `skills/act-first/SKILL.md`, `README.md`; "Pick the branch and checkout" gives
+    way to the `work` tool, and the plan format gains `## Stacks`; "Understand the request" becomes:
+    read first, then ask only gaps and conflicts, detected answer first with its evidence; a fix-up goes
+    under Deviations, since the plan is frozen; act-first says how its branch becomes a plan's; done
+    when: neither skill mentions `EnterWorktree`,
+    and both still work without the mod
+- [ ] **T4 — Asking the person, and a sectioned Needs you** (GENERAL-2, GENERAL-6) — depends on: T3;
+  done when: all criteria under "Asking the person" and "Needs you" have a passing test or, for skill
+  text, a search that finds no other instruction
+  - [ ] **T4.1 — One section on how to ask** — tier: standard; files:
+    `skills/orchestrate/SKILL.md`, `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`,
+    `skills/watch-pr/SKILL.md`, `skills/review-gate/SKILL.md`; the section says: decisions go to
+    `ask_user`, one call each, options with the recommended one first, context that stands alone;
+    when the dialog is right; a reply never ends on a question; nothing left to do → end the turn, the
+    answer starts the next; without the mod, ask in the chat; done when: `grep -rniE
+    'stop and ask|in one message|ask the user' skills` finds only lines that point to the section
+  - [ ] **T4.2 — The standing instruction and the tool's own words** — tier: junior; files: new
+    `inbox/standing.ts`, `inbox/register.tsx`, `tests/asking.test.tsx`; a `prompt.compose` hook adds
+    one `session` section `workflow:asking`, at most 60 words and always the same, last in the list;
+    the `ask_user` description opens with "Ask the person a question"; its failure text names
+    AskUserQuestion; tests: the section is there once, after what `next` answered; done when:
+    `asking` passes
+  - [ ] **T4.3 — Every question is saved** — tier: standard; files: `inbox/questions.ts`,
+    `inbox/store.ts`, `local.ts`, `tests/questions-files.test.tsx`; a question without a worktree
+    goes to the base checkout's questions file; tests: asked without a worktree → in the file, and back
+    after a restart with the same number; next one after the restart → a higher number; base not a
+    repository → kept in memory, and the reply says so; done when: `questions-files` passes
+  - [ ] **T4.4 — Sections** — tier: standard; files: new `inbox/sections.ts`, `view/inbox.tsx`,
+    `tests/inbox-layout.test.tsx`; adds: `Section = 'decisions' | 'questions' | 'notifications'` and
+    `sectionOf(kind: InboxKind): Section`; tests: one item of each kind → three headings in order
+    with counts; an empty section → no heading; done when: `inbox-layout` passes
+  - [ ] **T4.5 — The ship item race** — tier: standard; files: `forge.ts`, `ship/register.ts`,
+    `tests/ready-to-ship.test.tsx`; adds: `rereadForge($)`, which waits for a running read and then
+    starts its own; tests: a read begun before the pull request was opened is still running → after
+    `open_pr` the item is gone; done when: `ready-to-ship` passes
+- [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17) — depends on: T4; done when: a plan
+  with three branches shows each task once, and `run_tasks` sends each unit to its own worktree
+  - [ ] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
+    `inbox/collect.ts`, `tests/local.test.tsx`, `tests/fixtures.ts`; adds: `BoardItem = { item:
+    WorkItem; progress: PlanProgress | null; isMine: boolean }` (null for an act) and `board.items`; a checkout outside every
+    registered plan still finds one by its `**Branch:**` line, compared whole and outside fences;
+    tests: `feat/x` does not find the plan of `feat/x-y`; open questions of a plan show once;
+    done when: `local` passes
+  - [ ] **T5.2 — `run_tasks` and `task_done`** — tier: standard; depends on: T5.1; files:
+    `tasks/tool.ts`, `tasks/target.ts`, `tasks/brief.ts`, `tests/tasks-tool.test.tsx`,
+    `tests/tasks-paths.test.tsx`; with no `plan` given they use the session's plan; a unit runs in the
+    worktree of the branch that owns its task; a unit whose branch has no worktree yet → refused,
+    naming `work branch`; not approved → refused; the last tick of a branch in the first stack calls
+    `commitPlan`; done when: both test files pass
+  - [ ] **T5.3 — The Tasks tab** — tier: junior; depends on: T5.1; files: `view/tasks.tsx`,
+    `tests/tabs.test.tsx`; per plan: slug and count, then each stack's branches with their tasks;
+    another session's plan is dimmed under "Other sessions"; tests: those two; done when: `tabs`
+    passes
+- [ ] **T6 — Project config and the setup flow** (GENERAL-2, GENERAL-6, GENERAL-21) — depends on:
+  T4; done when: `/work setup` in a test project ends with a file that `parseConfig` reads back
+  - [ ] **T6.1 — Parser** — tier: junior; files: new `config/toml.ts`, `tests/config-toml.test.ts`;
+    adds: `parseToml(text: string): Map<string, Map<string, TomlValue>> | { line: number; problem:
+    string }`; tests: the example → its values; `#` inside a string → kept; `[[x]]`, dotted key,
+    multi-line string, repeated key, unclosed quote → refused with the line; done when: `config-toml`
+    passes
+  - [ ] **T6.2 — Model, defaults, rendering** — tier: junior; depends on: T6.1; files: new
+    `config/model.ts`, `tests/config-model.test.ts`; adds: `Config`, `ConfigError`,
+    `parseConfig(text)`, `withDefaults(given, detected)`, `renderConfig(config)`; tests: rendered
+    then parsed → equal; no `commit` → no check; unknown key → named with its line; version 2 → refused; done when:
+    `config-model` passes
+  - [ ] **T6.3 — Setup flow and `write_config`** — tier: standard; depends on: T6.2; files: new
+    `config/setup.ts`, `config/store.ts`, `register.tsx`, `types/index.d.ts`, new
+    `skills/setup/SKILL.md`, `tests/config-setup.test.tsx`; a `tool.list` hook hides the tool
+    outside the flow, and the tool refuses on its own too; the skill asks through T4.1's
+    section; tests: called outside the flow → refused; check fails → refused with its output, nothing
+    written; written → flow over; an agent's Write to the file → refused; done when: `config-setup`
+    passes
+- [ ] **T7 — Implementer commits in its own worktree** (GENERAL-7) — tier: senior (it loosens a
+  security limit, and how long a hook may wait for a build has to be found out first); depends on:
+  T5, T6; files: `limits.ts`, new `tasks/commit-check.ts`, `register.tsx`,
+  `skills/orchestrate/SKILL.md`, `plugins/workflow/agents/`, `tests/commit-check.test.tsx`,
+  `tests/limits.test.ts`; tests: `git commit -m` in its own worktree, check passes → runs; fails →
+  refused with the output; no config → runs; another worktree, `--amend`, `--no-verify`, `-a`, a
+  chained command → limited as today; the check file changed in the task worktree → no effect; done
+  when: both test files pass
+- [ ] **T8 — Watcher: bots, threads, checks, conflicts** (GENERAL-1, GENERAL-2) — depends on: T4;
+  done when: recorded answers of GitHub and Forgejo give the same events for the same story
+  - [ ] **T8.1 — Contract: what a snapshot holds** — tier: junior; files: `watch/model.ts`,
+    `watch/files.ts`, `tests/watch-model.test.tsx`; adds: `Activity.isBot: boolean`,
+    `Activity.thread: { id: string; isResolved: boolean } | null`, `Head.checks: { name: string;
+    state: CiState }[]`, `Head.isConflicted: boolean | null`, `Head.base: string`, and the changes
+    `conflict` and `base-moved`; an old ledger still reads; done when: `watch-model` passes
+  - [ ] **T8.2 — GitHub** — tier: standard; depends on: T8.1; files: `watch/github.ts`, `github.ts`,
+    `tests/watch-github.test.tsx`; threads through GraphQL `reviewThreads`, bots by `user.type`;
+    tests: resolved thread, bot review, two checks with one failing, `CONFLICTING`, `UNKNOWN` → null;
+    done when: `watch-github` passes
+  - [ ] **T8.3 — Forgejo** — tier: standard; depends on: T8.1; files: `watch/forgejo.ts`,
+    `forgejo.ts`, `tests/watch-forgejo.test.tsx`; tests: the same story; what the server does not say →
+    null, never a guess; done when: `watch-forgejo` passes
+  - [ ] **T8.4 — Events and the skill** — tier: standard; depends on: T8.2, T8.3; files:
+    `watch/watcher.ts`, `skills/watch-pr/SKILL.md`, `tests/watch.test.tsx`; the wake text names the
+    failing checks and tells bots from people; tests: conflict → one event, not one per poll; base
+    moved → one event; done when: `watch` passes
+- [ ] **T9 — Stages, handoff and cleanup** (GENERAL-1, GENERAL-2, GENERAL-4) — depends on: T5, T8;
+  done when: one test walks a plan of two branches from Plan to Merged and cleanup
+  - [ ] **T9.1 — Derive the stage** — tier: standard; files: new `items/stages.ts`,
+    `tests/items-stages.test.ts`; adds: `Stage = 'plan' | 'build' | 'ship' | 'green' | 'review' |
+    'merged'`, `BranchFacts`, `branchStage(facts: BranchFacts): Stage`, `planStage(stages: readonly
+    Stage[]): Stage` (the earliest); tests: one per stage; no CI and no open bot thread → counts as
+    green; PR closed without merging → back to ship; done when: `items-stages` passes
+  - [ ] **T9.2 — Handoff and cleanup** — tier: senior (it deletes worktrees and branches); depends
+    on: T9.1; files: new `items/finish.ts`, `items/tool.ts`, `inbox/collect.ts`,
+    `tests/items-finish.test.tsx`; a branch is deleted only when its PR is merged and the PR's head is
+    the local head; tests: one red PR → handoff refused, naming it; dirty worktree, unmerged commit →
+    left in place and listed; all merged → worktrees, branches, records and entry gone; done when:
+    `items-finish` passes
+  - [ ] **T9.3 — The Work tab and the band** — tier: standard; depends on: T9.1; files:
+    `view/work.tsx`, `view/band.tsx`, `view/shared.tsx`, `tests/tabs.test.tsx`; plan, stage, stacks,
+    then each branch with its PR, CI and runs; act-first items under it; other checkouts below; done when: `tabs` passes
+  - [ ] **T9.4 — Skills and docs for the whole flow** — tier: standard; depends on: T9.2; files:
+    `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`, `skills/watch-pr/SKILL.md`, `README.md`;
+    done when: both flows read from start to cleanup without a step the mod does not support
+- [ ] **T10 — Live probe** — depends on: T5; done by the lead, no code; done when: one `run_tasks`
+  agent showed its ID, its report and its Tasks row in a live session
+- [ ] **Review** — `workflow:review` passes on each branch of the stack
+
+## Deviations
