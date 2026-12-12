@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { ActItem, PlanItem } from '../items/model'
 import { itemId } from '../items/model'
-import { changeItem, endItem, ItemIdError, itemsIn, itemsKey, ItemsUnreadableError, planOf } from '../items/registry'
+import { changeItem, endItem, everyItem, ItemIdError, itemsIn, itemsKey, ItemsUnreadableError, planOf } from '../items/registry'
 import { versionedStore } from './fixtures'
 
 const ROOT = '/work/app'
@@ -53,6 +53,17 @@ test('two sessions each register an item, and both are listed', async () => {
   expect((await itemsIn($, ROOT)).map(itemId)).toEqual(['plan:a', 'act:fix/tz'])
   expect((await planOf($, ROOT, 's1'))?.slug).toBe('a')
   expect(await planOf($, ROOT, 's2')).toBeNull()
+})
+
+test('every item is answered only when each entry reads, while a view leaves out the one that does not', async () => {
+  const whole = { version: 1, items: [plan('s1', 'a'), act] }
+  const { $ } = fakeStore({ [itemsKey(ROOT)]: whole })
+  const { $: newer } = fakeStore({ [itemsKey(ROOT)]: { ...whole, items: [...whole.items, { ...act, branch: 'new shape' }] } })
+
+  expect(await everyItem($, ROOT)).toEqual([plan('s1', 'a'), act])
+  expect(await everyItem(fakeStore().$, ROOT)).toEqual([])
+  expect(await itemsIn(newer, ROOT)).toHaveLength(2)
+  await expect(everyItem(newer, ROOT)).rejects.toThrow(ItemsUnreadableError)
 })
 
 test('a session with two plans has the one it registered last, whichever was changed last', async () => {

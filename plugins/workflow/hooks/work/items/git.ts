@@ -4,7 +4,7 @@ import { CliError, runChecked } from '../cli'
 import { messageOf } from '../errors'
 import { branchFolder, capture, captureLine, commonDirOf } from '../record-files'
 import { writeChecked } from '../safe-write'
-import { isBranchName } from '../ship/input'
+import { isBranchName, shownBranch } from '../ship/input'
 import { safeLine } from '../ship/model'
 import { resolved } from '../tasks/target'
 
@@ -84,7 +84,7 @@ async function git($: EngineInterface, argv: readonly string[], cwd: string, wha
 }
 
 /** The worktrees of the repository a folder is in, the main one first, or why git cannot list them. With `-z` a path with line breaks cannot make a fake entry; git before 2.36 does not know it, and there a listing with an entry of another shape than git writes is refused, since a line break in a path is the likely cause. */
-async function worktreesOf($: EngineInterface, folder: string): Promise<{ listed: Listed[] } | { reason: string }> {
+export async function worktreesOf($: EngineInterface, folder: string): Promise<{ listed: Listed[] } | { reason: string }> {
   const listing = await git($, [...LIST, '-z'], folder, `git could not list the worktrees of ${folder}`)
 
   if ('out' in listing) return { listed: parseListing(listing.out, '\0') }
@@ -114,15 +114,17 @@ async function goneReason($: EngineInterface, repo: string, branch: string, foun
   return `${where} Run \`git worktree prune\` in ${repo} to clear the entry, then try again.`
 }
 
-/** Why a worktree git lists for a branch is not the project's own checkout of it: its common git directory is another repository's, or its HEAD is not that branch, as when the folder was moved away and a link put in its place; null when it is. */
-export async function foreignReason($: EngineInterface, repo: string, branch: string, path: string): Promise<string | null> {
+/** Why a worktree git lists for a branch is not the project's own checkout of it: its common git directory is another repository's, or its HEAD is not that branch, as when the folder was moved away and a link put in its place; null when it is. A null branch stands for a detached HEAD. */
+export async function foreignReason($: EngineInterface, repo: string, branch: string | null, path: string): Promise<string | null> {
+  const named = shownBranch(branch)
+  const ref = branch === null ? null : `refs/heads/${branch}`
   const mine = await commonDirOf($, repo)
   const theirs = await commonDirOf($, path)
   const head = await captureLine($, ['git', 'symbolic-ref', 'HEAD'], path)
 
-  if (mine === null || theirs !== mine) return `${path} is listed as the worktree of ${branch}, but it is not a worktree of ${repo}: its git directory is ${theirs ?? 'unreadable'}.`
+  if (mine === null || theirs !== mine) return `${path} is listed as the worktree of ${named}, but it is not a worktree of ${repo}: its git directory is ${theirs ?? 'unreadable'}.`
 
-  return head === `refs/heads/${branch}` ? null : `${path} is listed as the worktree of ${branch}, but it has ${head ?? 'no branch'} checked out.`
+  return head === ref ? null : `${path} is listed as the worktree of ${named}, but it has ${head === null ? 'no branch git can read' : shownBranch(head)} checked out.`
 }
 
 /** Why a worktree cannot be made at a path: the folder for the project's worktrees is not its own beside the project, or the path is taken, as a link too; null when it is free. Failures of the file system are reasons too. */

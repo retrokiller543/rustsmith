@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { commandOf, limitedAction, limitVerdict, type LimitedAction, type Verdict } from '../limits'
+import { commandOf, limitedAction, limitVerdict, plainCommit, type LimitedAction, type Verdict } from '../limits'
 
 const LIMITED: [string, LimitedAction][] = [
   ['git commit -m wip', 'commit'],
@@ -197,6 +197,96 @@ for (const [command, action] of [...LIMITED, ...BYPASSES, ...FAILS_CLOSED]) {
 for (const command of NOT_LIMITED) {
   test(`${JSON.stringify(command)} is not limited`, () => {
     const result = limitedAction(command)
+
+    expect(result).toBeNull()
+  })
+}
+
+const PLAIN_COMMITS: [string, string | null][] = [
+  ['git commit -m wip', null],
+  ['git commit --message wip', null],
+  ['git commit --message=wip', null],
+  ['git commit -mwip', null],
+  ["git commit -m 'feat: x' -m 'Why: $HOME is read; so `it` fails'", null],
+  ['git commit -m "feat: x\n\n- one && two\n- three"', null],
+  ['git commit -m --amend', null],
+  ['git commit -m "feat: x" -- src/a.ts "a b.ts"', null],
+  ['git commit -m x -- --amend', null],
+  ['git -C /w/a commit -m x', '/w/a'],
+  ['git -C "/w/a b" commit -m x -- a.ts\n', '/w/a b'],
+]
+
+for (const [command, folder] of PLAIN_COMMITS) {
+  test(`${JSON.stringify(command)} is a plain commit`, () => {
+    const result = plainCommit(command)
+
+    expect(result).toEqual({ folder })
+  })
+}
+
+const NOT_PLAIN = [
+  'git commit',
+  'git commit -m',
+  'git commit -m x --',
+  'git commit -m x a.ts',
+  'git commit a.ts -m x',
+  'git commit -- a.ts',
+  'git commit -m x --amend',
+  'git commit --amend --no-edit',
+  'git commit --no-verify -m x',
+  'git commit -n -m x',
+  'git commit -nm x',
+  'git commit -a -m x',
+  'git commit -am x',
+  'git commit --all -m x',
+  'git commit -F msg',
+  'git commit -C HEAD',
+  'git commit -c HEAD',
+  'git commit --fixup HEAD',
+  'git commit --mess=x',
+  'git commit --mess x',
+  'git commit -m x --author="A <a@b.c>"',
+  'git commit -m x -q',
+  'git -c core.hooksPath=/dev/null commit -m x',
+  'git -C /w -c a.b=c commit -m x',
+  'git -C /w -C a commit -m x',
+  'git -C /w',
+  'git -C',
+  'git --git-dir=/w/.git commit -m x',
+  'git --no-pager commit -m x',
+  'GIT_DIR=/w/.git git commit -m x',
+  'env git commit -m x',
+  '/usr/bin/git commit -m x',
+  'cd /w && git commit -m x',
+  'git commit -m x && git push',
+  'git commit -m x; git push',
+  'git commit -m x;',
+  'git commit -m x & git push',
+  'git commit -m x &',
+  'git commit -m x | cat',
+  'git commit -m x\ngit push',
+  'git commit \\\n-m x',
+  'git commit -m x > out',
+  'git commit -m x 2>&1',
+  'git commit -m x # note',
+  'git commit -m "$(cat msg)"',
+  'git commit -m "`cat msg`"',
+  'git commit -m "$MSG"',
+  'git commit -m $MSG',
+  'git commit -m x -- *.ts',
+  'git commit -m x -- {a,b}.ts',
+  'git -C ~/w commit -m x',
+  "git commit -m $'x'",
+  "git commit -F - <<'EOF'\nfeat: x\nEOF",
+  "git commit -m 'unbalanced",
+  '(git commit -m x)',
+  'git push -m x',
+  '',
+]
+
+for (const command of NOT_PLAIN) {
+  test(`${JSON.stringify(command)} is no plain commit`, () => {
+    const result = plainCommit(command)
 
     expect(result).toBeNull()
   })

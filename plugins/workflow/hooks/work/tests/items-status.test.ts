@@ -96,7 +96,7 @@ async function boardWith(gate: GateRecord | null, runs: Partial<Run>[] = [], { b
 
   await loadGateDigests({ store: { get: async () => kept } } as unknown as EngineInterface, '/w')
   board.checkouts = [checkout]
-  board.runs = new Map(runs.map((run, at) => [`a${at}`, { agentId: `a${at}`, tier: 'junior', label: 'T2.2 Two', model: 'm', startedAt: 0, endedAt: null, status: 'running', lastTool: null, checkout: WORKTREE, isNamed: true, ...run }]))
+  board.runs = new Map(runs.map((run, at) => [`a${at}`, { agentId: `a${at}`, tier: 'junior', label: 'T2.2 Two', model: 'm', startedAt: 0, endedAt: null, status: 'running', lastTool: null, checkout: WORKTREE, isNamed: true, home: null, ...run }]))
   board.pullRequests = new Map()
 }
 

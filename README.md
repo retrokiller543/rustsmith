@@ -106,14 +106,15 @@ The full rules are in `forge:grant`.
 
 ## Workflow plugin
 
-`workflow` moves a change through plan → implement → review without committing anything; commit,
-push and pull request stay with you (`open_pr` asks before it pushes and opens one).
+`workflow` moves a change through plan → implement → review. Implementers may commit on their
+branch; the lead's own commits, the push and the pull request stay with you (`open_pr` asks before
+it pushes and opens one).
 
 ![From an idea or issue to a merged PR stack: plan, build, ship, green, review, merged](docs/workflow/flow.svg)
 
 This is the flow the plugin is built around ([PDF](docs/workflow/flow.pdf)). Planning, waves of
-implementers, the review gate and `open_pr` work today. The stage tool, implementers' WIP commits,
-the green and review stages and cleanup are tracked in #42.
+implementers, their commits, the review gate and `open_pr` work today. The stage tool, the green
+and review stages and cleanup are tracked in #42.
 
 Implementer subagents come in three tiers. `workflow:orchestrate` picks the lowest tier that can
 build a brief without guessing:
@@ -123,6 +124,26 @@ build a brief without guessing:
 | `workflow:junior-implementer` | Haiku | exact steps, nothing open | nothing; blocks on any ambiguity |
 | `workflow:implementer` | Sonnet | files, approach, rules, done-when | small gaps the code makes obvious |
 | `workflow:senior-implementer` | Opus | goal, constraints, done-when | the design, or returns questions first |
+
+An implementer's git and forge commands ask you unless they only read or a grant covers them. One
+more goes through: `git -C <worktree> commit -m '…'`, with paths after `--`, in the worktree its
+brief names, on a branch that is not protected. Any other option or form still asks, as does a
+commit in the base checkout or another worktree. Your own permission rules apply first: a commit
+they ask about or deny stays that way.
+
+Such a commit also asks, with the reason, when the mod cannot be sure of it:
+
+- `origin/HEAD` is not set, so the default branch is unknown. A repository without it asks for each
+  commit until you run `git remote set-head origin --auto`.
+- The worktree, its repository or its branch is not what it was when the implementer started, or
+  git says something else inside the worktree than in the base checkout.
+- A stored work item cannot be read, since it may hold the branch for another worktree.
+- The repository is kept apart from its checkout, as a submodule's is, so there is no base checkout
+  to read the project's check from. Such a commit is refused even when you approve it.
+- The mod does not know which worktree the brief named. The project's check (see "Project config")
+  then does not run, also when you or a grant approve the commit.
+
+An implementer that another agent started, rather than the main conversation, asks each time too.
 
 ## Rules plugin
 
@@ -226,6 +247,15 @@ refreshes every 15 seconds. The sidebar writes nothing to the forge; only `open_
 done-when of the task is the check). It is read from the base checkout, never from a task worktree,
 and a malformed file is reported with its line and never half-read.
 
+The command runs in the implementer's worktree, once for each commit of the form above, right before
+it, also when you or a grant approved the commit, as long as the mod knows which worktree the brief
+named; when it does not, no check runs, and a question the mod asks itself says so. When the command
+fails or runs longer than 5 minutes, the commit is refused and the implementer gets the end of its
+output; a file that cannot be read refuses the commit too, as does a worktree git cannot confirm.
+With your sandbox on, it runs inside it, and when the sandbox or the settings cannot be had, nothing
+runs and the commit is refused. It checks the files as they are in the worktree, which can be more
+than the commit holds.
+
 Ask to set the workflow up for the project, or type `/work setup`. The lead reads the build files,
 CI workflows and instruction files, asks in **Needs you** only about gaps and conflicts (the detected
 command first, with where it was found), and calls `mcp__workflow__write_config`. That tool exists
@@ -275,7 +305,7 @@ watch. Without mods (for example under `claude -p`) the skill falls back to `/lo
 Tests run with `claude plugin test plugins/workflow`. They cannot reach git or the disk, so a second
 check runs the git steps against real repositories and reads this repository's own plans; run it from
 the repository root with
-`bun test --no-install ./plugins/workflow/checks/real-git.ts ./plugins/workflow/checks/real-freeze.ts`.
+`bun test --no-install ./plugins/workflow/checks/real-git.ts ./plugins/workflow/checks/real-freeze.ts ./plugins/workflow/checks/real-commit.ts`.
 To type-check, load the plugin once with `claude --plugin-dir plugins/workflow` so the engine lays its
 types into `.claude-plugin/types/` (ignored by git), then run `tsc -p plugins/workflow`.
 

@@ -58,6 +58,9 @@ export type RunStatus = 'running' | 'completed' | 'failed' | 'stopped'
 /** A branch checked out in a worktree and the commit at its tip. */
 export type BranchTip = { name: string; head: string | null }
 
+/** The worktree a brief sent a run to, with the repository it belonged to and the branch it had on the board when the run started, which the agent cannot change. */
+export type Home = { worktree: string; repo: string; branch: string | null }
+
 /** An implementer subagent started in this session. */
 export type Run = {
   agentId: string
@@ -71,6 +74,8 @@ export type Run = {
   checkout: string | null
   /** Whether the prompt named the worktree with a `**Worktree:**` line: such a run stays there, any other follows the files it touches. */
   isNamed: boolean
+  /** Where the run may commit by itself; null unless the brief names one known checkout, exactly and on a line of its own. */
+  home: Home | null
 }
 
 /** Why pull requests are or are not shown. */

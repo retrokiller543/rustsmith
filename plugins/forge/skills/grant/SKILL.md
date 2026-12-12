@@ -85,7 +85,8 @@ In a `workflow` session the `/work` mod puts to the user every git command of an
 subagent that is not a read-only one (commit, push, stash, reset, checkout, switch, merge,
 rebase and the rest), every `gh`, `tea` or `fj` command that is not a read-only one (pull
 requests, issue and release writes, API writes, aliases), and any git or forge command it
-cannot read, unless a grant covers it. A grant only covers a command run in the
-session's repository, on the branch the grant names, from the directory the agent runs in.
+cannot read, unless a grant covers it. The one exception is a plain commit on its own branch, in
+the worktree its brief names (`workflow:orchestrate`, "Hard limits"), which needs no grant. A
+grant only covers a command run in the session's repository, on the branch the grant names, from the directory the agent runs in.
 On a command that would run without asking anyway, only a session grant counts; a `once`
 grant is kept for one that asks.
