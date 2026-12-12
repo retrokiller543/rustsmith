@@ -7,7 +7,7 @@ import { startSession } from './session-kit'
 export const RUN = 'mcp__workflow__run_tasks'
 export const DONE = 'mcp__workflow__task_done'
 export const PLAN_PATH = `${TREE}/docs/plans/p/plan.md`
-export const WAVE_NOTE = "Their reports arrive as background agents' reports do. Verify each unit, tick it with task_done, then call run_tasks again for the next wave."
+export const WAVE_NOTE = "Each agent's report arrives as a message when it ends. Verify each unit, tick it with task_done, then call run_tasks again for the next wave."
 export const PLAN = [
   '# P',
   '',

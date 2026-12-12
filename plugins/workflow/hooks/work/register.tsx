@@ -17,6 +17,7 @@ import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
 import { checkoutIn, forgetFinishedRuns, isImplementer, namesUnknown, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { commitVerdict, leftTo, registerCommitHooks } from './tasks/commit-check'
+import { deliverReport, forgetHandBack, trackHandBack } from './tasks/report'
 import { forgetAgent } from './tasks/started'
 import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
@@ -123,6 +124,8 @@ export const register: Register = on => {
     const rules = reviewed === null ? null : await projectRulesFor($, reviewed, e.subagentType, e.prompt)
     const decided = reviewed === null ? null : decidedNote(checkoutAt(reviewed)?.records.decisions ?? [])
 
+    if (e.resume !== undefined) forgetHandBack(e.resume.agentId)
+
     if (tier !== null && namesUnknown(e.prompt)) await refreshLocal($).catch(ignore)
 
     const result = await next(rules === null && decided === null ? e : { ...e, prompt: [e.prompt, rules, decided].filter(note => note !== null).join('\n\n') })
@@ -142,7 +145,7 @@ export const register: Register = on => {
     runEnded($, e.agentId, e.status)
     forgetAgent(e.agentId)
 
-    return next(order === null ? e : { ...e, text: order })
+    return deliverReport($, e, await next(order === null ? e : { ...e, text: order }))
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
@@ -152,7 +155,7 @@ export const register: Register = on => {
 
     if (e.tool === 'Bash' && FORGE_CHANGING.test(e.command)) isForgeStale = true
 
-    const result = await next(e)
+    const result = await trackHandBack(e, () => next(e))
 
     if (isPush) forceWatchPoll()
 

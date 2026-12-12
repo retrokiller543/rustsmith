@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { COMMON_DIR, EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 import { mergeReview, readReviewFile } from '../findings/model'
-import { sha256, spawnReviewer, startSession } from './session-kit'
+import { reportAgent, sha256, spawnReviewer, startSession } from './session-kit'
 import { openInbox, titles } from './inbox-kit'
 
 const RECORDS = `${TREE}/.tasks/feat+42-tz`
@@ -33,13 +33,7 @@ async function report($: TestEngine, input: Record<string, unknown>, agentId?: s
 }
 
 async function finish($: TestEngine) {
-  return $.agent.report({
-    agentId: 'a1',
-    subagentType: 'rules:reviewer',
-    provider: { plugin: 'rules', tier: 'user' },
-    status: 'completed',
-    text: 'GENERAL-2 FAIL …\nGENERAL-18 MANUAL …',
-  })
+  return reportAgent($, { subagentType: 'rules:reviewer', provider: { plugin: 'rules', tier: 'user' }, text: 'GENERAL-2 FAIL …\nGENERAL-18 MANUAL …' })
 }
 
 test('a reviewer\'s findings are recorded and its report becomes a work order that lists the manual question', async ($, on) => {

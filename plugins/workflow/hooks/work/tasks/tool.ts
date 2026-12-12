@@ -29,7 +29,7 @@ const DONE_NAME = 'mcp__workflow__task_done'
 const BAD_TASKS = 'run_tasks: tasks must be a list of task IDs such as ["T2"]'
 const NO_ID = '(no ID given)'
 const NO_BACKGROUND = 'Background agents are off in this session; launch the implementers with the Agent tool.'
-const NEXT_WAVE = "Their reports arrive as background agents' reports do. Verify each unit, tick it with task_done, then call run_tasks again for the next wave."
+const NEXT_WAVE = "Each agent's report arrives as a message when it ends. Verify each unit, tick it with task_done, then call run_tasks again for the next wave."
 const LEAD_ONLY = 'run_tasks and task_done belong to the lead; a subagent works in the worktree it was given.'
 const MISSING: TickResult = { kind: 'missing' }
 

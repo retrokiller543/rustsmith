@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-work-stages
+**Branch:** fix/workflow/42-lead-gets-reports
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -577,7 +577,7 @@ test file that proves it.
     description opens with when to use it; the evals hold plain prompts, with the skill each one
     should load, and a few that should load none; done when: `claude plugin eval plugins/workflow` loads
     the right skill for each prompt, and the PR body holds the result before and after
-- [ ] **T10 — Live probe** — depends on: T5; done by the lead, no code; done when: one `run_tasks`
+- [x] **T10 — Live probe** — depends on: T5; done by the lead, no code; done when: one `run_tasks`
   agent showed its ID, its report and its Tasks row in a live session
 - [ ] **Review** — `workflow:review` passes on each branch of the stack
 
@@ -769,3 +769,7 @@ test file that proves it.
   choice on what they are talking about, not only for something urgent. Later they listed what the
   lead asks in Needs you at all: plan questions, and questions that do not block the work or follow from
   what was agreed. Manual findings, commits, pushes and pull requests are asked by the mods.
+- **T10** found a fault, so it has a branch after all, `fix/workflow/42-lead-gets-reports`, on top of the
+  stack. Outside auto mode the engine sends the lead no notice for an agent a plugin started, so the
+  reports of `run_tasks` agents were lost. The mod now passes them on itself (`tasks/report.ts`). In
+  auto mode the agent hands its report back and nothing changes.
