@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { gateFreshness, parseGate, readRecords } from '../records'
+import { gate as callGate, review } from './gate-flow-kit'
 import { gateFile, reviewFile } from './open-pr-kit'
 import { BRANCH, EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 import { sha256, startSession } from './session-kit'
@@ -24,6 +25,7 @@ function commands(extra: Host['commands'] = {}): Host['commands'] {
     'git diff HEAD --binary': { stdout: 'diff' },
     'git ls-files --others': { stdout: '' },
     'git rev-parse --path-format=absolute --git-path workflow-gate.index': { stdout: `${INDEX}\n` },
+    'git diff -U0': { stdout: '' },
     'git read-tree': { stdout: '' },
     'git add -A': { stdout: '' },
     'git rm': { stdout: '' },
@@ -132,4 +134,67 @@ test('readRecords asks git for HEAD tree only for a moved gate', async () => {
   await readRecords(stub({ [GATE]: await gateFile({ head: 'abc', fingerprint: 'f', rows: [] }) }, replies, calls), TREE, BRANCH, 'abc')
 
   expect(calls).not.toContain('git rev-parse HEAD^{tree}')
+})
+
+const LEAK = { id: 'GENERAL-2', status: 'fail', file: 'src/tz.rs', line: 88, text: 'error discarded' }
+const TEN_LINES_ABOVE = ['diff --git a/src/tz.rs b/src/tz.rs', '--- a/src/tz.rs', '+++ b/src/tz.rs', '@@ -0,0 +1,10 @@', '+x', ''].join('\n')
+
+/** Opens a gate on a failing review, puts it into fixing, and returns what is needed to verify a later review. */
+async function openedGate($: TestEngine, on: TestOn, replies: Host['commands']) {
+  const print = await sha256('diff')
+  const trace = host(on, { [REVIEW]: review('abc', [LEAK], print) }, replies)
+
+  await startSession($)
+  await gate($, 'open')
+  await gate($, 'fixing')
+
+  return { trace, print }
+}
+
+test('verify follows lines through the diff between the reviewed tree and the tree now', async ($, on) => {
+  const replies = commands()
+  const { trace, print } = await openedGate($, on, replies)
+
+  replies[WRITE_TREE] = { stdout: 't9\n' }
+  replies['git diff -U0'] = { stdout: TEN_LINES_ABOVE }
+  trace.files.set(REVIEW, review('abc', [{ ...LEAK, line: 98, text: 'reworded' }], print))
+  await gate($, 'verify')
+
+  expect(stored(trace)?.rows).toMatchObject([{ id: 'F1', file: 'src/tz.rs', line: 98, disposition: 'open', verification: 'not-addressed' }])
+  expect(stored(trace)?.rows).toHaveLength(1)
+})
+
+test('verify still runs, and says so, when git cannot diff the trees', async ($, on) => {
+  const replies = commands()
+  const { trace, print } = await openedGate($, on, replies)
+
+  replies[WRITE_TREE] = { stdout: 't9\n' }
+  replies['git diff -U0'] = { exitCode: 1 }
+  trace.files.set(REVIEW, review('abc', [{ ...LEAK, line: 98 }], print))
+
+  const verified = await callGate($, { action: 'verify' })
+
+  expect(verified.text).toMatch(/Line movement could not be followed \(git could not diff the reviewed tree t1 against the worktree\)/)
+  expect(stored(trace)?.rows).toMatchObject([{ id: 'F1', line: 98, verification: 'not-addressed' }])
+  expect(stored(trace)?.rows).toHaveLength(1)
+})
+
+test('verify says so when the tree now cannot be written', async ($, on) => {
+  const replies = commands()
+  const { trace, print } = await openedGate($, on, replies)
+
+  replies[WRITE_TREE] = { exitCode: 1 }
+  trace.files.set(REVIEW, review('abc', [LEAK], print))
+
+  expect((await callGate($, { action: 'verify' })).text).toMatch(/git could not write the tree of the worktree/)
+})
+
+test('verify says so when the gate has no reviewed tree', async ($, on) => {
+  const { trace, print } = await openedGate($, on, commands({ [WRITE_TREE]: { exitCode: 1 } }))
+
+  expect(stored(trace)?.tree).toBeNull()
+
+  trace.files.set(REVIEW, review('abc', [LEAK], print))
+
+  expect((await callGate($, { action: 'verify' })).text).toMatch(/the gate has no reviewed tree/)
 })

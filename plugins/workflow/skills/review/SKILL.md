@@ -54,6 +54,8 @@ plugin is missing.
 | `[review: <plugin>:<agent>]` | that agent |
 
 A rule whose reviewer is not installed is **not checked**: list it as such, never pass it.
+A reviewer reports a rule with nothing to check in this change as **not applicable**: it is not a
+finding, so it is neither fixed nor asked about.
 
 **Run** in parallel, in one message:
 

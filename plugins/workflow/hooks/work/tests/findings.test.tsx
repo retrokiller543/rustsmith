@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { COMMON_DIR, EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { mergeReview, readReviewFile } from '../findings/model'
 import { sha256, spawnReviewer, startSession } from './session-kit'
 import { openInbox, titles } from './inbox-kit'
 
@@ -93,6 +94,27 @@ test('reports from parallel reviewers and the orchestrator\'s tools build one re
   expect(record.tools).toEqual([{ name: 'clippy', command: 'cargo clippy --workspace --all-targets', status: 'ran', text: null }])
   expect(await titles(ui)).toEqual(['GENERAL-18 src/tz.rs new retry path has no test — decide whether it needs one'])
   await ui.unmount()
+})
+
+test('a not-applicable result is recorded, but it is neither a finding nor something to do', async ($, on) => {
+  const trace = host(on)
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  const reported = await report($, {
+    findings: [
+      { id: 'GENERAL-13', status: 'pass' },
+      { id: 'RUST-8', status: 'not-applicable', text: 'no Rust file in the change' },
+    ],
+  })
+  const record = JSON.parse(trace.files.get(REVIEW) ?? '{}')
+
+  expect(record.verdict).toBe('clear')
+  expect(record.results.map((result: { id: string; status: string }) => `${result.id} ${result.status}`)).toEqual([
+    'GENERAL-13 pass',
+    'RUST-8 not-applicable',
+  ])
+  expect(reported.result).toBe('workflow:review reviewed feat/42-tz: 0 to fix, 1 pass.\n\nNothing to fix.')
 })
 
 test('a reviewer starts knowing what the user already decided, and its repeat is not asked again', async ($, on) => {
@@ -237,4 +259,13 @@ test('a recorded report is answered as done, with a note, when the board cannot 
     'Recorded 3 findings; 1 sent to the user. Your report is replaced by a work order for the orchestrator: end with one short line. (the /work board could not refresh: workflow: $.session.id: session gone)',
   )
   expect(trace.files.has(REVIEW)).toBe(true)
+})
+
+test('a review of version 1 is read, and merging into it writes version 2', () => {
+  const old = { version: 1, branch: 'b', head: 'h', fingerprint: 'f', at: 'then', scope: 'working tree', verdict: 'clear', results: [], tools: [] }
+  const merged = mergeReview(readReviewFile(old), { results: [], tools: [], worktree: null, scope: null }, { head: 'h', fingerprint: 'f', branch: 'b', at: 'now' }, [])
+
+  expect(readReviewFile(old)).not.toBeNull()
+  expect(readReviewFile({ ...old, version: 3 })).toBeNull()
+  expect(merged.version).toBe(2)
 })

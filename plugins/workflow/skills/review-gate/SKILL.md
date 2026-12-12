@@ -55,10 +55,12 @@ directory). A refusal comes back as an error that says what to do; read it and c
    and take its findings.
 2. **Open.** Call `gate` with `open`. For code the tool reads the findings from the
    review: each FAIL, MANUAL and NOT CHECKED line becomes a row before anything is fixed.
-   FAIL rows start `fixed` (`incorporated` on plans); MANUAL and NOT CHECKED rows start
-   `needs-decision`.
-3. **Decide.** Show the ledger. Call `decide` for each FAIL row you do not want as it
-   started: `deferred` and `rejected` need a `reason`. A `needs-decision` row is never
+   FAIL rows start `open`; MANUAL and NOT CHECKED rows start `needs-decision`. With no
+   rows, call `close` at once: the gate passes. `close` is refused when a
+   reviewer reported a finding after `open`: call `fixing`, then `verify`.
+3. **Decide.** Show the ledger. An `open` row is one to fix: leave it, and `verify` makes it
+   `fixed` (`incorporated` on plans) once the new review no longer finds it. Call `decide`
+   for each one you will not fix: `deferred` and `rejected` need a `reason`. A `needs-decision` row is never
    decided by you, even when the answer looks obvious: it shows in the `/work`
    **Needs you** tab, and the tool refuses `decide` on it until the user answered there.
    Writing `decisions.json` yourself settles nothing: the tool reads the answers the tab
@@ -68,9 +70,17 @@ directory). A refusal comes back as an error that says what to do; read it and c
    `reason` may be left out on such a row: the user's answer becomes it. A row the user
    left to you ("Decide these yourself") is decided by you, with your own `reason` for
    `deferred` and `rejected`.
+   An urgent row may be asked in the dialog (AskUserQuestion) instead: open the question
+   with `Gate row <id> in <branch>`, quote the row's finding word for word after it, as the
+   Needs you tab does (`Gate row F1 in <branch> ("<finding>")`), or the answer does not
+   count, and offer `fix it`, `defer` and `reject`. An answer that timed out does not count either. The mod
+   settles the row from the answer the dialog returns, as if it had been given in the tab,
+   so call `decide` afterwards. A dismissed dialog settles nothing; the row stays in the tab.
 4. **Fix.** Call `fixing`, then have the fixes made as the caller specified.
 5. **Verify.** Repeat the same review on the same scope, then call `verify`. Anything
-   new becomes a new row; decide it as in step 3. A review that reports the rule of an
+   new becomes a new row; decide it as in step 3. A finding is the same as a row when its
+   rule and file match and its text is equal or it sits within 3 lines of where the row's
+   line moved to. A review that reports the rule of an
    open row nowhere cannot show it fixed, so `verify` refuses it and names those rules:
    run the reviewers that own them, then call `verify` again.
 6. Fix whatever is new or not addressed, review and `verify` once more, then call

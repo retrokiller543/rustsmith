@@ -37,7 +37,8 @@ affect it.
 ## Report
 
 When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
-checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`), `file`, `line`, `summary` and `text`.
+checked: `id`, `status` (`fail`, `manual`, `pass`, `not-checked`, `not-applicable`), `file`, `line`, `summary` and `text`.
+Use `not-applicable` for a rule with nothing to check in this change. Leave out a rule another reviewer owns.
 `summary` is one line of at most 60 characters naming the problem alone.
 For a FAIL, `text` is what is wrong and the concrete fix. For a MANUAL, it is the question a
 person has to decide. The mod records the review, sends MANUAL questions to the person and

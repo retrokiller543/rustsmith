@@ -52,9 +52,12 @@ longer matches the worktree is stale.
 
 ## review.json
 
+Version 2 adds the status `not-applicable`; the mod still reads version 1 and writes version 2.
+Any other version reads as no review.
+
 ```json
 {
-  "version": 1,
+  "version": 2,
   "branch": "feat/sync/42-retry-uploads",
   "head": "3f2c9e1…",
   "fingerprint": "9b1d…",
@@ -81,8 +84,9 @@ longer matches the worktree is stale.
   ` in <path>` when a path narrowed it.
 - `verdict`: `clear` (no fail, no manual, nothing not checked), `failing`, or `empty`
   (nothing to review; `results` is empty).
-- `status`: `fail`, `manual`, `pass` or `not-checked`. `file` and `line` are present when
-  the finding points at code.
+- `status`: `fail`, `manual`, `pass`, `not-checked` or `not-applicable` (a rule with nothing
+  to check in this change: not a finding, never listed to fix or to decide). `file` and `line`
+  are present when the finding points at code.
 - `summary` (optional): one line of at most 60 characters naming the problem alone; the
   Review tab shows it, or the first sentence of `text` when it is absent.
 - `by`: the reviewer subagent, or `tool:<name>` for a tool finding.
@@ -98,9 +102,13 @@ or with none kept (a hand-written file or one an older skill wrote), is refused 
 `gate` action except `open`, which starts a fresh ledger over it. Such a file also puts no
 rows in **Needs you** and hides no manual review line there.
 
+Version 2 adds the disposition `open`; the mod still reads version 1 and writes version 2, so
+an older mod, which would read `open` as `needs-decision`, ignores the file. Any other version
+reads as no gate.
+
 ```json
 {
-  "version": 1,
+  "version": 2,
   "kind": "code",
   "branch": "feat/sync/42-retry-uploads",
   "head": "3f2c9e1…",
@@ -128,9 +136,11 @@ rows in **Needs you** and hides no manual review line there.
 - `issue`: one line.
 - `state`: `ledger` (rows written, decisions outstanding), `fixing`, `verifying`, `pass`
   or `blocked`.
-- `disposition`: `needs-decision`, `fixed`, `incorporated` (plans), `deferred` or
-  `rejected`. A row starts `fixed` (`incorporated` on plans) when its finding was a
-  FAIL, else `needs-decision`. `deferred` and `rejected` always carry a `reason`. A
+- `disposition`: `open`, `needs-decision`, `fixed`, `incorporated` (plans), `deferred` or
+  `rejected`. A row starts `open` when its finding was a FAIL, else `needs-decision`. An
+  `open` row becomes `fixed` (`incorporated` on plans) when `verify` finds it resolved or
+  `decide` says so; nothing sets a row back to `open`. Gates opened before `open` existed
+  hold rows that started `fixed`, which verify and close the same way. `deferred` and `rejected` always carry a `reason`. A
   `needs-decision` row takes a disposition only once the user answered it in the
   **Needs you** tab, or left it to the agent there. `decide` reads that answer from the
   mod's own store, never from `decisions.json`, which an agent could write. Any other
@@ -141,12 +151,26 @@ rows in **Needs you** and hides no manual review line there.
   a gate until it is opened again (see above). Rows without a rule, as on plan gates, are
   verified through `verdicts`.
 - `status`: how the review reported the finding: `fail`, `manual` or `not-checked`;
-  `null` on rows older skills wrote. On verify, a row with a rule stays open while the
-  new review fails its rule in the same file or reports it not checked, whatever the
-  row's own status. A rule reported MANUAL again never keeps a row open. `verify` is
-  refused while the review reports the rule of a row that is not `deferred` or
-  `rejected` nowhere, in any status or file: run the reviewers that own it, then call
-  `verify` again.
+  `null` on rows older skills wrote. On verify, a row with a rule stays unresolved while the
+  new review fails, or reports as not checked, the finding the row stands for: same rule,
+  same file (followed through a rename), and equal text or a line within 3 of where the
+  row's line moved to, found by comparing the hunks of `git diff` between the tree the gate
+  last reviewed and the tree now: rows follow their code, and their `file` and `line` are
+  updated on every verify (`finding` never changes, since the person's answers are keyed on
+  it). A finding of that rule that no row stands for gets a row of its own. A row put aside
+  (`deferred` or `rejected`) stands for at most one finding, only by equal text or by a line
+  within 3 of its own, never for one that only looks like it by rule and file. A MANUAL line
+  stands only for a row whose `status` is `manual` or `null`. A row that verified `resolved`
+  stands only for such a MANUAL line that comes again, and stays resolved. When a row cannot be told from a finding (a `not-checked` result,
+  with or without a file, or a failing one without a line), it stays `not-addressed`, and a
+  `not-checked` result opens no row of its own while it covers one. When the movement of lines is
+  unknown (the gate has no reviewed tree, or git could not write or diff the trees), `verify`
+  still runs and says so in its reply: a row stays `not-addressed` while a finding of its rule
+  and file fails, takes the file and line of the finding with equal text or of the only finding
+  of its rule and file when the row or that finding has no line, and otherwise loses its line, so the next verify is cautious. A rule
+  reported MANUAL again never keeps a row open. `verify` is refused while the review reports the
+  rule of a row that is not `deferred` or `rejected` nowhere, in any status or file: run the
+  reviewers that own it, then call `verify` again.
 - `verification`: `null` until the verifying review, then `resolved`,
   `partially-resolved` or `not-addressed`; any other value reads as `null`. `deferred`
   and `rejected` rows keep `null`: they count as settled at close.

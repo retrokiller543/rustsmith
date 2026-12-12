@@ -94,7 +94,12 @@ test('a plan reads into tasks with their tier and what they wait for', () => {
 })
 
 test('records of another version or with unknown states are ignored', () => {
-  expect(parseReview({ ...REVIEW, version: 2 })).toBeNull()
+  expect(parseReview({ ...REVIEW, version: 3 })).toBeNull()
+  expect(parseGate({ ...GATE, version: 3 })).toBeNull()
+  expect(parseReview({ ...REVIEW, version: 1 })).not.toBeNull()
+  expect(parseReview({ ...REVIEW, version: 2 })).not.toBeNull()
+  expect(parseGate({ ...GATE, version: 1 })).not.toBeNull()
+  expect(parseGate({ ...GATE, version: 2 })).not.toBeNull()
   expect(parseReview({ ...REVIEW, verdict: 'great' })).toBeNull()
   expect(parseGate({ ...GATE, state: 'merged' })).toBeNull()
   expect(parseReview({ ...REVIEW, results: [{ id: 'X', status: 'maybe' }] })?.results).toEqual([])
@@ -111,6 +116,14 @@ test('the review tab shows the open findings and undecided gate rows of a curren
   expect((await ui.find({ type: 'Text', text: /failed to run/ }))?.text).toMatch(/1 passed · failed to run: clippy$/)
   expect((await ui.find({ type: 'Text', text: /retry untested/ }))?.text).toBe('  F2 needs-decision  GENERAL-18 retry untested')
   expect(await ui.find({ type: 'Text', text: /^ {4}error discarded$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an open gate row is drawn in the review tab as open', async ($, on) => {
+  const row = { id: 'F3', finding: 'GENERAL-2 src/tz.rs:88 error discarded', disposition: 'open', verification: null }
+  const ui = await openReview($, on, { rows: [row] })
+
+  expect((await ui.find({ type: 'Text', text: /F3 / }))?.text).toBe('  F3 open  GENERAL-2 src/tz.rs:88 error discarded')
   await ui.unmount()
 })
 

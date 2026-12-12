@@ -8,13 +8,14 @@ import { text } from '../inbox/questions'
 import { refreshLocal } from '../local'
 import { hasLineBreak } from '../one-line'
 import { queue } from '../queue'
-import { foreignWorktree, headOf, readJson, recordsDir, recordText, writeRecordText, writeWhole } from '../record-files'
-import { DISPOSITIONS, FINDING_STATUSES, fingerprint, readGate, sha256Hex, VERIFICATIONS, type GateRecord } from '../records'
+import { capture, foreignWorktree, headOf, readJson, recordsDir, recordText, writeRecordText, writeWhole } from '../record-files'
+import { FINDING_STATUSES, fingerprint, isFindingStatus, RECORD_VERSION, readGate, sha256Hex, VERIFICATIONS, type GateRecord } from '../records'
 import { checkoutAt } from '../state'
 import { closeLedger, decide, startFixing } from './decide'
 import { GATE_RECORD, gateDigestIn, keepGateDigest } from './digest'
 import { ledgerFileName, ledgerSummary, renderLedger } from './markdown'
-import { choices, GATE_ACTIONS, isOpenGate, type GateAction, type GateFile, type GateFinding, type GateStep, type Verdict } from './model'
+import { choices, DECIDABLE, GATE_ACTIONS, isOpenGate, type GateAction, type GateFile, type GateFinding, type GateStep, type Verdict } from './model'
+import { parseHunks, type Hunk } from './hunks'
 import { findingsOf, openLedger } from './open'
 import { reviewedTree } from './tree'
 import { verify } from './verify'
@@ -45,7 +46,7 @@ export const GATE_SCHEMA = {
       },
     },
     row: { type: 'string', description: 'decide only: the row id, such as F2' },
-    disposition: { type: 'string', enum: [...DISPOSITIONS], description: 'decide only' },
+    disposition: { type: 'string', enum: [...DECIDABLE], description: 'decide only' },
     reason: { type: 'string', description: 'decide only: required for deferred and rejected, except on a row the person answered, whose answer is the reason when left out' },
     verdicts: {
       type: 'array',
@@ -96,9 +97,9 @@ function verdictsOf(value: unknown): Verdict[] {
   return list(value).map(item => ({ row: text(item.row), verification: text(item.verification) }))
 }
 
-/** The rules a code review passed, in any file; none for a plan gate, whose rows have no rule. */
-function passedRules(kind: GateRecord['kind'], review: ReviewFile | null): string[] {
-  return kind === 'code' ? (review?.results ?? []).filter(result => result.status === 'pass').map(result => result.id) : []
+/** The rules a code review passed or found not to apply, in any file; none for a plan gate, whose rows have no rule. */
+function clearedRules(kind: GateRecord['kind'], review: ReviewFile | null): string[] {
+  return kind === 'code' ? (review?.results ?? []).filter(result => !isFindingStatus(result.status)).map(result => result.id) : []
 }
 
 function isCurrent(review: ReviewFile | null, at: Where): review is ReviewFile {
@@ -119,7 +120,7 @@ async function decideRow($: EngineInterface, gate: GateRecord, input: Record<str
   return decide(gate, choice, row => answers.get(gateKey(row.id, row.finding)) ?? null)
 }
 
-async function step($: EngineInterface, action: GateAction, input: Record<string, unknown>, at: Where, gate: GateRecord | null): Promise<GateStep> {
+async function step($: EngineInterface, action: GateAction, input: Record<string, unknown>, at: Where, gate: GateRecord | null, hunks: ReadonlyMap<string, readonly Hunk[]> | null): Promise<GateStep> {
   const review = readReviewFile(await readJson($, `${recordsDir(at.worktree, at.branch)}/${REVIEW_RECORD}`))
   const kind = action === 'open' ? (text(input.kind) === 'plan' ? 'plan' : 'code') : (gate?.kind ?? 'code')
   const needsReview = kind === 'code' && (action === 'open' || action === 'verify' || action === 'close')
@@ -156,7 +157,11 @@ async function step($: EngineInterface, action: GateAction, input: Record<string
 
   if (action === 'fixing') return startFixing(gate)
 
-  if (action === 'verify') return verify(gate, found, passedRules(kind, review), verdictsOf(input.verdicts))
+  if (action === 'verify') return verify(gate, found, clearedRules(kind, review), verdictsOf(input.verdicts), hunks)
+
+  if (kind === 'code' && isOpenGate(gate.state) && gate.rows.length === 0 && found.length > 0) {
+    return { ok: false, reason: 'The review has findings this gate has no row for, reported after it was opened; call fixing, then verify.' }
+  }
 
   return closeLedger(gate)
 }
@@ -176,6 +181,24 @@ async function currentGate($: EngineInterface, action: GateAction, at: Where, di
   return action === 'open' ? null : `${GATE_RECORD} in ${dir} was not written by the gate tool; call gate with action open to start the gate again.`
 }
 
+/** How the lines of a gate's files moved since its last review: the hunks, or null with why it is not known. */
+type Movement = { hunks: Map<string, Hunk[]> | null; note: string | null }
+
+/** The movement of lines between the tree the gate last reviewed and the tree now. Unknown when the gate has no reviewed tree, the tree now could not be written, or git could not diff the two. */
+async function movementSince($: EngineInterface, worktree: string, before: string | null, now: string | null): Promise<Movement> {
+  const unknown = (why: string): Movement => ({ hunks: null, note: `Line movement could not be followed (${why}), so a row stays not-addressed while its rule still fails in its file.` })
+
+  if (before === null) return unknown('the gate has no reviewed tree')
+
+  if (now === null) return unknown('git could not write the tree of the worktree')
+
+  if (before === now) return { hunks: new Map(), note: null }
+
+  const diff = await capture($, ['git', 'diff', '-U0', '--no-color', '--no-ext-diff', '--find-renames', '--src-prefix=a/', '--dst-prefix=b/', before, now], worktree)
+
+  return diff === null ? unknown(`git could not diff the reviewed tree ${before} against the worktree`) : { hunks: parseHunks(diff), note: null }
+}
+
 async function run($: EngineInterface, action: GateAction, input: Record<string, unknown>, worktree: string, repo: string): Promise<GateReply> {
   const branch = await branchOf($, worktree)
   const head = await headOf($, worktree)
@@ -191,18 +214,20 @@ async function run($: EngineInterface, action: GateAction, input: Record<string,
 
   if (typeof gate === 'string') return { ok: false, reason: gate }
 
-  const outcome = await step($, action, input, at, gate)
+  const isReviewed = gate === null || action === 'open' || action === 'verify'
+  const tree = isReviewed ? await reviewedTree($, worktree) : null
+  const movement: Movement = action === 'verify' && gate !== null ? await movementSince($, worktree, gate.tree, tree) : { hunks: new Map(), note: null }
+  const outcome = await step($, action, input, at, gate, movement.hunks)
 
   if (!outcome.ok) return outcome
 
-  const isReviewed = gate === null || action === 'open' || action === 'verify'
   const written: GateFile = {
     ...outcome.ledger,
-    version: 1,
+    version: RECORD_VERSION,
     branch,
     head: isReviewed ? head : gate.head,
     fingerprint: isReviewed ? print : gate.fingerprint,
-    tree: isReviewed ? await reviewedTree($, worktree) : gate.tree,
+    tree: isReviewed ? tree : gate.tree,
     at: new Date(await $.clock.now()).toISOString(),
   }
   const ledgerPath = `${dir}/${ledgerFileName(written.kind)}`
@@ -212,7 +237,7 @@ async function run($: EngineInterface, action: GateAction, input: Record<string,
   await writeRecordText($, worktree, branch, GATE_RECORD, body)
   await writeWhole($, ledgerPath, renderLedger(written))
 
-  return { ok: true, text: ledgerSummary(written, ledgerPath) }
+  return { ok: true, text: movement.note === null ? ledgerSummary(written, ledgerPath) : `${ledgerSummary(written, ledgerPath)}\n${movement.note}` }
 }
 
 /** The main worktree of a worktree's repository, which keys the mod's store, as the board lists it; the board is refreshed once when it does not list the worktree yet. Why it cannot be named, else. */

@@ -26,8 +26,9 @@ keeps the guardrails.
 
 **Asking the person**
 - Every decision the lead needs goes to Needs you through `ask_user`, and the person is
-  notified. Replies report and explain. The dialog (AskUserQuestion) stays for an urgent yes
-  or no, and for choosing between ways to build something shown side by side.
+  notified. Replies report and explain. The dialog (AskUserQuestion) is for when the person is in
+  the conversation: a small choice that follows from what they just said, such as filing an issue
+  for a gap they pointed out, or ways to build something shown side by side.
 - One section in `workflow:orchestrate` says how to ask. Every other skill of the plugin points
   to it, and none tells the lead to ask in a message or to "stop and ask" without saying where.
 - The rule is also a short section of the system prompt, so it holds before any skill is loaded
@@ -69,6 +70,15 @@ keeps the guardrails.
   they are made.
 - The Tasks tab, `run_tasks` and `task_done` read the registry: each task shows once, under the
   branch that owns it, and its implementer is sent to that branch's worktree.
+
+**Task status**
+- A task is `not-started`, `working`, `work-complete`, `reviewing`, `fixing` or `complete`. It is
+  complete only once the review gate of its branch passed, or its pull request merged.
+- The status is read from evidence, never stored or written by an agent: the tick, the running
+  agents and the gate. A tick in `plan.md` means work-complete: the lead verified its done-when.
+- A step may start when the steps it depends on are ticked. A task on another branch may start
+  only when the tasks it depends on are complete.
+- An implementer sent back to a step shows on that step, whatever the message to it names.
 
 **Stages**
 - Plan, Build, Ship, Green, Review and Merged show per branch and for the whole plan, read
@@ -164,6 +174,22 @@ branch, so a plan without the section reads as one stack of one branch:
 with its working directory set to the worktree, so the lead never needs `cd`. `approve` takes
 the person's answer from the mod's store, keyed by the digest of the text they were shown, the
 way `gate decide` already works. "Let the agent decide" never approves a plan.
+
+**Task status.** One pure function, `taskStatus(facts)` in `items/status.ts`, and every view and
+`run_tasks` use it. The first line that holds wins:
+
+| Status | When |
+|---|---|
+| `fixing` | the gate is `fixing` or `blocked` and one of its open rows is in the unit's files, or the unit's agent runs while the gate is open |
+| `reviewing` | a reviewer runs on the branch, or its gate is open |
+| `working` | not ticked, and the unit's agent or the agent of one of its steps runs |
+| `complete` | ticked, and the branch's last gate passed or its pull request merged |
+| `work-complete` | ticked |
+| `not-started` | none of these |
+
+The first two lines need a ticked unit. Ticking on a pass instead would change `plan.md` after the gate reviewed it, and `open_pr` would
+refuse, so the tick keeps its meaning and the gate adds the rest. What a unit waits for (`after T1`,
+`waiting on you (2)`, `blocked`) is a detail beside the status, not a status.
 
 **Plan commits.** The first stack carries the plan file. Committing it when a branch's last
 unit is ticked, and not right before the push, matters: a commit after the gate passed
@@ -266,14 +292,14 @@ code they describe.
 Every step is also done only when `claude plugin test plugins/workflow` passes. Each names the
 test file that proves it.
 
-- [ ] **T1 — Gate rows that match the work** (GENERAL-1, GENERAL-6, GENERAL-21) — done when: the
+- [x] **T1 — Gate rows that match the work** (GENERAL-1, GENERAL-6, GENERAL-21) — done when: the
   five Gate criteria each have a passing test
-  - [ ] **T1.1 — Contract: the new words** — tier: junior; files: `records.ts`,
+  - [x] **T1.1 — Contract: the new words** — tier: junior; files: `records.ts`,
     `tests/gate-model.test.ts`; adds: `Disposition` gains `'open'`, `ResultStatus` gains
     `'not-applicable'`, `FindingStatus = Exclude<ResultStatus, 'pass' | 'not-applicable'>`, and the
     matching entries in `DISPOSITIONS` and `STATUSES`; done when: a stored row with `open` and
     a result with `not-applicable` read back unchanged, and old records still read
-  - [ ] **T1.2 — Ledger rules and matching** — tier: standard; depends on: T1.1; files:
+  - [x] **T1.2 — Ledger rules and matching** — tier: standard; depends on: T1.1; files:
     `gate/model.ts`, `gate/open.ts`, `gate/decide.ts`, `gate/verify.ts`, `gate/tool.ts`, new
     `gate/match.ts`, `tests/gate-match.test.ts`, `tests/gate-verify.test.ts`,
     `tests/gate-decide.test.ts`, `tests/gate.test.tsx`; adds: `parseHunks(diff: string):
@@ -284,14 +310,14 @@ test file that proves it.
     when each is the only one; failing row starts `open`; `close` with an `open` row → refused,
     naming it; no rows, `open` then `close` → `pass`; done when: `gate-match` and the gate
     tests pass
-  - [ ] **T1.3 — Reviewers can say "does not apply"** — tier: junior; depends on: T1.1; files:
+  - [x] **T1.3 — Reviewers can say "does not apply"** — tier: junior; depends on: T1.1; files:
     `findings/model.ts`, `tests/findings.test.tsx`, `plugins/rules/agents/reviewer.md`,
     `plugins/rules/agents/security-reviewer.md`, `plugins/rust-core/agents/reviewer.md`,
     `skills/review/SKILL.md`, `skills/review/references/records.md`; `not-applicable` joins the
     report schema and counts as covered for `verify`. The agents' text says: use it for a rule with
     nothing to check in this change, and leave out a rule another reviewer owns; tests: a
     `not-applicable` result → no row, nothing in the work order; done when: `findings` passes
-  - [ ] **T1.4 — A dialog answer counts for its row** (GENERAL-7) — tier: standard; depends on:
+  - [x] **T1.4 — A dialog answer counts for its row** (GENERAL-7) — tier: standard; depends on:
     T1.1; files: new `gate/dialog.ts`, `gate/register.ts`, `skills/review-gate/SKILL.md`,
     `tests/gate-dialog.test.tsx`; a `tool.call` hook on `AskUserQuestion` finds questions that open
     with `Gate row <id> in <branch>` and settles the matching Needs you item through `settle` in
@@ -299,7 +325,7 @@ test file that proves it.
     call whose input already held `answers`; tests: answered → `decide` accepts; dismissed →
     still waiting; prefilled `answers` → still waiting; other branch → untouched; done when:
     `gate-dialog` passes
-  - [ ] **T1.5 — Show `open` rows** — tier: junior; depends on: T1.1; files: `gate/markdown.ts`,
+  - [x] **T1.5 — Show `open` rows** — tier: junior; depends on: T1.1; files: `gate/markdown.ts`,
     `view/review.tsx`, `view/shared.tsx`, `tests/gate-markdown.test.ts`; tests: two open and one
     fixed → the summary counts them apart; done when: `gate-markdown` passes
 - [ ] **T2 — Skills in two layers** (GENERAL-17, GENERAL-21) — depends on: T1; done when:
@@ -376,7 +402,7 @@ test file that proves it.
     `skills/orchestrate/SKILL.md`, `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`,
     `skills/watch-pr/SKILL.md`, `skills/review-gate/SKILL.md`; the section says: decisions go to
     `ask_user`, one call each, options with the recommended one first, context that stands alone;
-    when the dialog is right; a reply never ends on a question; nothing left to do → end the turn, the
+    the dialog instead when the person just raised the topic and the answer is a quick choice; a reply never ends on a question; nothing left to do → end the turn, the
     answer starts the next; without the mod, ask in the chat; done when: `grep -rniE
     'stop and ask|in one message|ask the user' skills` finds only lines that point to the section
   - [ ] **T4.2 — The standing instruction and the tool's own words** — tier: junior; files: new
@@ -398,7 +424,7 @@ test file that proves it.
     `tests/ready-to-ship.test.tsx`; adds: `rereadForge($)`, which waits for a running read and then
     starts its own; tests: a read begun before the pull request was opened is still running → after
     `open_pr` the item is gone; done when: `ready-to-ship` passes
-- [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17) — depends on: T4; done when: a plan
+- [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17; its PR closes #48) — depends on: T4; done when: a plan
   with three branches shows each task once, and `run_tasks` sends each unit to its own worktree
   - [ ] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
     `inbox/collect.ts`, `tests/local.test.tsx`, `tests/fixtures.ts`; adds: `BoardItem = { item:
@@ -406,16 +432,30 @@ test file that proves it.
     registered plan still finds one by its `**Branch:**` line, compared whole and outside fences;
     tests: `feat/x` does not find the plan of `feat/x-y`; open questions of a plan show once;
     done when: `local` passes
-  - [ ] **T5.2 — `run_tasks` and `task_done`** — tier: standard; depends on: T5.1; files:
-    `tasks/tool.ts`, `tasks/target.ts`, `tasks/brief.ts`, `tests/tasks-tool.test.tsx`,
-    `tests/tasks-paths.test.tsx`; with no `plan` given they use the session's plan; a unit runs in the
-    worktree of the branch that owns its task; a unit whose branch has no worktree yet → refused,
-    naming `work branch`; not approved → refused; the last tick of a branch in the first stack calls
-    `commitPlan`; done when: both test files pass
-  - [ ] **T5.3 — The Tasks tab** — tier: junior; depends on: T5.1; files: `view/tasks.tsx`,
-    `tests/tabs.test.tsx`; per plan: slug and count, then each stack's branches with their tasks;
-    another session's plan is dimmed under "Other sessions"; tests: those two; done when: `tabs`
-    passes
+  - [ ] **T5.2 — `run_tasks` and `task_done`** — tier: standard; depends on: T5.1, T5.4; files:
+    `tasks/tool.ts`, `tasks/waves.ts`, `tasks/target.ts`, `tasks/brief.ts`, `tests/tasks-tool.test.tsx`,
+    `tests/tasks-paths.test.tsx`, `tests/tasks-waves.test.ts`; with no `plan` given they use the
+    session's plan; a unit runs in the worktree of the branch that owns its task; a unit whose branch
+    has no worktree yet → refused, naming `work branch`; not approved → refused; a dependency on
+    another branch that is ticked but not complete → the unit waits, and the reply says for which
+    review; a dependency on the same branch needs only its tick; the last tick of a branch in the first
+    stack calls `commitPlan`; done when: the three test files pass
+  - [ ] **T5.3 — The Tasks tab** — tier: junior; depends on: T5.1, T5.4; files: `view/tasks.tsx`,
+    `tests/tabs.test.tsx`; per plan: slug and count of complete tasks, then each stack's branches with
+    their tasks; another session's plan is dimmed under "Other sessions"; each row ends with its
+    status from `taskStatus` and its details, marks `not-started` `○`, `working` `●`, `work-complete`
+    `◐`, `reviewing` `◎`, `fixing` `●`, `complete` `✓`; the agent's line shows under any unit whose
+    agent runs, ticked or not; the Review line counts branches whose gate passed; tests: one row per
+    status, the dimmed plan, and a ticked step whose agent runs; done when: `tabs` passes
+  - [ ] **T5.4 — Task status and resumed agents** (#48; GENERAL-6) — tier: standard; depends on: T5.1;
+    files: new `items/status.ts`, `runs.ts`, `register.tsx`, new `tests/items-status.test.ts`, new
+    `tests/runs.test.tsx`, `skills/orchestrate/SKILL.md`, `skills/plan-first/references/plan-format.md`;
+    adds: `TaskStatus`, `TaskFacts`, `taskStatus(facts: TaskFacts): TaskStatus`; an `agent.spawn` with
+    `resume` keeps the label and checkout of that agent's earlier run, also when the run was already
+    forgotten; the skills say what a tick means and when the next task may start; tests: each line of
+    the status table, and their order; a gate that passed and was opened again → `reviewing`; merged
+    with the gate records gone → `complete`; resume with a message naming only `T1` → still `T1.2`;
+    done when: `items-status` and `runs` pass
 - [ ] **T6 — Project config and the setup flow** (GENERAL-2, GENERAL-6, GENERAL-21) — depends on:
   T4; done when: `/work setup` in a test project ends with a file that `parseConfig` reads back
   - [ ] **T6.1 — Parser** — tier: junior; files: new `config/toml.ts`, `tests/config-toml.test.ts`;
@@ -485,3 +525,17 @@ test file that proves it.
 - [ ] **Review** — `workflow:review` passes on each branch of the stack
 
 ## Deviations
+- **T1:** `close` from `verifying` with rows still not addressed gives `blocked` instead of a refusal, so
+  a gate can end. `verify` runs even when git cannot diff the trees, with the older rule-and-file
+  matching. The row logic sits in `gate/follow.ts` and the diff parser in `gate/hunks.ts`.
+  `review.json` and `gate.json` are written as version 2, and version 1 is still read (decided in the
+  gate, F17). Pairing goes beyond "same text or within 3 lines": a `not-checked` finding keeps every
+  live row of its rule open, a row put aside stands for at most one finding, and a resolved row takes
+  a manual line that comes again. `close` is refused on a gate without rows once the review holds a
+  finding. `tests/gate-follow.test.ts` samples small ledgers against small reviews. The review still
+  found cases where a new finding is paired with the wrong row; the person deferred them to #50.
+- **T5.4** is new (#48): while T1 was being reworked after its review, the Tasks tab showed no active
+  work. The person then asked for more statuses, with a task complete only once its review passed,
+  and chose that the next task in the stack waits for that. T5.2 and T5.3 changed to match.
+- **T4.1:** the person moved the line between the dialog and Needs you: the dialog is for a quick
+  choice on what they are talking about, not only for something urgent.

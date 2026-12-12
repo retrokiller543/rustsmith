@@ -5,7 +5,7 @@ import { readDecisions } from './decisions'
 import { capture, captureLine, isRecord, parseJson, readJson, recordsDir } from './record-files'
 
 /** How one rule or tool finding of a review came out. */
-export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked'
+export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked' | 'not-applicable'
 
 /** One line of a review: a rule or tool finding and where it points. */
 export type ReviewResult = {
@@ -33,10 +33,10 @@ export type ReviewRecord = {
 export type GateState = 'ledger' | 'fixing' | 'verifying' | 'pass' | 'blocked'
 
 /** How a review result that did not pass came out: what a gate row is opened from. */
-export type FindingStatus = Exclude<ResultStatus, 'pass'>
+export type FindingStatus = Exclude<ResultStatus, 'pass' | 'not-applicable'>
 
-/** What became of a gate row: waiting on the person, fixed (incorporated on plans), deferred or rejected. */
-export type Disposition = 'needs-decision' | 'fixed' | 'incorporated' | 'deferred' | 'rejected'
+/** What became of a gate row: still open, waiting on the person, fixed (incorporated on plans), deferred or rejected. */
+export type Disposition = 'needs-decision' | 'fixed' | 'incorporated' | 'deferred' | 'rejected' | 'open'
 
 /** What the verifying review found of a fixed or incorporated row. */
 export type Verification = 'resolved' | 'partially-resolved' | 'not-addressed'
@@ -81,9 +81,23 @@ export type Records = {
   decisions: Decision[]
 }
 
-export const STATUSES: readonly ResultStatus[] = ['fail', 'manual', 'pass', 'not-checked']
+export const STATUSES: readonly ResultStatus[] = ['fail', 'manual', 'pass', 'not-checked', 'not-applicable']
 export const FINDING_STATUSES: readonly FindingStatus[] = ['fail', 'manual', 'not-checked']
-export const DISPOSITIONS: readonly Disposition[] = ['fixed', 'incorporated', 'deferred', 'rejected', 'needs-decision']
+
+/** The version of `review.json` and `gate.json` as written now: version 2 adds the `open` disposition and the `not-applicable` status, which a version 1 mod would misread. */
+export const RECORD_VERSION = 2
+
+/** Whether a `review.json` or `gate.json` is of a version this mod reads: the one it writes and version 1, which it still reads as it always did. */
+export function isReadableVersion(version: unknown): boolean {
+  return version === 1 || version === RECORD_VERSION
+}
+
+/** Whether a result status is one a gate has to account for: neither `pass` nor `not-applicable`. */
+export function isFindingStatus(status: ResultStatus): status is FindingStatus {
+  return FINDING_STATUSES.some(candidate => candidate === status)
+}
+
+export const DISPOSITIONS: readonly Disposition[] = ['fixed', 'incorporated', 'deferred', 'rejected', 'needs-decision', 'open']
 export const VERIFICATIONS: readonly Verification[] = ['resolved', 'partially-resolved', 'not-addressed']
 const VERDICTS: readonly ReviewRecord['verdict'][] = ['clear', 'failing', 'empty']
 const GATE_STATES: readonly GateState[] = ['ledger', 'fixing', 'verifying', 'pass', 'blocked']
@@ -115,7 +129,7 @@ export function readResult(raw: unknown): ReviewResult | null {
 export function parseReview(raw: unknown): ReviewRecord | null {
   const verdict = isRecord(raw) ? oneOf(raw.verdict, VERDICTS) : null
 
-  if (!isRecord(raw) || verdict === null || raw.version !== 1) return null
+  if (!isRecord(raw) || verdict === null || !isReadableVersion(raw.version)) return null
 
   const results = Array.isArray(raw.results) ? raw.results.map(readResult).filter(result => result !== null) : []
   const tools = Array.isArray(raw.tools) ? raw.tools.filter(isRecord) : []
@@ -151,7 +165,7 @@ function readRow(raw: unknown): GateRow | null {
 export function parseGate(raw: unknown): GateRecord | null {
   const state = isRecord(raw) ? oneOf(raw.state, GATE_STATES) : null
 
-  if (!isRecord(raw) || state === null || raw.version !== 1) return null
+  if (!isRecord(raw) || state === null || !isReadableVersion(raw.version)) return null
 
   return {
     head: text(raw.head),

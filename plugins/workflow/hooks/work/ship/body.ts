@@ -7,12 +7,13 @@ import { blockText, bodyText, safeLine } from './model'
 
 const RULE_ID = /^([A-Z][A-Z0-9]*)-\d+$/
 const PROJECT_ID = /^P\d+$/
-const RESULT_LABELS: [ResultStatus, string][] = [
-  ['pass', 'pass'],
-  ['fail', 'fail'],
-  ['manual', 'manual'],
-  ['not-checked', 'not checked'],
-]
+const RESULT_LABELS: Record<ResultStatus, string> = {
+  pass: 'pass',
+  fail: 'fail',
+  manual: 'manual',
+  'not-checked': 'not checked',
+  'not-applicable': 'not applicable',
+}
 
 export function buildBody(facts: BodyFacts): string {
   const { input, tools, results, isReviewCurrent, rows, lines, isIntoDefault } = facts
@@ -94,7 +95,7 @@ function reviewLines(results: ReviewResult[]): string[] {
   }
 
   const counts = countsText(
-    RESULT_LABELS.map(([status, label]): [string, number] => [
+    Object.entries(RESULT_LABELS).map(([status, label]): [string, number] => [
       label,
       results.filter(result => result.status === status).length,
     ]),

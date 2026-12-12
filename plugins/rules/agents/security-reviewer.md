@@ -37,8 +37,8 @@ asking the user.
 ## Report
 
 When the `mcp__workflow__report_findings` tool is available, call it once with every rule you
-checked: `id`, `status` (`fail`, `pass`, `not-checked`), `file`, `line`, `summary` (one line of at most 60 characters naming the problem alone) and `text`
-(for a FAIL: the path the input takes and the concrete fix). The mod records the review and
+checked: `id`, `status` (`fail`, `pass`, `not-checked`, `not-applicable`), `file`, `line`, `summary` (one line of at most 60 characters naming the problem alone) and `text`
+(for a FAIL: the path the input takes and the concrete fix). Use `not-applicable` for a rule with nothing to check in this change. Leave out a rule another reviewer owns. The mod records the review and
 hands the orchestrator what to fix, so end with one short line and nothing else.
 
 Without the tool, write one line per rule you checked, then the rules you skipped as not

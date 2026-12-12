@@ -51,7 +51,7 @@ function deferred(reason: string): NonNullable<ShipFacts['gate']>['rows'][number
 }
 
 function reviewWith(tool: NonNullable<ShipFacts['review']>['tools'][number]): ShipFacts['review'] {
-  return { version: 1, branch: 'feat/42-tz', head: 'abc', fingerprint: 'f', at: '', scope: 'working tree', verdict: 'clear', results: [], tools: [tool] }
+  return { version: 2, branch: 'feat/42-tz', head: 'abc', fingerprint: 'f', at: '', scope: 'working tree', verdict: 'clear', results: [], tools: [tool] }
 }
 
 function pull(number: number, state: PullRequest['state'], branch = 'feat/42-tz'): BranchPullRequest {

@@ -50,7 +50,7 @@ export async function registerInboxTools($: EngineInterface) {
   await $.tool.register({
     name: REPORT_TOOL,
     description:
-      'Report a review: every rule or tool finding with its status (fail, manual, pass, not-checked), file, line and text. The mod records it in the worktree, sends manual findings to the person, and hands the orchestrator a list of what to fix. Call it once with all your findings.',
+      'Report a review: every rule or tool finding with its status (fail, manual, pass, not-checked, not-applicable), file, line and text. The mod records it in the worktree, sends manual findings to the person, and hands the orchestrator a list of what to fix. Call it once with all your findings.',
     inputSchema: REPORT_SCHEMA,
   })
 }

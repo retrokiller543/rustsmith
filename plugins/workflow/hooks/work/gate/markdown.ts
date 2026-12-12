@@ -1,5 +1,5 @@
 import { oneLine } from '../one-line'
-import { DISPOSITIONS, type GateRow } from '../records'
+import { DISPOSITIONS, type Disposition, type GateRow } from '../records'
 import type { GateFile, Ledger } from './model'
 
 /** The file a gate's ledger is written to in the worktree's records directory. */
@@ -7,9 +7,11 @@ export function ledgerFileName(kind: Ledger['kind']): string {
   return kind === 'code' ? 'review-findings.md' : 'plan-review-findings.md'
 }
 
-/** The counts of the rows by disposition, the non-zero ones only, joined by a middle dot. */
+/** The counts of the rows by disposition, the non-zero ones only, joined by a middle dot; open rows come first. */
 function countsLine(rows: readonly GateRow[]): string {
-  return DISPOSITIONS.flatMap(disposition => {
+  const order: readonly Disposition[] = ['open', ...DISPOSITIONS.filter(disposition => disposition !== 'open')]
+
+  return order.flatMap(disposition => {
     const count = rows.filter(row => row.disposition === disposition).length
 
     if (count === 0) return []

@@ -177,3 +177,9 @@ test('the ask names the repository, and for Forgejo the login', () => {
   expect(forgejo.startsWith('Open a draft pull request on Forgejo (git.example.com/me/app, tea login cb):')).toBe(true)
   expect(forgejo).toContain('Title: WIP: feat(x): y')
 })
+
+test('a review whose results all do not apply is counted as such', () => {
+  const results = [{ id: 'RUST-1', by: 'r', status: 'not-applicable' as const, file: null, line: null, summary: '', text: '' }]
+
+  expect(buildBody(facts({ results }))).toContain('- Review: 1 not applicable (rules reviewed: RUST)')
+})

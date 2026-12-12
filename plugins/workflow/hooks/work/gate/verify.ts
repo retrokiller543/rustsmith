@@ -1,5 +1,7 @@
 import { VERIFICATIONS, type GateRow, type Verification } from '../records'
-import { choices, closedRefusal, missingRow, newRow, sameFinding, type GateFinding, type GateStep, type Ledger, type Verdict } from './model'
+import { followRows } from './follow'
+import type { Hunk } from './hunks'
+import { choices, closedRefusal, isPutAside, missingRow, newRow, type GateFinding, type GateStep, type Ledger, type Verdict } from './model'
 
 /** The number of a row id such as F3, or 0 when the id is not of that form. */
 function numberOf(id: string): number {
@@ -8,23 +10,16 @@ function numberOf(id: string): number {
   return match === null ? 0 : Number(match[1])
 }
 
-/** Whether a new review still reports a row's finding: the same rule and file failing or not checked, whatever the row's own status, since a rule that was not checked shows nothing fixed. A manual line never keeps a row open, since a `[manual]` rule is reported manual on every review. */
-function isStillFound(row: GateRow, findings: readonly GateFinding[]): boolean {
-  return findings.some(
-    finding => finding.rule !== null && sameFinding(row, finding.rule, finding.file) && (finding.status === 'fail' || finding.status === 'not-checked'),
-  )
-}
-
 /** The rules of open rows that a review reports nowhere, in any status or file, sorted and each once: rows the review cannot tell resolved. */
 function uncovered(rows: readonly GateRow[], findings: readonly GateFinding[], passed: readonly string[]): string[] {
   const covered = new Set([...passed, ...findings.flatMap(finding => (finding.rule === null ? [] : [finding.rule]))])
-  const open = rows.filter(row => row.disposition !== 'deferred' && row.disposition !== 'rejected')
+  const open = rows.filter(row => !isPutAside(row))
 
   return [...new Set(open.flatMap(row => (row.rule === null || covered.has(row.rule) ? [] : [row.rule])))].sort()
 }
 
-/** Checks the ledger's rows against a fresh review, given as the findings it did not pass and the rules it passed, and the verdicts given for rows without a rule. Refused while the review leaves out the rule of an open row. */
-export function verify(ledger: Ledger, findings: readonly GateFinding[], passed: readonly string[], verdicts: readonly Verdict[]): GateStep {
+/** Checks the ledger's rows against a fresh review, given as the findings it did not pass and the rules it passed, and the verdicts given for rows without a rule. A row stands for the finding that `matchRows` pairs it with, using the hunks between the reviewed tree and the new one, so a finding that moved with its code is the same row and the same rule and file at another place is a new one; a row with no such finding is resolved unless a finding could be it (`followRows`). With hunks null, the movement is unknown and a row stays not-addressed while any finding of its rule and file fails. A resolved row that was `open` becomes fixed (incorporated on a plan gate). A row that already verified resolved is matched again, but only a `manual` finding can stand for it, and it stays resolved. Refused while the review leaves out the rule of an open row. */
+export function verify(ledger: Ledger, findings: readonly GateFinding[], passed: readonly string[], verdicts: readonly Verdict[], hunks: ReadonlyMap<string, readonly Hunk[]> | null = new Map()): GateStep {
   const closed = closedRefusal(ledger.state)
   const verdictOf = new Map<string, Verification>()
   const missing = uncovered(ledger.rows, findings, passed)
@@ -57,22 +52,14 @@ export function verify(ledger: Ledger, findings: readonly GateFinding[], passed:
     return { ok: false, reason: `The review does not cover ${missing.join(', ')}; run the reviewers that own them, then call verify again.` }
   }
 
-  const rows: GateRow[] = ledger.rows.map(row => {
-    if (row.disposition === 'deferred' || row.disposition === 'rejected') return row
-
-    if (row.rule !== null) return { ...row, verification: isStillFound(row, findings) ? 'not-addressed' : 'resolved' }
-
-    return { ...row, verification: verdictOf.get(row.id) ?? row.verification }
-  })
+  const followed = followRows(ledger, findings, hunks, verdictOf)
+  const rows = [...followed.rows]
   let next = Math.max(0, ...ledger.rows.map(row => numberOf(row.id))) + 1
 
-  for (const finding of findings) {
-    const rule = finding.rule
-    const isKnown = rule !== null && ledger.rows.some(row => sameFinding(row, rule, finding.file))
+  for (const [index, finding] of findings.entries()) {
+    if (followed.consumed.has(index)) continue
 
-    if (isKnown) continue
-
-    rows.push(newRow(`F${next}`, finding, ledger.kind))
+    rows.push(newRow(`F${next}`, finding))
     next += 1
   }
 

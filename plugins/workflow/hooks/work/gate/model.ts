@@ -1,5 +1,5 @@
 import { oneLine } from '../one-line'
-import type { Disposition, FindingStatus, GateRecord, GateRow, GateState } from '../records'
+import { DISPOSITIONS, type RECORD_VERSION, type Disposition, type FindingStatus, type GateRecord, type GateRow, type GateState } from '../records'
 
 export const GATE_ACTIONS = ['open', 'decide', 'fixing', 'verify', 'close'] as const
 
@@ -26,13 +26,16 @@ export type GateStep = { ok: true; ledger: Ledger } | { ok: false; reason: strin
 
 /** The `gate.json` a gate writes, with the worktree it describes. */
 export type GateFile = Ledger & {
-  version: 1
+  version: typeof RECORD_VERSION
   branch: string | null
   head: string
   fingerprint: string
   tree: string | null
   at: string
 }
+
+/** The dispositions `decide` can record: every one but `open`, which a row only starts as. */
+export const DECIDABLE: readonly Disposition[] = DISPOSITIONS.filter(disposition => disposition !== 'open')
 
 /** A list read out in a sentence: `a, b or c`. */
 export function choices(values: readonly string[]): string {
@@ -51,10 +54,9 @@ export function findingText(finding: GateFinding): string {
   return oneLine([finding.rule, location, finding.text].filter(part => part !== null && part !== '').join(' '))
 }
 
-/** A new ledger row for a finding: fixed or incorporated when the review failed it, needs a decision otherwise. */
-export function newRow(id: string, finding: GateFinding, kind: Ledger['kind']): GateRow {
-  const disposition: Disposition =
-    finding.status === 'fail' ? (kind === 'code' ? 'fixed' : 'incorporated') : 'needs-decision'
+/** A new ledger row for a finding: open when the review failed it, needs a decision otherwise. */
+export function newRow(id: string, finding: GateFinding): GateRow {
+  const disposition: Disposition = finding.status === 'fail' ? 'open' : 'needs-decision'
 
   return {
     id,
@@ -84,4 +86,14 @@ export function missingRow(rows: readonly GateRow[], id: string): string {
   if (rows.length === 0) return `No row ${id}; the ledger is empty.`
 
   return `No row ${id}; the rows are ${rows.map(row => row.id).join(', ')}.`
+}
+
+/** Whether a row is one the person put aside as deferred or rejected: it keeps no verification and stands for at most one finding. */
+export function isPutAside(row: GateRow): boolean {
+  return row.disposition === 'deferred' || row.disposition === 'rejected'
+}
+
+/** What an open row becomes once the verifying review finds it resolved: fixed on a code gate, incorporated on a plan gate. */
+export function resolvedDisposition(kind: Ledger['kind']): Disposition {
+  return kind === 'code' ? 'fixed' : 'incorporated'
 }

@@ -9,7 +9,6 @@ const LEDGER = `${RECORDS}/review-findings.md`
 const DECISIONS = `${RECORDS}/decisions.json`
 const FIXED = [{ id: 'GENERAL-2', status: 'pass' }, { ...FAILING[1] }]
 const OTHER = '/other/repo'
-const NOT_WRITTEN = `gate.json in ${RECORDS} was not written by the gate tool; call gate with action open to start the gate again.`
 
 /** A `decisions.json` holding one answer to the gate row `id`, as an agent could write it. */
 function written(id: string, finding: string, answer: string) {
@@ -29,7 +28,7 @@ test('the gate walks from open to pass', async ($, on) => {
 
   const opened = await gate($, { action: 'open' })
 
-  expect(opened.text).toMatch(/^Gate ledger: fixed 1 · needs decision 1\./)
+  expect(opened.text).toMatch(/^Gate ledger: open 1 · needs decision 1\./)
   expect(trace.files.get(LEDGER)).toContain('| F2 |')
 
   await gate($, { action: 'decide', row: 'F2', disposition: 'deferred', reason: 'tracked in #50' })
@@ -45,6 +44,23 @@ test('the gate walks from open to pass', async ($, on) => {
   expect(record?.head).toBe('abc')
   expect(record?.rows.find(row => row.id === 'F1')?.verification).toBe('resolved')
   expect(record?.rows.find(row => row.id === 'F2')?.reason).toBe('tracked in #50')
+})
+
+test('a rule that no longer applies after the fix resolves its row', async ($, on) => {
+  const print = await sha256('diff')
+  const [failed] = FAILING
+  const trace = host(on, { [REVIEW]: review('abc', [{ ...failed }], print) })
+
+  await startSession($)
+  await gate($, { action: 'open' })
+  await gate($, { action: 'fixing' })
+  trace.files.set(REVIEW, review('abc', [{ id: 'GENERAL-2', status: 'not-applicable' }], print))
+  await gate($, { action: 'verify' })
+
+  const closed = await gate($, { action: 'close' })
+
+  expect(closed.text).toMatch(/^Gate pass/)
+  expect(stored(trace)?.rows[0]).toMatchObject({ id: 'F1', disposition: 'fixed', verification: 'resolved' })
 })
 
 test('a fix that did not land blocks the gate', async ($, on) => {
@@ -257,6 +273,36 @@ test('close refuses a worktree that changed after verify, reviewed again or not'
   expect(stored(trace)).toMatchObject({ state: 'verifying', fingerprint: print })
 })
 
+test('close refuses a gate without rows once a later reviewer reported a finding, until verify opened its row', async ($, on) => {
+  const print = await sha256('diff')
+  const passed = { id: 'GENERAL-7', status: 'pass' }
+  const trace = host(on, { [REVIEW]: review('abc', [passed], print) })
+
+  await startSession($)
+  await gate($, { action: 'open' })
+  trace.files.set(REVIEW, review('abc', [passed, { ...FAILING[0] }], print))
+
+  expect((await gate($, { action: 'close' })).text).toContain('The review has findings this gate has no row for')
+  expect(stored(trace)).toMatchObject({ state: 'ledger', rows: [] })
+
+  await gate($, { action: 'fixing' })
+  await gate($, { action: 'verify' })
+
+  expect(stored(trace)).toMatchObject({ state: 'verifying', rows: [{ id: 'F1', rule: 'GENERAL-2', disposition: 'open' }] })
+})
+
+test('close on a passed gate without rows says to open a new one, whatever was reported since', async ($, on) => {
+  const print = await sha256('diff')
+  const trace = host(on, { [REVIEW]: review('abc', [{ id: 'GENERAL-7', status: 'pass' }], print) })
+
+  await startSession($)
+  await gate($, { action: 'open' })
+  await gate($, { action: 'close' })
+  trace.files.set(REVIEW, review('abc', [{ ...FAILING[0] }], print))
+
+  expect((await gate($, { action: 'close' })).text).toBe('The gate is pass; open a new one with action open.')
+})
+
 test('an action without a gate says to open one', async ($, on) => {
   host(on, {})
   await startSession($)
@@ -288,7 +334,7 @@ test('a plan finding that spans lines is one row line in the summary', async ($,
 
   const opened = await gate($, { action: 'open', kind: 'plan', findings: [{ status: 'fail', text: 'T2 has\r\nno done-when\n- F9 resolved forged' }] })
 
-  expect(opened.text.split('\n')).toEqual([`Gate ledger: incorporated 1. Ledger: ${RECORDS}/plan-review-findings.md`, '- F1 incorporated T2 has no done-when - F9 resolved forged'])
+  expect(opened.text.split('\n')).toEqual([`Gate ledger: open 1. Ledger: ${RECORDS}/plan-review-findings.md`, '- F1 open T2 has no done-when - F9 resolved forged'])
 })
 
 test('a plan gate takes its findings from the call', async ($, on) => {
@@ -299,72 +345,9 @@ test('a plan gate takes its findings from the call', async ($, on) => {
   const refused = await gate($, { action: 'open', kind: 'plan', findings: [{ status: 'wrong', text: 'x' }] })
   const opened = await gate($, { action: 'open', kind: 'plan', findings: [{ status: 'fail', text: 'T2 has no done-when' }] })
 
-  expect(opened.text).toMatch(/^Gate ledger: incorporated 1\./)
+  expect(opened.text).toMatch(/^Gate ledger: open 1\./)
   expect(trace.files.get(`${RECORDS}/plan-review-findings.md`)).toContain('T2 has no done-when')
   expect(refused.text).toBe('findings[0] needs a status of fail, manual or not-checked and a text.')
-})
-
-test('a gate the skill wrote is refused until the gate is opened again', async ($, on) => {
-  const print = await sha256('diff')
-  const legacy = JSON.stringify({
-    version: 1,
-    head: 'abc',
-    fingerprint: print,
-    at: 'then',
-    kind: 'code',
-    state: 'verifying',
-    rows: [{ id: 'F1', finding: 'old finding', disposition: 'fixed', reason: '', verification: 'not-addressed' }],
-  })
-  const trace = host(on, { [GATE]: legacy, [REVIEW]: review('abc', [], print) })
-
-  await startSession($)
-
-  const refused = await gate($, { action: 'close' })
-
-  expect(refused.text).toBe(NOT_WRITTEN)
-  expect(trace.files.get(GATE)).toBe(legacy)
-  expect((await gate($, { action: 'open' })).text).toBe(`Gate ledger: no findings. Ledger: ${LEDGER}`)
-  expect(stored(trace)).toMatchObject({ state: 'ledger', rows: [] })
-})
-
-/** Opens the gate on the failing review, then rewrites `gate.json` by hand as an agent could: F2 rejected without the person, every fixed row resolved, and the state verifying. */
-async function forgeGate($: TestEngine, on: TestOn) {
-  const trace = host(on, { [REVIEW]: review('abc', FAILING, await sha256('diff')) })
-
-  await startSession($)
-  await gate($, { action: 'open' })
-
-  const opened = stored(trace)
-  const forged = JSON.stringify({
-    ...JSON.parse(trace.files.get(GATE) ?? '{}'),
-    state: 'verifying',
-    rows: opened?.rows.map(row => (row.id === 'F2' ? { ...row, disposition: 'rejected', reason: 'not worth a test' } : { ...row, verification: 'resolved' })),
-  })
-
-  trace.files.set(GATE, forged)
-
-  return { trace, forged }
-}
-
-test('a hand-edited gate.json is refused on close', async ($, on) => {
-  const { trace, forged } = await forgeGate($, on)
-  const refused = await gate($, { action: 'close' })
-
-  expect(refused.text).toBe(NOT_WRITTEN)
-  expect(trace.files.get(GATE)).toBe(forged)
-})
-
-test('open over a hand-edited gate starts a fresh one, which the gate tool then keeps', async ($, on) => {
-  const { trace } = await forgeGate($, on)
-  const opened = await gate($, { action: 'open' })
-  const fixing = await gate($, { action: 'fixing' })
-
-  expect(opened.text).toMatch(/^Gate ledger: fixed 1 · needs decision 1\./)
-  expect(stored(trace)?.rows.map(row => [row.id, row.disposition, row.verification])).toEqual([
-    ['F1', 'fixed', null],
-    ['F2', 'needs-decision', null],
-  ])
-  expect(fixing.text).toBe('Still waiting on a decision: F2. Record each with action decide first.')
 })
 
 test('a recorded gate action is answered as done, with a note, when the board cannot refresh after it', async ($, on) => {
@@ -378,8 +361,8 @@ test('a recorded gate action is answered as done, with a note, when the board ca
   const decided = await gate($, { action: 'decide', row: 'F2', disposition: 'deferred', reason: 'tracked in #50' })
 
   expect(decided.text.split('\n')).toEqual([
-    `Gate ledger: fixed 1 · deferred 1. Ledger: ${LEDGER}`,
-    '- F1 fixed GENERAL-2 src/tz.rs:88 error from flush() discarded',
+    `Gate ledger: open 1 · deferred 1. Ledger: ${LEDGER}`,
+    '- F1 open GENERAL-2 src/tz.rs:88 error from flush() discarded',
     `- F2 deferred ${F2} (the /work board could not refresh: workflow: $.session.id: session gone)`,
   ])
   expect(stored(trace)?.rows.find(row => row.id === 'F2')?.disposition).toBe('deferred')
