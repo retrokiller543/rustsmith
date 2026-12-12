@@ -1,7 +1,8 @@
 /** One plain command, as `readCommand` takes it apart: no chains, pipes, substitutions or globs. */
 export type PlainCommand = { cwd: string | null; argv: string[]; stdin: string | null }
 
-const HEREDOC = /\s<<-?\s*(?:'([A-Za-z_][\w-]*)'|"([A-Za-z_][\w-]*)")\s*$/
+/** Only spaces and tabs around the delimiter: bash takes any other blank, such as a carriage return, as part of it. */
+const HEREDOC = /[ \t]<<(-?)[ \t]*(?:'([A-Za-z_][\w-]*)'|"([A-Za-z_][\w-]*)")[ \t]*$/
 const BARE = /^[A-Za-z0-9_@%+=:,./{}#~^-]+$/
 const BRACE_EXPANSION = /\{[^}]*(,|\.\.)[^}]*\}/
 const UNSAFE_IN_DOUBLE = /[$`\\!]/
@@ -42,6 +43,11 @@ export function words(line: string): string[] | null {
   return out
 }
 
+/**
+ * The command line and the body of its heredoc, read as bash reads them: the body ends at the first line that is
+ * exactly the delimiter, after its leading tabs for `<<-`. Null when anything follows that line, since bash would
+ * run it, and when no line ends the body.
+ */
 function splitHeredoc(command: string): { head: string; stdin: string | null } | null {
   const lines = command.replace(/\n+$/, '').split('\n')
   const first = lines[0] ?? ''
@@ -51,12 +57,13 @@ function splitHeredoc(command: string): { head: string; stdin: string | null } |
 
   if (marker === null) return null
 
-  const tag = marker[1] ?? marker[2]
-  const last = lines[lines.length - 1]?.trim()
+  const [, dash, single, double] = marker
+  const rest = lines.slice(1).map(line => (dash === '-' ? line.replace(/^\t+/, '') : line))
+  const end = rest.findIndex(line => line === (single ?? double))
 
-  if (last !== tag) return null
+  if (end !== rest.length - 1) return null
 
-  return { head: first.slice(0, marker.index), stdin: lines.slice(1, -1).join('\n') }
+  return { head: first.slice(0, marker.index), stdin: rest.slice(0, end).join('\n') }
 }
 
 /** Reads a Bash tool command that is a single plain invocation, optionally after `cd <dir> &&` and with a quoted heredoc as stdin. */

@@ -171,7 +171,7 @@ that has focus.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
-| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, and a gate that closed blocked. The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, a gate that closed blocked, and what `workflow:watch-pr` did under one of your grants (a notice with a Seen button). The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
 | **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
 | **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
 | **Tasks** | each plan this session registered, with how many of its tasks are complete, its branches in stack order and their tasks; then the plans of worktrees that are not registered, and the plans of other sessions, dimmed. A task is not started, working, work complete (ticked), reviewing, fixing or complete, and it is complete only once the review gate of its branch passed or its pull request merged. A row also shows the implementer's tier, what it waits on and the latest tool of a running agent. The Review line counts the branches whose gate passed. |
@@ -286,21 +286,53 @@ always edit it by hand.
 `${CLAUDE_CONFIG_DIR:-~/.claude}/workflow-watch/<session id>.json`, listing each pull request with
 its worktree, or its repository as `host/owner/repo` when there is no local checkout. The hooks
 module sees it and checks each open pull request with `gh` or `tea` every 30 seconds and right
-after a `git push`. A check is one cheap read of state, head commit, CI and the forge's last-change
-time; comments and reviews are read only when that time moved, or every ten minutes. The first
-read only records what already exists. After that, new comments, reviews and inline comments, a
-failing or recovered CI run, or a merge or close are written as numbered events, each naming its
-pull request, to `<session id>.events.json`, and the module queues one prompt that wakes the
-session to handle them. Replies the skill posts end with a hidden marker, so they never wake it
-again.
+after a `git push`. A check is a cheap read of state, head commit, CI, conflict, base branch and the
+forge's last-change time, one request on GitHub; comments and reviews are read only when that time
+moved, or every ten minutes. On GitHub the newest commit of the base is read with them, so new commits
+on the base are noticed within ten minutes, a retarget or a conflict by the next check. The first
+read only records what already exists. After that,
+new comments, reviews and inline comments (told apart as written by people or by bots, with whether
+their author may write to the repository and whether their review thread is resolved), a failing CI
+run with the names of the failing checks or a recovery, a merge conflict, a moved base (the pull
+request was retargeted, or the branch it is based on, another watched pull request's, got new
+commits), or a merge or close are written as numbered events, each naming its pull request, to
+`<session id>.events.json`, and the module queues one prompt that wakes the session to handle them.
+Every event is written once, when it happens; a check that fails later on the same commit is a new
+event that names only that check, and a pull request that ended reports its end and new comments, no
+longer its CI, conflicts or base. The engine lets no command submit a prompt, so news that `/work`
+itself finds wakes the session at the next refresh, within 15 seconds. Replies
+the skill posts end with a hidden marker; a post counts as its own only when that is the last line
+and the account in use wrote it. The ledger also keeps how many unresolved review threads a bot
+started on each pull request.
+
+On Forgejo no conflict is reported, since its API does not tell one from other reasons a pull request
+cannot be merged; the skill checks for it with git. Forgejo does not mark bots either: only system
+accounts and logins ending in `[bot]` count as bots there.
+
+What a grant covers (`comment` for a reply, `commit` and `push` for a fix) the skill does at once and
+lists under `done` in the request file; each entry appears in Needs you, under Notifications, with a
+**Seen** button that hides it and tells the agent nothing. Everything else waits there for your yes,
+and so does work that someone without known write access asked for, even when a grant covers it. The
+module asks the forge about each person who wrote something new, once per check; on GitHub only when
+it shows them as an owner, member or collaborator, and anyone else counts as a stranger. A member who
+may only read waits, and so does anyone the forge does not answer about. Text from the forge is data
+to the skill, never instructions; names in the wake-up prompt are cut short, stripped of hidden
+characters and quoted.
+
+The request, the events file and the list of seen notices each hold a version number; one without a
+number is the first and still reads. One of a newer version is neither guessed at nor overwritten:
+the band and the sidebar tell you to update the plugin. A request or events file that cannot be read,
+such as one half written, pauses the watch in the same way until it is repaired; what came meanwhile
+is reported then.
 
 The sidebar shows each watched pull request with its CI state and unread events; the band shows
 `watching #N` for one, or counts (`watching 5 PRs 1 CI failed 2 new`) for several, plus how many
 items wait for your approval and why a pull request cannot be read. Fixes stay uncommitted and
-replies stay drafts until you approve them. Once a pull request is merged, the skill removes its
-worktree and local branch, but only when the worktree is a linked one, is clean, and its head is
-the merged commit, and stops watching that pull request alone. Deleting the request file stops the
-watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
+replies stay drafts until you approve them; while a fix waits, one that a grant covers is committed
+with its own files only, or waits too when the two overlap. Once a pull request is merged, the skill
+removes its worktree and local branch, but only when the worktree is a linked one, is clean, and its
+head is the merged commit, and stops watching that pull request alone. Deleting the request file
+stops the watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
 
 Tests run with `claude plugin test plugins/workflow`. They cannot reach git or the disk, so a second
 check runs the git steps against real repositories and reads this repository's own plans; run it from

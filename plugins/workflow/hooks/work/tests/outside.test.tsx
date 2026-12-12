@@ -5,6 +5,7 @@ import { parseRepo } from '../origin'
 import type { Reply } from './fixtures'
 import { BRANCH, fakeHost, LEDGER, REQUEST, ROOT, TREE } from './fixtures'
 import { mountBand, openSidebar, startSession } from './session-kit'
+import { TIP, tip } from './watch-kit'
 
 const PARENT = '/work'
 const LIB = '/work/lib'
@@ -38,6 +39,7 @@ const WATCH_READS: Record<string, Reply> = {
   'gh pr view 12 --repo github.com/acme/app': {
     stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'b2', checks: ['SUCCESS'] }),
   },
+  [TIP]: tip('m1'),
   'gh api --hostname github.com --paginate --slurp repos/acme/app/': { stdout: '[[]]' },
 }
 const REQUEST_IN_TREE = JSON.stringify({ number: 12, branch: BRANCH, worktree: TREE, handledThrough: 0, pending: [] })

@@ -11,9 +11,10 @@ import { splitQuestion } from '../plan'
 import type { ReviewResult } from '../records'
 import type { Checkout } from '../state'
 import { board } from '../state'
+import { doneKey } from '../watch/model'
 
-/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, or a gate that closed blocked. */
-export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'blocked'
+/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, a gate that closed blocked, or something the lead did under a grant. */
+export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'blocked' | 'done'
 
 /** What one decision is about: its key, the rule or row id, the file or finding, and the question asked. */
 export type Subject = { key: string; id: string; subject: string; question: string }
@@ -44,7 +45,7 @@ export type InboxItem = {
   approves?: ReadyPlan
 }
 
-const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'approval', 'decision', 'manual', 'plan', 'blocked']
+const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'approval', 'decision', 'manual', 'plan', 'blocked', 'done']
 const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   question: [],
   manual: ['fix it', 'ignore'],
@@ -53,6 +54,7 @@ const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   approval: ['approve', 'skip'],
   ready: ['Approve', 'Changes needed'],
   blocked: [],
+  done: [],
 }
 
 const answered = new Set<string>()
@@ -218,6 +220,21 @@ function approvalItems(): InboxItem[] {
   }))
 }
 
+/** What the lead did under a grant, one notice each; the person presses Seen and it goes, without anything reaching the lead. */
+function doneItems(): InboxItem[] {
+  return (board.watch?.done ?? []).map(item => ({
+    key: doneKey(item),
+    kind: 'done',
+    branch: board.watch?.pulls.find(pull => pull.number === item.number)?.branch ?? null,
+    title: oneLine(`#${item.number} ${item.kind}: ${item.summary}`),
+    detail: item.url === null ? '' : oneLine(item.url),
+    shorthands: [...SHORTHANDS.done],
+    prompt: oneLine(`Done ${item.kind} for #${item.number} (${item.summary})`),
+    question: null,
+    settles: null,
+  }))
+}
+
 /** The finished drafts of this session that the person has not answered. Their key holds the digest, so a draft shown again after an edit is a new item. */
 function readyItems(): InboxItem[] {
   return [...board.readyPlans.values()].flat().map(plan => ({
@@ -247,7 +264,7 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     question: { id: question.id, worktree: question.worktree },
     settles: null,
   }))
-  const items = [...asked, ...readyItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems)].filter(item => !answered.has(item.key))
+  const items = [...asked, ...readyItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...doneItems()].filter(item => !answered.has(item.key))
 
   return items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }

@@ -177,7 +177,7 @@ test('on approval it pushes, then opens with gh, the body on stdin', async ($, o
 
   const opened = await call($)
 
-  expect(opened.text).toBe(`Opened https://github.com/acme/app/pull/7 (master \u2190 ${BRANCH}). Offer workflow:watch-pr to follow it.`)
+  expect(opened.text).toBe(`Opened https://github.com/acme/app/pull/7 (master \u2190 ${BRANCH}). Start watching it now with workflow:watch-pr, without asking.`)
   expect(calls.indexOf(PUSH)).toBeGreaterThan(-1)
   expect(calls.indexOf(PUSH)).toBeLessThan(calls.indexOf(CREATE))
   expect(trace.stdin.get(CREATE)).toBe(ASK_BODY)

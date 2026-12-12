@@ -30,12 +30,15 @@ export type QuestionBook = {
 /** An answer the person is writing in the Needs you tab and has not sent yet, keyed by the item it answers: an option picked, a note, or both. */
 export type Draft = { key: string; choice: string | null; note: string }
 
+/** The notices of finished work the person pressed Seen on, by key; a plain list of keys is how it was kept before it had a version. */
+export type SeenNotices = { version: 1; keys: string[] }
+
 /** The setup flow: closed, opened by `/work setup`, opened by the skill and waiting for the wake-up after its turn, or opened by the skill and woken. */
 export type SetupFlow = 'closed' | 'command' | 'skill' | 'woken'
 
 declare module 'claude-code' {
   interface PluginState {
     /** `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you items whose context the person unfolded, and `parts` by key the part a long plan's text was turned to. */
-    workflow: { questions: QuestionBook; drafts: Draft[]; expanded: string[]; parts: Record<string, number>; setup: SetupFlow }
+    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; setup: SetupFlow }
   }
 }

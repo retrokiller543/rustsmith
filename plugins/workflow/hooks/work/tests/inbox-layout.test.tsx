@@ -73,6 +73,7 @@ test('each kind of item belongs to one section', () => {
     approval: 'decisions',
     ready: 'decisions',
     blocked: 'notifications',
+    done: 'notifications',
   }
 
   for (const [kind, section] of Object.entries(kinds)) expect(sectionOf(kind as InboxKind)).toBe(section)

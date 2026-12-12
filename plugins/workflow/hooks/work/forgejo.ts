@@ -4,6 +4,7 @@ import type { BranchPullRequest } from './cli'
 import { runJson } from './cli'
 import type { Origin } from './origin'
 import type { BranchTip, CiState, PullRequest, ReviewState } from './state'
+import type { Check } from './watch/model'
 
 const PAGE = '50'
 const DETACHED_REF = 'refs/pull/'
@@ -23,12 +24,18 @@ export type ForgejoPullRequest = {
   comments?: number
   html_url?: string
   user?: { login?: string }
+  mergeable?: boolean
   head?: { ref?: string; sha?: string }
+  base?: { ref?: string; sha?: string }
   updated_at?: string
 }
 
-/** A Forgejo combined commit status. */
-type ForgejoStatus = { state?: string; total_count?: number }
+/** A Forgejo combined commit status, with each context's own state in `statuses`. */
+export type ForgejoStatus = {
+  state?: string
+  total_count?: number
+  statuses?: { status?: string; context?: string }[] | null
+}
 
 function hostOf(url: string): string | null {
   try {
@@ -50,12 +57,30 @@ export function reviewState(raw: ForgejoPullRequest): ReviewState {
   return raw.merged === true ? 'merged' : 'closed'
 }
 
+/** Maps one Forgejo status value (`pending`, `success`, `error`, `failure`, `warning`) to a CI state. */
+export function ciOfState(state: string | undefined): CiState {
+  if (state === 'pending') return 'running'
+
+  return state === 'error' || state === 'failure' ? 'failed' : 'passed'
+}
+
 export function ciFromStatus(status: ForgejoStatus): CiState | null {
   if ((status.total_count ?? 0) === 0) return null
 
-  if (status.state === 'pending') return 'running'
+  return ciOfState(status.state)
+}
 
-  return status.state === 'error' || status.state === 'failure' ? 'failed' : 'passed'
+/** Each context of a combined status with its state; an entry that names no context or no state is left out. */
+export function checksFromStatus(status: ForgejoStatus): Check[] {
+  const checks: Check[] = []
+
+  for (const entry of status.statuses ?? []) {
+    if (entry.context === undefined || entry.status === undefined) continue
+
+    checks.push({ name: entry.context, state: ciOfState(entry.status) })
+  }
+
+  return checks
 }
 
 export function api(login: ForgejoLogin, endpoint: string) {
@@ -89,11 +114,17 @@ async function readPage(
   return runJson<ForgejoPullRequest[]>($, api(login, endpoint))
 }
 
-export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string) {
+/** Reads the combined status of a commit; a failed call throws. */
+export async function readStatus($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string) {
   const endpoint = `repos/${origin.owner}/${origin.repo}/commits/${commit}/status`
 
+  return runJson<ForgejoStatus>($, api(login, endpoint))
+}
+
+/** The CI state of a commit for the sidebar's list; null when the call fails. */
+export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string) {
   try {
-    return ciFromStatus(await runJson<ForgejoStatus>($, api(login, endpoint)))
+    return ciFromStatus(await readStatus($, origin, login, commit))
   } catch {
     return null
   }

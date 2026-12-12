@@ -18,6 +18,7 @@ const SECTION_OF: Record<InboxKind, Section> = {
   approval: 'decisions',
   ready: 'decisions',
   blocked: 'notifications',
+  done: 'notifications',
 }
 
 /** The section a kind of item is listed under. */

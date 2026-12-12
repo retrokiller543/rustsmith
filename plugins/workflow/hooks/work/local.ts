@@ -13,6 +13,7 @@ import { readRecords } from './records'
 import type { BoardItem, Checkout } from './state'
 import { board, isInside, repaint } from './state'
 import { readRequest, watchPaths } from './watch/files'
+import { orProblem, StoredProblem } from './watch/version'
 
 /** A worktree as a listing names it, before its local state is read. */
 type Listed = { path: string; branch: string | null }
@@ -117,10 +118,12 @@ async function readCheckout($: EngineInterface, listed: Listed, repo: string, cw
   }
 }
 
+/** The worktrees the watch request names; none from a request that cannot be used, which the watcher reports. */
 async function watchedWorktrees($: EngineInterface): Promise<string[]> {
-  const request = await readRequest($, (await watchPaths($)).request)
+  const request = await orProblem(readRequest($, (await watchPaths($)).request))
+  const pulls = request === null || request instanceof StoredProblem ? [] : request.pulls
 
-  return (request?.pulls ?? []).map(target => target.worktree).filter(worktree => worktree !== '')
+  return pulls.map(target => target.worktree).filter(worktree => worktree !== '')
 }
 
 /** Tells the person once per distinct message; the refresh goes on without what failed. */

@@ -50,6 +50,11 @@ function watchBlock(elements: Elements) {
     <Box flexDirection="column" marginBottom={1}>
       {watch.pulls.map(pull => pullBlock(elements, pull))}
       {watch.pending > 0 && <Text dimColor>{`  ${watch.pending} awaiting you`}</Text>}
+      {watch.problems.map(problem => (
+        <Text key={problem} color="error">
+          {problem}
+        </Text>
+      ))}
     </Box>
   )
 }
