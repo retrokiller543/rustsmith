@@ -156,9 +156,17 @@ export function parsePlan(slug: string, text: string): PlanProgress {
   return { slug, done: units.filter(task => task.done).length, total: units.length, tasks, questions: openQuestions(text) }
 }
 
-/** The newest plan under `docs/plans/` whose `**Branch:**` line names the branch. */
-export async function findPlan($: EngineInterface, root: string, branch: string | null): Promise<PlanProgress | null> {
-  const dir = `${root}/${PLANS_DIR}`
+/** The folder a checkout keeps its plans in. */
+export function plansDir(root: string): string {
+  return `${root}/${PLANS_DIR}`
+}
+
+/** Reads one candidate plan.md for `findPlan`: its text, or null to pass over it. */
+export type PlanReader = (path: string) => Promise<string | null>
+
+/** The newest plan under `docs/plans/` whose `**Branch:**` line names the branch, each candidate read with `read`; by default a plan that cannot be read is passed over. */
+export async function findPlan($: EngineInterface, root: string, branch: string | null, read: PlanReader = path => $.fs.read(path).catch(() => null)): Promise<PlanProgress | null> {
+  const dir = plansDir(root)
   const marker = `**Branch:** ${branch}`
   const entries = branch === null ? [] : await $.fs.list(dir).catch(() => [])
   const slugs = entries
@@ -168,7 +176,7 @@ export async function findPlan($: EngineInterface, root: string, branch: string 
     .reverse()
 
   for (const slug of slugs) {
-    const text = await $.fs.read(`${dir}/${slug}/plan.md`).catch(() => null)
+    const text = await read(`${dir}/${slug}/plan.md`)
 
     if (text !== null && text.includes(marker)) return parsePlan(slug, text)
   }

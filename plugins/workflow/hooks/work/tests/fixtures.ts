@@ -1,5 +1,7 @@
 import type { TestBody } from 'claude-code/testing'
 
+import { fakeFs } from './fake-fs'
+
 /** The `on` a test body receives. */
 export type TestOn = Parameters<TestBody>[1]
 
@@ -31,14 +33,20 @@ export type Host = {
   detachedRoot?: boolean
   /** The folders `fs.list` names inside a directory. */
   dirs?: Record<string, string[]>
-  /** Symbolic links: the path of each, and the real path it leads to, which `fs.stat` answers when asked to resolve. */
+  /** Symbolic links: the path of each, and the real path it leads to, which `fs.stat` answers when asked to resolve. Only the path itself is led, not the paths beneath it. */
   links?: Record<string, string>
+  /** Links swapped while a call runs, leading the path and the paths beneath it: to the first target until a resolving `fs.stat` of the path reports it, then to the next, and staying on the last. A target that is the path itself is no link. */
+  moving?: Record<string, string[]>
+  /** A link put in place as the first `fs.write` of `of` starts: from then on `link`, and the paths beneath it, lead to `to`. */
+  swapOnWrite?: { of: string; link: string; to: string }
   /** Paths whose `fs.stat` answers without a real path although asked to resolve. */
   unresolved?: string[]
   /** Paths whose `fs.exists` fails with the message given. */
   existsFails?: Record<string, string>
   /** Paths whose `fs.stat` fails with the message given. */
   statFails?: Record<string, string>
+  /** Paths whose link-following `fs.stat` fails with the message given once a `torn` write of them failed, while a plain stat still answers. */
+  resolveFailsAfterTorn?: Record<string, string>
   /** The folders holding a `.git`. */
   gitDirs?: string[]
   /** Path prefixes whose writes fail. */
@@ -137,16 +145,13 @@ function isUnder(path: string, root: string | null): boolean {
 }
 
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
-  const plans = host.plans ?? {}
   const stored = new Map<string, unknown>(Object.entries(host.store ?? {}))
-  const versions = new Map<string, number>()
   const storeVersions = new Map<string, number>()
   let racedStores = 0
-  let isRaced = false
-  let isFlaked = false
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
   const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map() }
-  const versionOf = (path: string) => (trace.files.has(path) ? (versions.get(path) ?? 1) : 0)
+
+  fakeFs(on, host, trace)
 
   on('command.register', () => ({ value: { command: 'work' } }))
   on('tool.register', (_, e, next) => ((host.unregistrable ?? []).includes(e.name) ? next(e) : { value: { tool: `mcp__workflow__${e.name}` } }))
@@ -226,34 +231,6 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
         }
       : { unknown: 'outside the workspace' },
   )
-  on('fs.list', (_, e) => {
-    if ((host.unlistable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`list ${e.path} failed: EACCES`)
-
-    const slugs = Object.keys(plans).filter(() => e.path === `${TREE}/docs/plans`)
-    const names = [...slugs, ...(host.dirs?.[e.path] ?? [])]
-
-    return { value: names.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }
-  })
-  on('fs.exists', (_, e) => {
-    const failure = host.existsFails?.[e.path]
-
-    if (failure !== undefined) return { deny: failure }
-
-    return { value: trace.files.has(e.path) || host.dirs?.[e.path] !== undefined || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))) }
-  })
-  on('fs.stat', (_, e) => {
-    const isDir = e.path === TREE || e.path === ROOT || host.dirs?.[e.path] !== undefined
-    const failure = host.statFails?.[e.path]
-
-    if (failure !== undefined) return { deny: failure }
-
-    if (!trace.files.has(e.path) && !isDir) throw new Error(`stat ${e.path} failed: ENOENT`)
-
-    const link = host.links?.[e.path]
-    const real = e.resolve === true && !(host.unresolved ?? []).includes(e.path) ? { realPath: link ?? e.path } : {}
-
-    return { value: { kind: isDir ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: 0, isLink: link !== undefined, version: versionOf(e.path), ...real } }
-  })
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('ui.toast', (_, e) => {
     trace.toasts.push(e.text)
@@ -264,63 +241,6 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     trace.prompts.push(e.text)
 
     return { text: e.text }
-  })
-  on('fs.write', (_, e) => {
-    if ((host.unwritable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`read-only: ${e.path}`)
-
-    if (host.flaky === e.path && !isFlaked) {
-      isFlaked = true
-
-      throw new Error(`write ${e.path} failed: EBUSY`)
-    }
-
-    if (e.ifVersion !== undefined && host.concurrent?.path === e.path && !isRaced) {
-      isRaced = true
-      trace.files.set(e.path, host.concurrent.text)
-      versions.set(e.path, versionOf(e.path) + 1)
-
-      if (host.concurrent.rejects === true) throw new Error(`write ${e.path} failed: ELOCKED`)
-
-      return { value: { isSet: false, version: versionOf(e.path) } }
-    }
-
-    if (e.ifVersion !== undefined && e.ifVersion !== versionOf(e.path)) return { value: { isSet: false, version: versionOf(e.path) } }
-
-    versions.set(e.path, versionOf(e.path) + 1)
-    trace.files.set(host.links?.[e.path] ?? e.path, e.text)
-
-    if ((host.torn ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`write ${e.path} failed: ENOSPC`)
-
-    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: versionOf(e.path) } }
-  })
-  on('fs.rename', (_, e) => {
-    if ((host.unmovable ?? []).some(prefix => e.to.startsWith(prefix))) throw new Error(`rename ${e.from} failed: EXDEV`)
-
-    const moved = trace.files.get(e.from)
-
-    if (moved === undefined) throw new Error(`no file ${e.from}`)
-
-    trace.files.set(e.to, moved)
-    trace.files.delete(e.from)
-
-    return { value: undefined }
-  })
-  on('fs.remove', (_, e) => {
-    trace.files.delete(e.path)
-
-    return { value: undefined }
-  })
-  on('fs.read', (_, e) => {
-    const written = trace.files.get(host.links?.[e.path] ?? e.path)
-    const slug = Object.keys(plans).find(one => e.path === `${TREE}/docs/plans/${one}/plan.md`)
-
-    if (written !== undefined && (host.unreadable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`read ${e.path} failed: EBUSY`)
-
-    if (written !== undefined) return { value: written }
-
-    if (slug === undefined) throw new Error(`no file ${e.path}`)
-
-    return { value: plans[slug] ?? '' }
   })
   on('process.run', (_, e) => {
     const line = e.argv.join(' ')

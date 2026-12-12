@@ -55,9 +55,9 @@ export function unitBrief(id: string, parent: string | null = null) {
   return briefFor({ planPath: PLAN_PATH, worktree: TREE, branch: branchOf(PLAN), unit, parent: tasks.find(task => task.id === parent) ?? null, notes: null })
 }
 
-/** `PLAN` with the lines of these tasks ticked. */
-export function ticked(...ids: string[]) {
-  return ids.reduce((text, id) => text.replace(`- [ ] **${id} `, `- [x] **${id} `), PLAN)
+/** A plan text with the lines of these tasks ticked. */
+export function ticked(plan: string, ...ids: string[]) {
+  return ids.reduce((text, id) => text.replace(`- [ ] **${id} `, `- [x] **${id} `), plan)
 }
 
 /** The descriptions of the agents a run started, in order. */

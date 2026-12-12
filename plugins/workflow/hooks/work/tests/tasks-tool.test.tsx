@@ -50,7 +50,7 @@ test('units whose agents run are not started again, and their files hold an over
   const reply = await $.tool.call({ tool: RUN, plan: PLAN_PATH })
 
   expect(trace.spawns).toHaveLength(2)
-  expect(reply.result).toBe([`Nothing to start in ${PLAN_PATH}.`, 'Held back (files overlap a unit being built): T3', WAVE_NOTE].join('\n'))
+  expect(reply.result).toBe(STUCK)
 })
 
 test('the worktree names the plan when no path is given', async ($, on) => {
@@ -66,7 +66,7 @@ test('tasks narrows the wave, and notes reach every brief', async ($, on) => {
 
   await $.tool.call({ tool: RUN, plan: PLAN_PATH, tasks: ['T4'], notes: 'T1 renamed `x`.' })
 
-  expect(trace.spawns.map(spawn => spawn.description)).toEqual(['Panel'])
+  expect(descriptions(trace)).toEqual(['Panel'])
   expect(trace.spawns[0]?.prompt).toBe(`${unitBrief('T4.1', 'T4')}\n\n**From earlier units:** T1 renamed \`x\`.`)
 })
 
@@ -93,7 +93,7 @@ test('with background agents off it denies and starts nothing', async ($, on) =>
 })
 
 test('a plan with every unit ticked says so', async ($, on) => {
-  await begin($, on, {}, ticked('T2', 'T3', 'T4.1'))
+  await begin($, on, {}, ticked(PLAN, 'T2', 'T3', 'T4.1'))
 
   const reply = await $.tool.call({ tool: RUN, plan: PLAN_PATH })
 
@@ -105,7 +105,7 @@ test('task_done ticks only its own line', async ($, on) => {
   const reply = await $.tool.call({ tool: DONE, plan: PLAN_PATH, task: 'T2' })
 
   expect(reply.result).toBe('Ticked T2.')
-  expect(trace.files.get(PLAN_PATH)).toBe(ticked('T2'))
+  expect(trace.files.get(PLAN_PATH)).toBe(ticked(PLAN, 'T2'))
 })
 
 test('task_done refuses a task with unticked steps, and says when its last step is ticked', async ($, on) => {
@@ -116,7 +116,7 @@ test('task_done refuses a task with unticked steps, and says when its last step 
   const step = await $.tool.call({ tool: DONE, plan: PLAN_PATH, task: 'T4.1' })
 
   expect(step.result).toBe("Ticked T4.1. Every step of T4 is ticked: verify T4's done-when, then tick it with task_done.")
-  expect(trace.files.get(PLAN_PATH)).toBe(ticked('T4.1'))
+  expect(trace.files.get(PLAN_PATH)).toBe(ticked(PLAN, 'T4.1'))
 })
 
 test('task_done refuses a task the plan lacks and notes one already ticked', async ($, on) => {

@@ -14,6 +14,21 @@ export function waitsFor(task: PlanTask, tasks: readonly PlanTask[]): string[] {
   return [...(parent?.dependsOn ?? []), ...task.dependsOn]
 }
 
+/** Whether a task or step waits for a task of the plan that is not ticked yet. */
+export function isWaiting(task: PlanTask, tasks: readonly PlanTask[]): boolean {
+  return waitsFor(task, tasks).some(id => tasks.find(other => other.id === id)?.done === false)
+}
+
+/** Whether a unit is still to build: not ticked, and a task or step ID rather than a line such as Review. */
+export function isOpenUnit(unit: PlanTask): boolean {
+  return !unit.done && UNIT_ID.test(unit.id)
+}
+
+/** Whether `only` names a unit, by its own ID or its task's. */
+export function isNamed(unit: Pick<PlanTask, 'id' | 'parent'>, only: readonly string[]): boolean {
+  return only.includes(unit.id) || (unit.parent !== null && only.includes(unit.parent))
+}
+
 function segments(path: string): string[] {
   const parts = path.trim().replace(/^\.\//, '').replace(/\/$/, '').split('/').filter(part => part !== '' && part !== '.')
   const cut = parts.indexOf('**')
@@ -54,10 +69,8 @@ function clash(own: readonly string[], other: readonly string[]): boolean {
 
 /** The next wave: the ready units and steps whose files clash with neither each other nor a unit running now. */
 export function pickWave({ tasks, files, running, only }: WaveInput): Wave {
-  const candidates = workUnits(tasks).filter(
-    unit => !unit.done && UNIT_ID.test(unit.id) && !running.has(unit.id) && (only === null || only.includes(unit.id) || (unit.parent !== null && only.includes(unit.parent))),
-  )
-  const waiting = candidates.filter(unit => waitsFor(unit, tasks).some(id => tasks.find(other => other.id === id)?.done === false))
+  const candidates = workUnits(tasks).filter(unit => isOpenUnit(unit) && !running.has(unit.id) && (only === null || isNamed(unit, only)))
+  const waiting = candidates.filter(unit => isWaiting(unit, tasks))
   const ready = candidates.filter(unit => !waiting.includes(unit))
   const start: PlanTask[] = []
   const heldBack: PlanTask[] = []
