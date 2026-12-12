@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="660" viewBox="0 0 1500 660" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>The rustsmith workflow: from an idea or issue to a merged pull request stack</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#4f46e5"/>
+    </marker>
+    <style>
+      .lane-name { font-size: 15px; font-weight: 700; fill: #0f172a; }
+      .lane-note { font-size: 11px; fill: #64748b; }
+      .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2; }
+      .marked { stroke: #4f46e5; stroke-dasharray: 6 4; stroke-width: 1.6; }
+      .title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .line { font-size: 12px; fill: #475569; }
+      .ask { fill: #d97706; font-weight: 700; }
+      .pill { fill: #4f46e5; }
+      .pill-text { font-size: 14px; font-weight: 700; fill: #ffffff; }
+      .flow { stroke: #64748b; stroke-width: 1.4; fill: none; }
+      .main { stroke: #4f46e5; stroke-width: 2.4; fill: none; }
+      .label { font-size: 11px; fill: #64748b; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1500" height="660" rx="14" fill="#ffffff"/>
+  <text x="24" y="40" font-size="22" font-weight="700" fill="#0f172a">From an idea or issue to a merged PR stack</text>
+  <text x="24" y="62" font-size="13" fill="#64748b">One work item: one plan, its stack of pull requests, and the stages every /work panel shows.</text>
+
+  <!-- stage headers -->
+  <g>
+    <rect class="pill" x="215" y="80" width="110" height="28" rx="14"/><text class="pill-text" x="270" y="99" text-anchor="middle">1 · Plan</text>
+    <rect class="pill" x="435" y="80" width="110" height="28" rx="14"/><text class="pill-text" x="490" y="99" text-anchor="middle">2 · Build</text>
+    <rect class="pill" x="655" y="80" width="110" height="28" rx="14"/><text class="pill-text" x="710" y="99" text-anchor="middle">3 · Ship</text>
+    <rect class="pill" x="875" y="80" width="110" height="28" rx="14"/><text class="pill-text" x="930" y="99" text-anchor="middle">4 · Green</text>
+    <rect class="pill" x="1095" y="80" width="110" height="28" rx="14"/><text class="pill-text" x="1150" y="99" text-anchor="middle">5 · Review</text>
+    <rect class="pill" x="1315" y="80" width="110" height="28" rx="14"/><text class="pill-text" x="1370" y="99" text-anchor="middle">6 · Merged</text>
+  </g>
+
+  <!-- lanes -->
+  <rect x="16" y="120" width="1468" height="100" rx="8" fill="#fffbeb"/>
+  <rect x="16" y="230" width="1468" height="120" rx="8" fill="#eef2ff"/>
+  <rect x="16" y="360" width="1468" height="90" rx="8" fill="#f8fafc"/>
+  <rect x="16" y="460" width="1468" height="90" rx="8" fill="#f8fafc"/>
+  <text class="lane-name" x="30" y="160">You</text>
+  <text class="lane-note" x="30" y="178">ideas, approvals,</text>
+  <text class="lane-note" x="30" y="192">review, merge</text>
+  <text class="lane-name" x="30" y="280">Lead agent</text>
+  <text class="lane-note" x="30" y="298">plans, drives,</text>
+  <text class="lane-note" x="30" y="312">verifies, ships</text>
+  <text class="lane-name" x="30" y="400">Implementers</text>
+  <text class="lane-note" x="30" y="418">junior, standard,</text>
+  <text class="lane-note" x="30" y="432">senior</text>
+  <text class="lane-name" x="30" y="500">Forge</text>
+  <text class="lane-note" x="30" y="518">GitHub or Forgejo,</text>
+  <text class="lane-note" x="30" y="532">CI, review bots</text>
+
+  <!-- 1 Plan -->
+  <rect class="box" x="175" y="130" width="190" height="80" rx="8"/>
+  <text x="187" y="154"><tspan class="title">Idea or issue</tspan><tspan class="line" x="187" dy="20">iterate on the plan,</tspan><tspan class="line ask" x="187" dy="18">◆ approve it</tspan></text>
+  <rect class="box marked" x="175" y="242" width="190" height="96" rx="8"/>
+  <text x="187" y="266"><tspan class="title">Write the plan</tspan><tspan class="line" x="187" dy="20">goal, tasks and steps,</tspan><tspan class="line" x="187" dy="18">the PR stack,</tspan><tspan class="line" x="187" dy="18">checked against the rules</tspan></text>
+
+  <!-- 2 Build -->
+  <rect class="box" x="395" y="242" width="190" height="96" rx="8"/>
+  <text x="407" y="266"><tspan class="title">Drive the waves</tspan><tspan class="line" x="407" dy="20">run_tasks starts the units,</tspan><tspan class="line" x="407" dy="18">verify each report,</tspan><tspan class="line" x="407" dy="18">task_done ticks it</tspan></text>
+  <rect class="box" x="395" y="370" width="190" height="70" rx="8"/>
+  <text x="407" y="393"><tspan class="title">Build the steps</tspan><tspan class="line" x="407" dy="19">WIP commits that build,</tspan><tspan class="line" x="407" dy="17">checked by the mod</tspan></text>
+
+  <!-- 3 Ship -->
+  <rect class="box" x="615" y="130" width="190" height="80" rx="8"/>
+  <text x="627" y="154"><tspan class="title ask">◆ Approve push, PR</tspan><tspan class="line" x="627" dy="20">unless a grant</tspan><tspan class="line" x="627" dy="18">already covers it</tspan></text>
+  <rect class="box" x="615" y="242" width="190" height="96" rx="8"/>
+  <text x="627" y="266"><tspan class="title">Gate, push, open PRs</tspan><tspan class="line" x="627" dy="20">the review gate passes,</tspan><tspan class="line" x="627" dy="18">push, then open_pr</tspan><tspan class="line" x="627" dy="18">for each PR of the stack</tspan></text>
+  <rect class="box" x="615" y="470" width="190" height="70" rx="8"/>
+  <text x="627" y="493"><tspan class="title">PR stack</tspan><tspan class="line" x="627" dy="19">one PR per slice,</tspan><tspan class="line" x="627" dy="17">stacked on the trunk</tspan></text>
+
+  <!-- 4 Green -->
+  <rect class="box" x="835" y="242" width="190" height="96" rx="8"/>
+  <text x="847" y="266"><tspan class="title">Drive to green</tspan><tspan class="line" x="847" dy="20">watch-pr wakes the lead,</tspan><tspan class="line" x="847" dy="18">fix failing checks,</tspan><tspan class="line" x="847" dy="18">answer review bots</tspan></text>
+  <rect class="box" x="835" y="470" width="190" height="70" rx="8"/>
+  <text x="847" y="493"><tspan class="title">CI and review bots</tspan><tspan class="line" x="847" dy="19">checks per commit,</tspan><tspan class="line" x="847" dy="17">automated comments</tspan></text>
+
+  <!-- 5 Review -->
+  <rect class="box" x="1055" y="130" width="190" height="80" rx="8"/>
+  <text x="1067" y="154"><tspan class="title">Review the stack</tspan><tspan class="line" x="1067" dy="20">read the summary,</tspan><tspan class="line" x="1067" dy="18">comment on each PR</tspan></text>
+  <rect class="box marked" x="1055" y="242" width="190" height="96" rx="8"/>
+  <text x="1067" y="266"><tspan class="title">Hand off, follow up</tspan><tspan class="line" x="1067" dy="20">a summary of each PR,</tspan><tspan class="line" x="1067" dy="18">fix what you comment on,</tspan><tspan class="line" x="1067" dy="18"><tspan class="ask">◆</tspan> reply, then resolve</tspan></text>
+
+  <!-- 6 Merged -->
+  <rect class="box" x="1275" y="130" width="190" height="80" rx="8"/>
+  <text x="1287" y="154"><tspan class="title">Merge</tspan><tspan class="line" x="1287" dy="20">the stack, bottom</tspan><tspan class="line" x="1287" dy="18">to top</tspan></text>
+  <rect class="box marked" x="1275" y="242" width="190" height="96" rx="8"/>
+  <text x="1287" y="266"><tspan class="title">Clean up</tspan><tspan class="line" x="1287" dy="20">worktrees, branches</tspan><tspan class="line" x="1287" dy="18">and records go,</tspan><tspan class="line" x="1287" dy="18">ready for the next work</tspan></text>
+  <rect class="box" x="1275" y="470" width="190" height="70" rx="8"/>
+  <text x="1287" y="493"><tspan class="title">Merged</tspan><tspan class="line" x="1287" dy="19">the PRs land and</tspan><tspan class="line" x="1287" dy="17">their issues close</tspan></text>
+
+  <!-- the lead's main path -->
+  <path class="main" d="M365 290 H393" marker-end="url(#arrow-main)"/>
+  <path class="main" d="M585 290 H613" marker-end="url(#arrow-main)"/>
+  <path class="main" d="M805 290 H833" marker-end="url(#arrow-main)"/>
+  <path class="main" d="M1025 290 H1053" marker-end="url(#arrow-main)"/>
+  <path class="main" d="M1245 290 H1273" marker-end="url(#arrow-main)"/>
+
+  <!-- 1 Plan: idea down, draft up -->
+  <path class="flow" d="M240 210 V240" marker-end="url(#arrow)"/>
+  <path class="flow" d="M300 240 V212" marker-end="url(#arrow)"/>
+  <text class="label" x="246" y="229">idea</text>
+  <text class="label" x="306" y="229">draft</text>
+
+  <!-- 2 Build: brief down, report up -->
+  <path class="flow" d="M460 338 V368" marker-end="url(#arrow)"/>
+  <path class="flow" d="M520 368 V340" marker-end="url(#arrow)"/>
+  <text class="label" x="466" y="357">brief</text>
+  <text class="label" x="526" y="357">report</text>
+
+  <!-- 3 Ship: approval down, push down to the forge -->
+  <path class="flow" d="M710 210 V240" marker-end="url(#arrow)"/>
+  <text class="label" x="716" y="229">approval</text>
+  <path class="flow" d="M710 338 V468" marker-end="url(#arrow)"/>
+  <text class="label" x="716" y="410">push · open PR</text>
+
+  <!-- 4 Green: events up, fixes down -->
+  <path class="flow" d="M900 468 V340" marker-end="url(#arrow)"/>
+  <text class="label" x="830" y="410" text-anchor="start">events</text>
+  <path class="flow" d="M960 338 V468" marker-end="url(#arrow)"/>
+  <text class="label" x="966" y="410">fixes</text>
+
+  <!-- 5 Review: summary up, comments down -->
+  <path class="flow" d="M1120 240 V212" marker-end="url(#arrow)"/>
+  <path class="flow" d="M1180 210 V240" marker-end="url(#arrow)"/>
+  <text class="label" x="1060" y="229">summary</text>
+  <text class="label" x="1186" y="229">comments</text>
+
+  <!-- 6 Merged: merge reaches the forge, the lead sees it -->
+  <path class="flow" d="M1370 210 V240" marker-end="url(#arrow)"/>
+  <text class="label" x="1376" y="229">you merged</text>
+
+  <!-- legend -->
+  <g transform="translate(24 582)">
+    <rect x="0" y="-14" width="22" height="18" rx="4" class="box marked"/>
+    <text class="line" x="32" y="0">The lead marks this stage with the stage tool. Every other stage is read from the plan, git and the forge.</text>
+    <text class="line ask" x="5" y="26">◆</text>
+    <text class="line" x="32" y="26">Needs your approval, unless a grant covers it.</text>
+    <path class="main" d="M0 48 H18" marker-end="url(#arrow-main)"/>
+    <text class="line" x="32" y="52">The lead's path through the stages. A failing check or a review comment sends it back a step.</text>
+  </g>
+</svg>

@@ -108,6 +108,12 @@ The full rules are in `forge:grant`.
 `workflow` moves a change through plan → implement → review without committing anything; commit,
 push and pull request stay with you (`open_pr` asks before it pushes and opens one).
 
+![From an idea or issue to a merged PR stack: plan, build, ship, green, review, merged](docs/workflow/flow.svg)
+
+This is the flow the plugin is built around ([PDF](docs/workflow/flow.pdf)). Planning, waves of
+implementers, the review gate and `open_pr` work today. The stage tool, implementers' WIP commits,
+the green and review stages and cleanup are tracked in #42.
+
 Implementer subagents come in three tiers. `workflow:orchestrate` picks the lowest tier that can
 build a brief without guessing:
 
