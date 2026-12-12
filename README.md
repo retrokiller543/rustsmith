@@ -239,8 +239,10 @@ worktree and local branch, but only when the worktree is a linked one, is clean,
 the merged commit, and stops watching that pull request alone. Deleting the request file stops the
 watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
 
-Tests run with `claude plugin test plugins/workflow`. To type-check, load the plugin once with
-`claude --plugin-dir plugins/workflow` so the engine lays its types into
+Tests run with `claude plugin test plugins/workflow`. They cannot reach git or the disk, so a second
+check runs the git steps against real repositories and reads this repository's own plans; run it from
+the repository root with `bun test --no-install ./plugins/workflow/checks/real-git.ts`. To type-check,
+load the plugin once with `claude --plugin-dir plugins/workflow` so the engine lays its types into
 `.claude-plugin/types/` (ignored by git), then run `tsc -p plugins/workflow`.
 
 ## Layout

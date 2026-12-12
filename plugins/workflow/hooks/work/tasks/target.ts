@@ -20,7 +20,7 @@ export type Denied = { deny: string }
 type RealPaths = { real: string; home: string }
 
 /** What `fs.stat` answers for a path, links followed; null for a file that is gone, a failure otherwise. The engine's rejections carry no error code: a missing path is the one whose message ends in ` failed: ENOENT`. */
-async function resolved($: EngineInterface, path: string): Promise<{ realPath?: string } | null> {
+export async function resolved($: EngineInterface, path: string): Promise<{ realPath?: string } | null> {
   return $.fs.stat(path, { resolve: true }).catch((error: unknown) => {
     if (MISSING_FILE.test(messageOf(error))) return null
 

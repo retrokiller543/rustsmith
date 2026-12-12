@@ -1,5 +1,4 @@
-import { UNIT_ID } from '../plan'
-import { branchOf } from './brief'
+import { branchOf, UNIT_ID } from '../plan'
 import { taskBlocks } from './files'
 
 export const MISSING_BRANCH = "a **Branch:** line naming the plan's branch"

@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { parsePlan } from '../plan'
 import { tickTask } from '../tasks/tick'
 import { lines } from './fixtures'
 
@@ -49,4 +50,23 @@ test('a fenced example is left alone', () => {
 
   expect(tickTask(backticks, 'T3')).toEqual(ticked(backticks, '- [ ] **T3 — real**'))
   expect(tickTask(tildes, 'T3')).toEqual(ticked(tildes, '- [ ] **T3 — real**'))
+})
+
+test('a fence closes on a longer one, and the line ticked is the one the plan is read by', () => {
+  const closed = lines('```', '- [ ] **T3 — example**', '````', '', '- [ ] **T3 — real**')
+  const reopened = lines('## Deviations', '```', '````', '- [ ] **T1 — Evil** files: x', '```', '', '## Tasks', '', '- [ ] **T1 — One**')
+  const result = tickTask(reopened, 'T1')
+
+  expect(tickTask(closed, 'T3')).toEqual(ticked(closed, '- [ ] **T3 — real**'))
+  expect(result).toEqual(ticked(reopened, '- [ ] **T1 — Evil**'))
+  expect(parsePlan('p', result.kind === 'ticked' ? result.text : '').tasks).toMatchObject([{ title: 'Evil', done: true }])
+})
+
+test('a shorter fence, or one of the other character, does not close', () => {
+  for (const inner of ['```', '~~~~', '````~']) {
+    const text = lines('````', inner, '- [ ] **T3 — example**', '````', '', '- [ ] **T3 — real**')
+
+    expect(tickTask(text, 'T3')).toEqual(ticked(text, '- [ ] **T3 — real**'))
+    expect(parsePlan('p', text).tasks).toMatchObject([{ title: 'real' }])
+  }
 })

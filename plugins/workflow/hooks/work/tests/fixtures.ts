@@ -9,7 +9,7 @@ export type TestOn = Parameters<TestBody>[1]
 export type TestEngine = Parameters<TestBody>[0]
 
 /** A canned command result, keyed by the command line's leading words. */
-export type Reply = { stdout?: string; exitCode?: number }
+export type Reply = { stdout?: string; stderr?: string; exitCode?: number }
 
 /** What the fake host answers for one test. */
 export type Host = {
@@ -126,7 +126,8 @@ export const PANE = {
   },
 } as const
 
-function replyFor(commands: Host['commands'], argv: readonly string[]): Reply | undefined {
+/** The reply for a command line: the one under the longest key the line starts with; undefined when none matches. */
+export function replyFor(commands: Host['commands'], argv: readonly string[]): Reply | undefined {
   const line = argv.join(' ')
   const key = Object.keys(commands)
     .filter(prefix => line.startsWith(prefix))
@@ -144,10 +145,46 @@ function isUnder(path: string, root: string | null): boolean {
   return root !== null && (path === root || path.startsWith(`${root}/`))
 }
 
+/** A store that keeps versions as the mod's does: a read answers its version when asked; a conditional write misses when the version moved, and `raced` makes the first `times` (one) of those to its key miss because another session wrote `value` first. */
+export type VersionedStore = {
+  values: Map<string, unknown>
+  read: (key: string, isVersioned: boolean) => { value: unknown; version?: number }
+  write: (key: string, value: unknown, ifVersion?: number) => { isSet: boolean; version: number } | undefined
+}
+
+/** A versioned store holding `initial`. */
+export function versionedStore(initial: Record<string, unknown> = {}, raced?: Host['racedStore']): VersionedStore {
+  const values = new Map<string, unknown>(Object.entries(initial))
+  const versions = new Map<string, number>()
+  let races = 0
+
+  return {
+    values,
+    read: (key, isVersioned) => ({ value: values.get(key), ...(isVersioned ? { version: versions.get(key) ?? 0 } : {}) }),
+    write: (key, value, ifVersion) => {
+      const standing = versions.get(key) ?? 0
+
+      if (ifVersion !== undefined && raced?.key === key && races < (raced.times ?? 1)) {
+        races += 1
+        values.set(key, raced.value)
+        versions.set(key, standing + 1)
+
+        return { isSet: false, version: standing + 1 }
+      }
+
+      if (ifVersion !== undefined && ifVersion !== standing) return { isSet: false, version: standing }
+
+      values.set(key, value)
+      versions.set(key, standing + 1)
+
+      return ifVersion === undefined ? undefined : { isSet: true, version: standing + 1 }
+    },
+  }
+}
+
 export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
-  const stored = new Map<string, unknown>(Object.entries(host.store ?? {}))
-  const storeVersions = new Map<string, number>()
-  let racedStores = 0
+  const kept = versionedStore(host.store, host.racedStore)
+  const stored = kept.values
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
   const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map() }
 
@@ -163,26 +200,9 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('store.get', (_, e) => {
     if (host.brokenStore !== undefined) return { deny: host.brokenStore }
 
-    return { value: stored.get(e.key), ...(e.isVersioned === true ? { version: storeVersions.get(e.key) ?? 0 } : {}) }
+    return kept.read(e.key, e.isVersioned === true)
   })
-  on('store.set', (_, e) => {
-    const standing = storeVersions.get(e.key) ?? 0
-
-    if (e.ifVersion !== undefined && host.racedStore?.key === e.key && racedStores < (host.racedStore.times ?? 1)) {
-      racedStores += 1
-      stored.set(e.key, host.racedStore.value)
-      storeVersions.set(e.key, standing + 1)
-
-      return { value: { isSet: false, version: standing + 1 } }
-    }
-
-    if (e.ifVersion !== undefined && e.ifVersion !== standing) return { value: { isSet: false, version: standing } }
-
-    stored.set(e.key, e.value)
-    storeVersions.set(e.key, standing + 1)
-
-    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: standing + 1 } }
-  })
+  on('store.set', (_, e) => ({ value: kept.write(e.key, e.value, e.ifVersion) }))
   on('ui.notify', (_, e) => {
     trace.notifications.push(e.text)
 
@@ -260,7 +280,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
       value: {
         exitCode: reply.exitCode ?? 0,
         stdout: reply.stdout ?? '',
-        stderr: reply.exitCode ? 'not found' : '',
+        stderr: reply.stderr ?? (reply.exitCode ? 'not found' : ''),
         isStdoutTruncated: false,
         isStderrTruncated: false,
       },

@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** refactor/workflow/42-skill-layers
+**Branch:** feat/workflow/42-work-registry
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -56,6 +56,14 @@ keeps the guardrails.
   proposes a plan in Needs you, and the branch it has becomes the plan's bottom branch.
 - `/work` shows an act-first item with its branch, PR and stage, beside the plan. It has no
   tasks and no plan approval, and does not count towards the one-plan limit.
+
+**Found from plain text**
+- The person never types a skill's name. Each skill of these plugins is loaded from what they write,
+  such as "work on #42", "I have an idea for X", "just fix the typo check", "what did the reviewer say"
+  or "carry on with the plan". A description opens with when to use the skill, in the words a person
+  uses, because the list the agent sees cuts long ones off at the end.
+- No skill tells the person to run another one. It loads the next one itself, or says in plain
+  words what it can do next.
 
 **Plan and registry**
 - The lead writes the draft at `<base>/.tasks/drafts/<slug>/plan.md`, a path the mod hands out
@@ -174,7 +182,11 @@ branch, so a plan without the section reads as one stack of one branch:
 - **Stack 1**: base `master`
   1. `fix/workflow/42-gate-rows`: T1
   2. `feat/workflow/42-plan-registry`: T2, T3
+- **No branch**: T10
 ```
+
+A stack whose header names no base uses `origin`'s default branch. `**No branch**` lists tasks that
+change no code.
 
 **`work` tool.** Actions `draft`, `ready`, `approve`, `branch`, `start` (act-first), `handoff`, `cleanup`. It runs git
 with its working directory set to the worktree, so the lead never needs `cd`. `approve` takes
@@ -245,12 +257,14 @@ code they describe.
   1. `fix/workflow/42-gate-rows`: T1
   2. `refactor/workflow/42-skill-layers`: T2
   3. `feat/workflow/42-work-registry`: T3
-  4. `feat/workflow/42-asking-and-inbox`: T4
-  5. `feat/workflow/42-tasks-from-registry`: T5
-  6. `feat/workflow/42-project-config`: T6
-  7. `feat/workflow/42-implementer-commits`: T7
-  8. `feat/workflow/42-pr-watcher`: T8
-  9. `feat/workflow/42-work-stages`: T9
+  4. `feat/workflow/42-work-tool`: T11
+  5. `feat/workflow/42-asking-and-inbox`: T4
+  6. `feat/workflow/42-tasks-from-registry`: T5
+  7. `feat/workflow/42-project-config`: T6
+  8. `feat/workflow/42-implementer-commits`: T7
+  9. `feat/workflow/42-pr-watcher`: T8
+  10. `feat/workflow/42-work-stages`: T9
+- **No branch**: T10
 
 ## Rules check
 
@@ -352,56 +366,63 @@ test file that proves it.
     `workflow:implement` becomes `workflow:plan-first`, and `debug-ci` offers its fix through
     `workflow:act-first`; the README table gets one row per skill; done when: T2's grep finds
     nothing in these files
-- [ ] **T3 — Registry, the work tool and the freeze** (GENERAL-2, GENERAL-5, GENERAL-7) —
-  depends on: T2; done when: one test walks draft → ready → person approves → worktree exists with
-  the plan committed → a forbidden edit is refused
-  - [ ] **T3.1 — Contract: item types** — tier: junior; files: new `items/model.ts`; adds:
+- [x] **T3 — The registry's parts** (GENERAL-2, GENERAL-5, GENERAL-7) — depends on: T2; done when: the
+  tests of T3.1 to T3.5 pass and `parseStacks` reads this plan, its `**Branch:**` line aside
+  - [x] **T3.1 — Contract: item types** — tier: junior; files: new `items/model.ts`; adds:
     `WorkBranch = { name: string; tasks: string[]; worktree: string | null; pull: number | null }`,
     `Stack = { name: string; base: string; branches: WorkBranch[] }`, `PlanItem = { kind: 'plan';
     session: string; slug: string; draft: string; issues: string[]; stacks: Stack[]; approved: {
     digest: string; at: string } | null; handedOffAt: string | null }`, `ActItem = { kind: 'act';
     session: string; goal: string; issues: string[]; base: string; branch: WorkBranch; handedOffAt:
-    string | null }`, `WorkItem = PlanItem | ActItem`, `WORK_ACTIONS` and `WorkAction`;
+    string | null }`, `WorkItem = PlanItem | ActItem`, `itemId(item)`, `WORK_ACTIONS` and `WorkAction`;
     done when: the plugin's types check
-  - [ ] **T3.2 — Read `## Stacks`** — tier: junior; depends on: T3.1; files: new
+  - [x] **T3.2 — Read `## Stacks`** — tier: junior; depends on: T3.1; files: new
     `items/stacks.ts`, `tests/items-stacks.test.ts`; copy: `plan.ts` `questionSection` and
-    `bullets`; adds: `parseStacks(text: string): Stack[] | string` (the string says what is wrong);
+    `bullets`; adds: `parseStacks(text: string, defaultBase: string): Stack[] | string` (the string says what is
+    wrong);
     tests: the example above → one stack, two branches; two stacks → both; no section → one branch
     from `**Branch:**`; section inside a code fence → ignored; a task under two branches, an
     unknown task, a task under none → each refused by name; done when: `items-stacks` passes
-  - [ ] **T3.3 — Freeze check** — tier: junior; depends on: T3.1; files: new `items/freeze.ts`,
-    `tests/items-freeze.test.ts`; adds: `frozenPart(text: string): string` (tick marks blanked,
+  - [x] **T3.3 — Freeze check** — tier: junior; depends on: T3.1; files: new `items/freeze.ts`,
+    `tests/items-freeze.test.ts`, `plan.ts` (exports `FENCED`); adds: `frozenPart(text: string): string` (tick marks blanked,
     `## Deviations` to the next heading removed, fenced text kept) and `isAllowedEdit(approved:
     string, next: string): boolean`; tests: tick and untick → allowed; text under Deviations →
     allowed; changed criterion, new task line, a second `## Deviations` heading → refused; done
     when: `items-freeze` passes
-  - [ ] **T3.4 — Registry store** — tier: standard; depends on: T3.1; files: new
+  - [x] **T3.4 — Registry store** — tier: standard; depends on: T3.1; files: new
     `items/registry.ts`, `tests/items-registry.test.ts`; copy: `decisions.ts` `keepGateAnswers`;
-    adds: `itemsIn($, repo)`, `planOf($, repo, session)`, `changeItem($, repo, branch, change)`,
-    `endItem($, repo, branch)`, where `branch` is the item's bottom branch; tests: two sessions → two entries; a write by another session in
+    adds: `itemsIn($, repo)`, `planOf($, repo, session)`, `changeItem($, repo, id, change)`,
+    `endItem($, repo, id)`, where `id` is `itemId` of the item; tests: two sessions → two entries; a write by another session in
     between → both kept; broken stored value → empty; done when: `items-registry` passes
-  - [ ] **T3.5 — Worktree and plan commit** (GENERAL-7) — tier: standard; depends on: T3.1; files:
+  - [x] **T3.5 — Worktree and plan commit** (GENERAL-7) — tier: standard; depends on: T3.1; files:
     new `items/git.ts`, `tests/items-git.test.ts`; copy: `ship/command.ts` for argv and
     `record-files.ts` `capture`; adds: `addWorktree($, repo, branch, base)` (beside the project,
     `/` as `+`, no upstream) and `commitPlan($, worktree, slug, text)` (only that path); tests:
     branch exists → checked out, not recreated; bad branch name → refused; other staged files → not
     in the commit; unchanged plan → no commit; done when: `items-git` passes
-  - [ ] **T3.6 — The `work` tool, approval and the hooks** — tier: senior (joins store, git,
-    inbox and the freeze, and only the person may approve); depends on: T3.2, T3.3, T3.4, T3.5;
-    files: new `items/tool.ts`, `items/register.ts`, `register.tsx`, `inbox/collect.ts`,
+- [ ] **T11 — The work tool and the freeze** (GENERAL-2, GENERAL-5, GENERAL-7) — depends on: T3; done
+  when: one test walks draft → ready → person approves → worktree exists with the plan committed → a
+  forbidden edit is refused
+  - [ ] **T11.1 — The `work` tool, approval and the hooks** — tier: senior (joins store, git,
+    inbox and the freeze, and only the person may approve); depends on: T3;
+    files: new `items/tool.ts`, `items/checks.ts`, `items/actions.ts`, `items/review.ts`, `items/guard.ts`,
+    `items/register.ts`, `register.tsx`, `inbox/collect.ts`,
     `inbox/answers.ts`, `tasks/plan-path.ts`, `tests/items-tool.test.tsx`; actions `draft`, `ready`,
     `approve`, `branch`, `start`; tests: `start` with a plan active → allowed, with its own worktree; on
     a protected branch name → refused; base left out → origin's default branch; a second plan before Review → refused; `approve` with no answer, or
     after the draft changed → refused; "let the agent decide" → not an approval; Write and Edit that
     break the freeze → refused; done when: `items-tool` passes
-  - [ ] **T3.7 — Skills: the lead stays at the base** — tier: standard; depends on: T3.6; files:
-    `skills/plan-first/`, `skills/act-first/SKILL.md`, `README.md`; "Pick the branch and checkout" gives
-    way to the `work` tool, and the plan format gains `## Stacks`; "Understand the request" becomes:
+  - [ ] **T11.2 — Skills: the lead stays at the base** — tier: standard; depends on: T11.1; files:
+    `skills/orchestrate/SKILL.md`, `skills/plan-first/`, `skills/act-first/SKILL.md`, `README.md`;
+    "Branch and worktree" in `orchestrate` and "Pick the branch and checkout" give way to the `work`
+    tool, with the `git worktree` commands kept for work without the mod, and the plan format gains `## Stacks`; "Understand the request" becomes:
     read first, then ask only gaps and conflicts, detected answer first with its evidence; a fix-up goes
-    under Deviations, since the plan is frozen; act-first says how its branch becomes a plan's; done
-    when: neither skill mentions `EnterWorktree`,
-    and both still work without the mod
-- [ ] **T4 — Asking the person, and a sectioned Needs you** (GENERAL-2, GENERAL-6) — depends on: T3;
+    under Deviations, since the plan is frozen; act-first says how its branch becomes a plan's; the
+    descriptions of the two flows open with when to use them, in plain words (the other skills follow in
+    T9.5); done
+    when: none of the three mentions `EnterWorktree`,
+    and both flows still work without the mod
+- [ ] **T4 — Asking the person, and a sectioned Needs you** (GENERAL-2, GENERAL-6) — depends on: T11;
   done when: all criteria under "Asking the person" and "Needs you" have a passing test or, for skill
   text, a search that finds no other instruction
   - [ ] **T4.1 — One section on how to ask** — tier: standard; files:
@@ -447,7 +468,8 @@ test file that proves it.
   - [ ] **T5.2 — `run_tasks` and `task_done`** — tier: standard; depends on: T5.1, T5.4; files:
     `tasks/tool.ts`, `tasks/waves.ts`, `tasks/target.ts`, `tasks/brief.ts`, `tests/tasks-tool.test.tsx`,
     `tests/tasks-paths.test.tsx`, `tests/tasks-waves.test.ts`; with no `plan` given they use the
-    session's plan; a unit runs in the worktree of the branch that owns its task; a unit whose branch
+    session's plan, found through the registry and not by its `**Branch:**` line, which is frozen and
+    names the bottom branch in every copy; a unit runs in the worktree of the branch that owns its task; a unit whose branch
     has no worktree yet → refused, naming `work branch`; not approved → refused; a dependency on
     another branch that is ticked but not complete → the unit waits, and the reply says for which
     review; a dependency on the same branch needs only its tick; the last tick of a branch in the first
@@ -524,7 +546,9 @@ test file that proves it.
   - [ ] **T9.2 — Handoff and cleanup** — tier: senior (it deletes worktrees and branches); depends
     on: T9.1; files: new `items/finish.ts`, `items/tool.ts`, `inbox/collect.ts`,
     `tests/items-finish.test.tsx`; a branch is deleted only when its PR is merged and the PR's head is
-    the local head; tests: one red PR → handoff refused, naming it; dirty worktree, unmerged commit →
+    the local head; an approved plan can be given up, and one whose session is gone can be taken over,
+    each only by the person's answer; the approved text leaves the store with the entry; tests: one red
+    PR → handoff refused, naming it; a plan given up or taken over without that answer → refused; dirty worktree, unmerged commit →
     left in place and listed; all merged → worktrees, branches, records and entry gone; done when:
     `items-finish` passes
   - [ ] **T9.3 — The Work tab and the band** — tier: standard; depends on: T9.1; files:
@@ -533,6 +557,12 @@ test file that proves it.
   - [ ] **T9.4 — Skills and docs for the whole flow** — tier: standard; depends on: T9.2; files:
     `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`, `skills/watch-pr/SKILL.md`, `README.md`;
     done when: both flows read from start to cleanup without a step the mod does not support
+  - [ ] **T9.5 — Skills found from plain text** — tier: standard; depends on: T9.4; files: the
+    `description` of every skill in `plugins/{workflow,forge,issues,pulls,rules}`, the lines that tell the
+    person to run a skill (`create-issue`, `breakdown-issue` "Done"), new `plugins/workflow/evals/`; each
+    description opens with when to use it; the evals hold plain prompts, with the skill each one
+    should load, and a few that should load none; done when: `claude plugin eval plugins/workflow` loads
+    the right skill for each prompt, and the PR body holds the result before and after
 - [ ] **T10 — Live probe** — depends on: T5; done by the lead, no code; done when: one `run_tasks`
   agent showed its ID, its report and its Tasks row in a live session
 - [ ] **Review** — `workflow:review` passes on each branch of the stack
@@ -555,6 +585,28 @@ test file that proves it.
   no flow, as before.
 - **T8.4:** the person wants every pull request of a plan watched without being asked, so `open_pr`
   no longer says to offer it.
+- **T3.1, T3.4:** items are found by `itemId` (a plan's slug, an act's branch) instead of the bottom
+  branch, because a draft has no branches yet. `WORK_ACTIONS` gets `handoff` and `cleanup` in T9.
+- **T3.2:** `parseStacks` takes the default base, since a plan without the section names none, and
+  `**No branch**` was added: without it this plan would be refused for T10.
+- **T3.3:** text under `## Deviations` is prose only. A task line, branch, stack or question there
+  would be read as part of the plan, so it is refused. This plan's own copies name their branch in
+  the `**Branch:**` line, which a plan approved through the mod cannot: it is older than the mod.
+- **T3.3:** `plan.ts` holds the one definition of a code fence and of a `**Branch:**` line.
+  `tasks/tick.ts`, the freeze and `findPlan` use it, since a plan that two readers read differently
+  can be changed for one of them unnoticed. `branchOf` moved there from `tasks/brief.ts`.
+- **T3.5:** a mod's tests cannot reach git or the disk, so the user asked for a check with real git
+  beside them: `plugins/workflow/checks/real-git.ts`, run by Bun. It also reads this repository's
+  own plans with `parseStacks`.
+- **T3.5:** `cli.ts` exports `runChecked`, with a timeout, so a refusal holds what git said and a slow
+  commit hook is not cut off. A worktree whose folder is gone is refused, not answered.
+- **T3:** the sampled gate tests of T1 (`tests/gate-follow.test.ts`) are one test per set, since they
+  ran past the time limit on a busy machine.
+- **T11** is new: T3 came to about 1300 code lines, so its last two steps (T3.6 and T3.7) became a task
+  with a pull request of its own. The stack has ten branches.
+- **T9.2** also covers a plan that is given up, and one whose session is gone: until then, an approved
+  plan holds its session's place, and a new session cannot go on with it.
+- **T9.5** is new: the person works in plain text and never calls a skill by name.
 - **T4.5:** the person does not want to be asked about a pull request in Needs you, because `open_pr`
   asks. The step removes the "Ready to ship" item instead of fixing its race.
 - **T4.6** is new: #45, which T1's pull request (#51) closes, also says that a gate closing `blocked`
