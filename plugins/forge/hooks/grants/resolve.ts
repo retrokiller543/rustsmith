@@ -4,6 +4,7 @@ import type { Intent } from './model'
 import type { RawIntent, RepoHint } from './intent'
 import { parseRepo, repoKey } from './origin'
 
+const ORIGIN_REFS = 'refs/remotes/origin/'
 const TIMEOUT_MS = 10_000
 const DEFAULT_HOST = 'github.com'
 
@@ -70,10 +71,11 @@ async function isPlainPush($: EngineInterface, dir: string, branch: string, repo
   return urls.length > 0 && urls.every(isOrigin) && settings.every(setting => setting === null)
 }
 
+/** Origin's default branch as this clone knows it; null when it does not. Read from the whole ref, since the short one changes its form once a local branch is named `origin/<default>`. */
 export async function defaultBranch($: EngineInterface, dir: string): Promise<string | null> {
-  const head = await git($, dir, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')
+  const head = await git($, dir, 'symbolic-ref', `${ORIGIN_REFS}HEAD`)
 
-  return head?.replace(/^origin\//, '') ?? null
+  return head?.startsWith(ORIGIN_REFS) === true ? head.slice(ORIGIN_REFS.length) : null
 }
 
 async function hintedRepo($: EngineInterface, hint: RepoHint, dir: string): Promise<string | null> {

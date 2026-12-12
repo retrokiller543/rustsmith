@@ -15,7 +15,7 @@ export type Intent = {
 /** Pull requests the session watches, as `host/owner/repo#N`. */
 export type Watched = ReadonlySet<string>
 
-const PROTECTED = /^(main|master|develop|release\/.*)$/
+const PROTECTED = /^(main|master|develop|release\/.*)$/i
 const TARGETS_BY_ACTION: Record<GrantAction, readonly GrantTarget['kind'][]> = {
   comment: ['watched', 'pull', 'issue'],
   push: ['branch', 'repo'],
@@ -25,7 +25,7 @@ const TARGETS_BY_ACTION: Record<GrantAction, readonly GrantTarget['kind'][]> = {
 }
 
 export function isProtectedBranch(branch: string, defaultBranch: string | null): boolean {
-  return PROTECTED.test(branch) || branch === defaultBranch
+  return PROTECTED.test(branch) || branch.toLowerCase() === defaultBranch?.toLowerCase()
 }
 
 export function pullKey(repo: string, number: number): string {
