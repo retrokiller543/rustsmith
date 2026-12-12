@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, NO_FORGE, REQUEST, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { keptGate } from './gate-kit'
 import { slug } from '../view/inbox'
-import { ask, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { ask, manualKey, openInbox, pick, shownText, titles, write } from './inbox-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -71,17 +71,17 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
   const ui = await openInbox($)
 
   expect(await titles(ui)).toEqual([
-    'Q1 Name the flag --tz or --zone?',
     '#12 reply: rename to parse_offset',
     'F1 GENERAL-4 unwrap in parse',
     'GENERAL-18 src/tz.rs decide whether the retry path needs a test',
+    'Q1 Name the flag --tz or --zone?',
     'Should offsets accept Z?',
   ])
   expect((await ui.find({ type: 'Text', text: /Renamed in/ }))?.text).toBe('Renamed in the next push.')
   await ui.unmount()
 })
 
-const MANUAL = `m:${TREE}:review:GENERAL-18:src/tz.rs`
+const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', 'decide whether the retry path needs a test')
 const GATE_ROW = `g:${TREE}:gate:F1:GENERAL-4 unwrap in parse`
 const DECISIONS = `${RECORDS}/decisions.json`
 
@@ -93,7 +93,7 @@ test('answers are drafted per item and sent together as one message', async ($, 
 
   const ui = await openInbox($)
 
-  await pick(ui, 'q:Q1', 1)
+  await pick(ui, `q:${ROOT}:Q1`, 1)
   await pick(ui, MANUAL, 0)
   await write(ui, GATE_ROW, 'defer it to the follow-up PR')
   expect(trace.prompts).toEqual([])
@@ -125,7 +125,7 @@ test('YOLO sends the drafted answers and hands the rest to the agent once; later
 
   const ui = await openInbox($)
 
-  await pick(ui, 'q:Q1', 0)
+  await pick(ui, `q:${ROOT}:Q1`, 0)
   await ui.press({ key: 'yolo' })
   expect(trace.prompts).toEqual([
     [
@@ -150,13 +150,13 @@ test('YOLO sends the drafted answers and hands the rest to the agent once; later
   expect(await titles(ui)).toEqual(['#12 reply: rename to parse_offset'])
 
   await ask($, 'Ship behind a feature flag?')
-  expect(await titles(ui)).toEqual(['Q2 Ship behind a feature flag?', '#12 reply: rename to parse_offset'])
-  expect(trace.notifications).toContain('Q2 Ship behind a feature flag?')
+  expect(await titles(ui)).toEqual(['#12 reply: rename to parse_offset', 'Q2 Ship behind a feature flag?'])
+  expect(trace.notifications).toContain('main: Q2 Ship behind a feature flag?')
   await ui.unmount()
 })
 
 test('a decided review line stays off the tab after a reload', async ($, on) => {
-  const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'q', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
+  const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'decide whether the retry path needs a test', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
 
   fakeHost(on, await host({ [DECISIONS]: JSON.stringify(decided) }))
   await startSession($)

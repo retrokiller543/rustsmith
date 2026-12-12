@@ -3,17 +3,17 @@ import type { AnswerHome, DecisionKind } from '../decisions'
 import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { sameAsBefore, similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
-import { isOpenGate, sameFinding } from '../gate/model'
+import { isDecided } from '../findings/model'
+import { findingText, isOpenGate, isSettled, sameFinding } from '../gate/model'
 import type { ReadyPlan } from '../items/model'
 import { oneLine, plain } from '../one-line'
 import { splitQuestion } from '../plan'
 import type { ReviewResult } from '../records'
-import { isProtected } from '../ship/refusals'
 import type { Checkout } from '../state'
 import { board } from '../state'
 
-/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, or a branch whose gate passed and that has no pull request yet. */
-export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'ship'
+/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, or a gate that closed blocked. */
+export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'blocked'
 
 /** What one decision is about: its key, the rule or row id, the file or finding, and the question asked. */
 export type Subject = { key: string; id: string; subject: string; question: string }
@@ -21,9 +21,10 @@ export type Subject = { key: string; id: string; subject: string; question: stri
 /**
  * What answering an item settles for good: a review line or gate row in a worktree's
  * `decisions.json`. A gate row with a rule also settles the review line it stands for, so that
- * line is not asked again once the gate closes.
+ * line is not asked again once the gate closes. A review line also names its whole one-line
+ * `finding`, which the answer kept for the gate is tied to.
  */
-export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null }
+export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null; finding?: string }
 
 /** One thing the person has to answer or decide. */
 export type InboxItem = {
@@ -43,7 +44,7 @@ export type InboxItem = {
   approves?: ReadyPlan
 }
 
-const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'approval', 'decision', 'manual', 'plan', 'ship']
+const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'approval', 'decision', 'manual', 'plan', 'blocked']
 const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   question: [],
   manual: ['fix it', 'ignore'],
@@ -51,9 +52,8 @@ const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   plan: [],
   approval: ['approve', 'skip'],
   ready: ['Approve', 'Changes needed'],
-  ship: ['Commit, push and open the PR', 'Commit only', 'Not yet'],
+  blocked: [],
 }
-const COMMITTED_SHORTHANDS = ['Push and open the PR', 'Not yet']
 
 const answered = new Set<string>()
 
@@ -89,20 +89,18 @@ function where(result: ReviewResult): string {
 
 function manualItems(checkout: Checkout, branch: string): InboxItem[] {
   const { review, decisions } = checkout.records
-  const decided = new Set(decisions.map(decision => decision.key))
   const staleNote = review?.freshness === 'stale' ? ' (stale review)' : ''
   const gate = writtenGate(checkout)
   const gateRows = gate !== null && isOpenGate(gate.state) ? gate.rows : []
-  const waiting = (review?.results ?? []).filter(
-    result => result.status === 'manual' && !decided.has(reviewKey(result.id, result.file)) && !gateRows.some(row => sameFinding(row, result.id, result.file)),
-  )
+  const lines = (review?.results ?? []).map(result => ({ result, finding: findingText({ rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }) }))
+  const waiting = lines.filter(one => one.result.status === 'manual' && !isDecided(one.result, decisions) && !gateRows.some(row => sameFinding(row, one.result.id, one.result.file)))
 
-  return waiting.map(result => {
+  return waiting.map(({ result, finding }) => {
     const similar = similarDecision(result.id, result.text, rememberedIn(checkout.repo))
     const before = similar === null ? '' : ` · same rule on ${similar.branch ?? 'detached HEAD'}: "${similar.question}"`
 
     return {
-      key: `m:${checkout.path}:${reviewKey(result.id, result.file)}`,
+      key: `m:${checkout.path}:${reviewKey(result.id, result.file)}:${finding}`,
       kind: 'manual' as const,
       branch: checkout.branch,
       title: oneLine(`${result.id}${where(result)} ${result.text}`),
@@ -120,6 +118,7 @@ function manualItems(checkout: Checkout, branch: string): InboxItem[] {
         subject: result.file ?? '',
         question: result.text,
         standsFor: null,
+        finding,
       },
     }
   })
@@ -176,36 +175,23 @@ function planItems(checkout: Checkout): InboxItem[] {
   })
 }
 
-/** The branch of a checkout whose gate passed on the files as they are, with no pull request yet (none open, and none merged or closed at the current head), and which is not protected: one item to commit, push and open it. */
-function shipItems(checkout: Checkout): InboxItem[] {
+/** The notice of a gate that closed blocked on the files as the gate tool wrote it; it stays until a new gate is opened, which writes a gate that is not blocked. */
+function blockedItems(checkout: Checkout, branch: string): InboxItem[] {
   const gate = writtenGate(checkout)
-  const pull = board.pullRequests.get(checkout.path)
-  const branch = checkout.branch
-  const deferred = gate?.rows.filter(row => row.disposition === 'deferred').length ?? 0
-  const isCommitted = checkout.changed === 0
-  const deferredNote = deferred > 0 ? `, ${deferred} deferred` : ''
 
-  if (gate === null || branch === null) return []
+  if (gate === null || gate.state !== 'blocked') return []
 
-  if (gate.kind !== 'code' || gate.state !== 'pass' || gate.freshness !== 'current') return []
-
-  if (board.forge.get(checkout.repo)?.kind !== 'ok') return []
-
-  if (pull?.state === 'open' || pull?.state === 'draft') return []
-
-  if ((pull?.state === 'merged' || pull?.state === 'closed') && pull.commit === checkout.head) return []
-
-  if (isProtected(branch, null)) return []
+  const open = gate.rows.filter(row => !isSettled(row))
 
   return [
     {
-      key: `s:${checkout.path}:${checkout.head}:${gate.head}:${gate.fingerprint}`,
-      kind: 'ship',
-      branch,
-      title: oneLine(`Ready to ship ${branch}`),
-      detail: oneLine(`gate passed on the current files${deferredNote}; ${isCommitted ? 'committed' : 'uncommitted'}; no pull request yet`),
-      shorthands: isCommitted ? [...COMMITTED_SHORTHANDS] : [...SHORTHANDS.ship],
-      prompt: oneLine(`Ship ${branch} (gate passed, no pull request yet)`),
+      key: `b:${checkout.path}:${gate.digest}`,
+      kind: 'blocked',
+      branch: checkout.branch,
+      title: oneLine(`Gate blocked on ${branch}`),
+      detail: open.length === 0 ? 'no row is left open' : open.map(row => oneLine(`${row.id} ${row.finding}`)).join('\n'),
+      shorthands: [],
+      prompt: oneLine(`Gate of ${branch} closed blocked`),
       question: null,
       settles: null,
     },
@@ -215,7 +201,7 @@ function shipItems(checkout: Checkout): InboxItem[] {
 function checkoutItems(checkout: Checkout): InboxItem[] {
   const branch = checkout.branch ?? '(detached HEAD)'
 
-  return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...shipItems(checkout)]
+  return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...blockedItems(checkout, branch)]
 }
 
 function approvalItems(): InboxItem[] {

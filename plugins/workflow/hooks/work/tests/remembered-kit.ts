@@ -1,10 +1,11 @@
 import type { Host, TestOn } from './fixtures'
+import { manualKey } from './inbox-kit'
 import { EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS } from './fixtures'
 
 export const RECORDS = `${TREE}/.tasks/feat+42-tz`
 export const DECISIONS = `${RECORDS}/decisions.json`
-export const MANUAL = `m:${TREE}:review:GENERAL-18:src/tz.rs`
 export const QUESTION = 'new retry path has no test — decide whether it needs one'
+export const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', QUESTION)
 
 /** A review of the worktree whose one line is GENERAL-18 on src/tz.rs, marked manual and asking `text`. */
 export function manualReview(text: string) {

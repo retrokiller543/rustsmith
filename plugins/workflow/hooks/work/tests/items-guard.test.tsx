@@ -7,18 +7,11 @@ import { register } from '../register'
 import { draftPath } from '../tasks/plan-path'
 import { COMMON_DIR, HOME, ROOT, type TestEngine } from './fixtures'
 import { entry, LIST, listing, oldGit } from './git-kit'
-import { begin, COPY, DRAFT, keptItems, PLAN, planItem, SLUG } from './items-kit'
+import { begin, COPY, DRAFT, keptItems, PLAN, planItem, put, SLUG } from './items-kit'
 
 const FORBIDDEN = PLAN.replace('Each row', 'No row')
 const ALLOWED = `${PLAN.replace('[ ] **T1', '[x] **T1')}\n## Deviations\n\n- **T1:** renamed\n`
 const FROZEN = 'it is frozen'
-
-/** Writes a file through the Write tool; the refusal, or '' when it went through. */
-async function put($: TestEngine, path: string, content: string): Promise<string> {
-  const { deny } = await $.tool.call({ tool: 'Write', file_path: path, content })
-
-  return deny ?? ''
-}
 
 /** Edits a file through the Edit tool; the refusal, or '' when it went through. */
 async function edit($: TestEngine, path: string, old_string: string, new_string: string, replace_all = false): Promise<string> {

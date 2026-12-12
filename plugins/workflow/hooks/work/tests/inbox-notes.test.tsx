@@ -2,12 +2,12 @@ import { expect, test } from 'claude-code/testing'
 
 import { loadDrafts } from '../inbox/answers'
 import { slug } from '../view/inbox'
-import { fakeHost, NO_FORGE, type TestEngine, type TestOn } from './fixtures'
+import { fakeHost, ROOT, NO_FORGE, type TestEngine, type TestOn } from './fixtures'
 import { startSession } from './session-kit'
 import { ask, openInbox, pick, shownText, write } from './inbox-kit'
 
 const OPTIONS = ['--tz', '--zone']
-const Q1 = 'q:Q1'
+const Q1 = `q:${ROOT}:Q1`
 const Q1_ID = slug(Q1)
 
 /** A started session with `count` questions asked, each with the two options, and the Needs you tab open on them. */
@@ -67,9 +67,9 @@ test('the sent message reads the choice, the note, or both joined by a dash', as
   const { trace, ui } = await askedInbox($, on, 3)
 
   await pick(ui, Q1, 0)
-  await write(ui, 'q:Q2', 'neither fits')
-  await pick(ui, 'q:Q3', 1)
-  await write(ui, 'q:Q3', 'less typing')
+  await write(ui, `q:${ROOT}:Q2`, 'neither fits')
+  await pick(ui, `q:${ROOT}:Q3`, 1)
+  await write(ui, `q:${ROOT}:Q3`, 'less typing')
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([
     [

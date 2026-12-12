@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Draft } from '../../../types'
 import type { AnswerHome, Decision } from '../decisions'
 import { messageOf } from '../errors'
-import { keepGateAnswers, recordDecisions } from '../decisions'
+import { findingKey, keepGateAnswers, recordDecisions } from '../decisions'
 import { answerReview } from '../items/review'
 import type { InboxItem, Settles } from './collect'
 import { markAnswered } from './collect'
@@ -132,6 +132,10 @@ async function recordWorktree($: EngineInterface, home: AnswerHome, answered: re
   const failure = await keepRows($, home, rows.map(({ settles, answer, note }) => ({ ...decisionOf(settles, answer, at), note })))
   const kept = failure === null ? answered : answered.filter(({ settles }) => settles.kind !== 'gate')
   const problems = failure === null ? [] : [unansweredNote(rows, home.branch, failure)]
+  const lines = answered.flatMap(({ settles, answer, note }) => (settles.finding === undefined ? [] : [{ ...decisionOf(settles, answer, at), key: findingKey(settles.finding), note }]))
+  const lost = await keepRows($, home, lines)
+
+  if (lost !== null) problems.push(`The answer to ${lines.map(line => line.id).join(', ')} could not be kept for the gate, which may ask again: ${lost}`)
 
   kept.forEach(({ item }) => markAnswered(item.key))
 

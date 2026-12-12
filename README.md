@@ -149,7 +149,7 @@ that has focus.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
-| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, and the unanswered bullets of a plan's `## Open questions`, and **Ready to ship** for a worktree whose gate passed on its current files and whose branch has no open pull request (Commit, push and open the PR · Commit only · Not yet; Push and open the PR · Not yet once committed; never decided by Let the agent decide). Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, and a gate that closed blocked. The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
 | **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
 | **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
 | **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
@@ -164,14 +164,14 @@ already waiting when the session starts or reloads is listed without a notificat
 `mcp__workflow__ask_user` to leave a question there without stopping. They keep working on what
 doesn't depend on it, and call `mcp__workflow__close_question` once it no longer matters.
 
-A question asked with a worktree on a branch is also written to the project, untracked: to
-`.tasks/<branch>/questions.md` in that worktree (the branch name with `/` as `+`), and `.tasks/` is
+A question is also written to the project, untracked: to `.tasks/<branch>/questions.md` (the branch
+name with `/` as `+`) in the worktree it names, or in the base checkout when it names none. `.tasks/` is
 added to the repository's `info/exclude` first, so it never shows up in `git status`. It is back in
 **Needs you** after a restart or in another session. Sending an answer adds an `Answered:` line
 under it, and `close_question` adds `Closed:` with its `reason`; the bullet is never deleted. The
 file goes away with its worktree, and a session removes the `questions.md` of every branch that no
 longer exists once, the first time it sees the checkout; nothing else in `.tasks/` is touched. A
-question asked without a worktree, on a detached HEAD, or whose file cannot be written (also when
+question asked outside a repository, on a detached HEAD, or whose file cannot be written (also when
 `.tasks/` cannot be excluded) lives in memory only and shows as "not saved".
 
 Agents call `mcp__workflow__run_tasks` to start the implementers of a plan's ready tasks and steps in
@@ -241,9 +241,10 @@ watch. Without mods (for example under `claude -p`) the skill falls back to `/lo
 
 Tests run with `claude plugin test plugins/workflow`. They cannot reach git or the disk, so a second
 check runs the git steps against real repositories and reads this repository's own plans; run it from
-the repository root with `bun test --no-install ./plugins/workflow/checks/real-git.ts`. To type-check,
-load the plugin once with `claude --plugin-dir plugins/workflow` so the engine lays its types into
-`.claude-plugin/types/` (ignored by git), then run `tsc -p plugins/workflow`.
+the repository root with
+`bun test --no-install ./plugins/workflow/checks/real-git.ts ./plugins/workflow/checks/real-freeze.ts`.
+To type-check, load the plugin once with `claude --plugin-dir plugins/workflow` so the engine lays its
+types into `.claude-plugin/types/` (ignored by git), then run `tsc -p plugins/workflow`.
 
 ## Layout
 

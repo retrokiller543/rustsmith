@@ -32,8 +32,8 @@ criteria become the plan's. With a description, take it as stated; having no iss
 Read first: the issue, the code it touches and the rules (next two sections). Then ask only what
 reading cannot settle: a gap in the request, or two sources that disagree. Detect the answer
 where you can and put it first, with its evidence (`path:line`, the issue's words), so the
-person confirms or corrects. Ask it all together, as `workflow:orchestrate` ("Ask the user")
-says, before going deeper.
+person confirms or corrects. Ask as `workflow:orchestrate` ("Ask the user") says, before going
+deeper.
 
 ## Gather the rules
 
@@ -81,8 +81,8 @@ A plan already approved in plan mode is saved the same way, unchanged.
 
 Use the given path. Without one, look for `docs/plans/*/plan.md` in the base checkout and in the
 worktrees `git worktree list` shows, and take the plan whose branches the user means; if there is
-no match or more than one, ask. Once approved, the plan is committed on the bottom branch of the
-first stack, so each branch built on that one carries its own copy: read, tick and note deviations
+no match or more than one, ask as `workflow:orchestrate` ("Ask the user") says. Once approved, the
+plan is committed on the bottom branch of the first stack, so each branch built on that one carries its own copy: read, tick and note deviations
 in the copy of the branch you are building on. `run_tasks` starts every ready unit in the worktree
 that holds the copy it is given, so with more than one branch always pass `tasks`, naming only the
 units of that branch. The branches of a later stack that starts from another base have no copy:
@@ -94,8 +94,9 @@ any that is not before starting. Then check:
 
 - Each branch you are about to build on has its worktree (`work` with `action: branch`, or by
   hand as in "Get approval"). Stay in the base checkout: implementers get the worktree's path.
-- `git -C <worktree> status --short` is clean apart from what the plan accounts for. Show
-  anything else to the user and ask, since it would end up mixed into the result.
+- `git -C <worktree> status --short` is clean apart from what the plan accounts for. Ask about
+  anything else as `workflow:orchestrate` ("Ask the user") says, since it would end up mixed into
+  the result.
 - You know the project's rules and check commands, so you can run the checks yourself.
 
 ## Build in waves
@@ -117,7 +118,8 @@ each unit:
 2. Decisions an implementer reports are written under `## Deviations`.
 3. If reality forced a different route (a wrong task, an extra file or step), append what
    changed and why to `## Deviations` and tell the user. If it touches the goal, the acceptance
-   criteria or an answered question, ask before continuing.
+   criteria or an answered question, ask as `workflow:orchestrate` ("Ask the user") says before
+   continuing.
 
 ## Gate the result
 
@@ -135,14 +137,13 @@ Then walk the acceptance criteria one by one: met (and how) or not met (and why)
 - **Acceptance criteria:** status of each
 - **Review:** pass or blocked; fixed · deferred · rejected; ledger path
 - **Open:** deferred findings, unanswered questions, things implementers noticed
-- **Next steps** (only on request): `workflow:orchestrate` ("Commit and open the pull request")
+- **Next:** the pull request, as "Ship" says
 
-## Ready to ship
+## Ship
 
-When the user answers **Ready to ship**: *Commit, push and open the PR*: follow
-`workflow:orchestrate` ("Commit and open the pull request"), adding the plan's acceptance
-criteria and `Closes` for the plan's issue to the body. *Push and open the PR*: the same
-without the commit. *Commit only*: commit and stop. *Not yet*: do nothing.
+When the gate passes, follow `workflow:orchestrate` ("Commit and open the pull request"),
+adding the plan's acceptance criteria and `Closes` for the plan's issue to the body. `open_pr`
+asks the person itself: put nothing about it in Needs you.
 
 ## Green, review and cleanup
 

@@ -54,8 +54,8 @@ export function renderLedger(gate: GateFile): string {
 }
 
 /** The short text a gate action returns to the agent: the state, the counts, the ledger path and each row. */
-export function ledgerSummary(gate: GateFile, path: string): string {
-  const waiting = gate.rows.filter(row => row.disposition === 'needs-decision').map(row => row.id)
+export function ledgerSummary(gate: GateFile, path: string, answered: readonly { id: string; answer: string }[] = []): string {
+  const waiting = gate.rows.filter(row => row.disposition === 'needs-decision' && !answered.some(one => one.id === row.id)).map(row => row.id)
   const counts = gate.rows.length === 0 ? 'no findings.' : `${countsLine(gate.rows)}.`
   const lines = [`Gate ${gate.state}: ${counts} Ledger: ${path}`]
 
@@ -70,6 +70,8 @@ export function ledgerSummary(gate: GateFile, path: string): string {
       `${waiting.length} ${rows} on the person in Needs you (${waiting.join(', ')}); record each answer with action decide.`,
     )
   }
+
+  for (const { id, answer } of answered) lines.push(`${id}: already answered by the person ("${answer}"); record it with action decide.`)
 
   return lines.join('\n')
 }
