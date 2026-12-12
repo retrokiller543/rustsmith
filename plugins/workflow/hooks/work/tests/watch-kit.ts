@@ -34,7 +34,7 @@ export type Story = {
 
 export const GITHUB_API = 'gh api --hostname github.com --paginate --slurp repos/team/app'
 export const GITHUB_PEOPLE = 'gh api --hostname github.com repos/team/app/collaborators'
-export const THREADS ='gh api graphql --hostname github.com --paginate --slurp'
+export const THREADS = 'gh api graphql --hostname github.com --paginate --slurp'
 export const TIP = 'gh api graphql --hostname github.com -f query='
 export const FORGEJO_API = 'tea api --login Home repos/team/app'
 /** The login both fake forges have signed in. */

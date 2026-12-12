@@ -156,7 +156,10 @@ test('when the approved text is lost nothing is committed; it can be written bac
   const later: PlanReview = { slug: SLUG, digest: await sha256(OTHER), text: OTHER, stacks: unset().stacks, answer: APPROVED, isWithdrawn: false }
   const trace = await begin($, on, { files: { [DRAFT]: OTHER }, store: { [itemsKey(ROOT)]: { version: 1, items: [unset({ approved })] }, [reviewsKey(ROOT)]: { version: 1, reviews: [later] } } })
 
-  expect(await work($, 'approve')).toContain(`is lost, and its draft holds another one. Write exactly that text to ${DRAFT}`)
+  const refusal = await work($, 'approve')
+
+  expect(refusal).toContain(`is lost, and its draft holds another one. Write exactly that text to ${DRAFT}`)
+  expect(refusal).toContain('action give-up, which the person must approve in Needs you')
   expect(await put($, DRAFT, OTHER)).toContain('could not be found to compare with')
   expect(changed(trace.calls)).toEqual([])
   expect(await put($, DRAFT, PLAN)).toBe('')

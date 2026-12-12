@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { YOLO_ANSWER } from '../decisions'
 import { recordsDir } from '../record-files'
 import { discardDrafts, HEADING, pairDrafts, readDrafts, settle } from './answers'
-import type { InboxItem } from './collect'
+import type { InboxItem, InboxKind } from './collect'
 
 export { YOLO_ANSWER }
 
@@ -13,9 +13,12 @@ const YOLO_RULES = [
   'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call with the `gate` tool, action `decide`.',
 ]
 
-/** Whether YOLO may decide an item: everything but approvals, which post to the forge in the person's name or approve a plan, and notices, which ask nothing. */
+/** What YOLO never decides: approvals, which post to the forge in the person's name, approve a plan, or give up or take over work, and notices, which ask nothing. */
+const NOT_YOLOABLE: readonly InboxKind[] = ['approval', 'ready', 'consent', 'blocked', 'handoff', 'done']
+
+/** Whether YOLO may decide an item. */
 export function isYoloable(item: InboxItem): boolean {
-  return item.kind !== 'approval' && item.kind !== 'ready' && item.kind !== 'blocked' && item.kind !== 'done'
+  return !NOT_YOLOABLE.includes(item.kind)
 }
 
 function pastAnswers(items: readonly InboxItem[]): string {

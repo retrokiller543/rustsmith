@@ -1,6 +1,6 @@
 ---
 name: review-gate
-description: A review that has to pass before the caller may continue - review a change with workflow:review (or a plan with an agent the caller names), log every finding with a disposition (fixed, deferred, rejected, needs decision) in a ledger before fixing anything, have the fixes made, re-review once against the ledger, and return pass or blocked. Records the gate in the worktree for the /work sidebar. Use from workflow skills before committing, pushing or opening a pull request, or when asked for a gated review, a findings ledger, or proof that every review finding was dealt with.
+description: 'Use when a review has to pass before work goes on ("review this and don''t let me move on until every finding is dealt with", "keep a log of what you decided", "a gated review", "show that every finding was handled"), and from workflow skills before committing, pushing or opening a pull request. Reviews a change with workflow:review (or a plan with an agent the caller names), logs every finding with a disposition (fixed, deferred, rejected, needs decision) in a ledger before fixing anything, has the fixes made, re-reviews once against the ledger, and returns pass or blocked. Records the gate in the worktree for the /work sidebar.'
 ---
 
 # Review gate

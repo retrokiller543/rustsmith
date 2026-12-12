@@ -29,15 +29,20 @@ function textOrNull(value: unknown): string | null | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+/** A field entries of an older version lack, as an object to spread: empty when it is not there. */
+function textUnder<K extends string>(key: K, value: unknown): Partial<Record<K, string>> {
+  return (typeof value === 'string' ? { [key]: value } : {}) as Partial<Record<K, string>>
+}
+
 function readBranch(raw: unknown): WorkBranch | null {
-  const { name, tasks, worktree, pull } = fieldsOf(raw)
+  const { name, tasks, worktree, pull, merged } = fieldsOf(raw)
   const tasksRead = stringsOf(tasks)
   const worktreeRead = textOrNull(worktree)
   const pullRead = numberOrNull(pull)
 
   if (typeof name !== 'string' || tasksRead === null || worktreeRead === undefined || pullRead === undefined) return null
 
-  return { name, tasks: tasksRead, worktree: worktreeRead, pull: pullRead }
+  return { name, tasks: tasksRead, worktree: worktreeRead, pull: pullRead, ...textUnder('merged', merged) }
 }
 
 /** One stored stack of branches; null when it does not read whole. */
@@ -73,7 +78,7 @@ function readPlan(entry: Record<string, unknown>): PlanItem | null {
 
   if (!stacksRead.every(stack => stack !== null)) return null
 
-  return { kind: 'plan', session, slug, draft, issues: issuesRead, stacks: stacksRead, approved: approvedRead, handedOffAt: handedRead }
+  return { kind: 'plan', session, slug, draft, issues: issuesRead, stacks: stacksRead, approved: approvedRead, handedOffAt: handedRead, ...textUnder('handoff', entry.handoff) }
 }
 
 function readAct(entry: Record<string, unknown>): ActItem | null {
@@ -86,7 +91,7 @@ function readAct(entry: Record<string, unknown>): ActItem | null {
 
   if (issuesRead === null || branchRead === null || handedRead === undefined) return null
 
-  return { kind: 'act', session, goal, issues: issuesRead, base, branch: branchRead, handedOffAt: handedRead }
+  return { kind: 'act', session, goal, issues: issuesRead, base, branch: branchRead, handedOffAt: handedRead, ...textUnder('handoff', entry.handoff) }
 }
 
 function readItem(raw: unknown): WorkItem | null {
@@ -130,9 +135,9 @@ export class ItemIdError extends Error {
 }
 
 /** What the mod's store keeps for a repository, as a person is told of it. */
-const KEPT = { items: 'work items', reviews: 'plan approvals' } as const
+const KEPT = { items: 'work items', reviews: 'plan approvals', consents: 'answers about work given up or taken over' } as const
 
-/** The work items or plan approvals of a repository are stored in a version or shape this one does not read, which a newer version of the plugin may have written; nothing was changed. */
+/** The work items, plan approvals or other answers of a repository are stored in a version or shape this one does not read, which a newer version of the plugin may have written; nothing was changed. */
 export class ItemsUnreadableError extends Error {
   constructor(
     readonly repo: string,
@@ -201,22 +206,30 @@ export async function changeItem(
   return kept as unknown as WorkItem
 }
 
-/** Removes one item from a repository, found by `itemId`, leaving the others and the entries that do not read; answers whether it was there. Rejects with an `ItemsUnreadableError` when the stored value is of a version or shape this one does not read. */
-export async function endItem($: EngineInterface, repo: string, id: string): Promise<boolean> {
+/** Takes one item out of a repository, found by `itemId` and held by `session` when one is given, leaving the others and the entries that do not read, and puts `next` of it last when that is given; answers whether it was there. Rejects with an `ItemsUnreadableError` when the stored value is of a version or shape this one does not read. */
+async function takeOut($: EngineInterface, repo: string, id: string, session: string | null, next?: (item: WorkItem) => WorkItem): Promise<boolean> {
   let wasHeld = false
 
   await updateStore($, itemsKey(repo), { what: `the work items of ${repo}`, lost: ITEMS_LOST }, held => {
     const entries = entriesOf(held, 'items', repo)
-    const isHeld = (entry: unknown) => {
-      const item = readItem(entry)
+    const read = entries.map(readItem)
+    const isHeld = (item: WorkItem | null) => item !== null && itemId(item) === id && (session === null || item.session === session)
+    const item = read.find(isHeld) ?? null
 
-      return item !== null && itemId(item) === id
-    }
+    wasHeld = item !== null
 
-    wasHeld = entries.some(isHeld)
-
-    return { version: 1, items: entries.filter(entry => !isHeld(entry)) } satisfies ItemsRecord
+    return { version: 1, items: [...entries.filter((_, index) => !isHeld(read[index] ?? null)), ...(item === null || next === undefined ? [] : [next(item)])] } satisfies ItemsRecord
   })
 
   return wasHeld
+}
+
+/** Removes one item from a repository, found by `itemId`, and only while `session` holds it when one is given; answers whether it was there. Rejects as `takeOut` does. */
+export async function endItem($: EngineInterface, repo: string, id: string, session: string | null = null): Promise<boolean> {
+  return takeOut($, repo, id, session)
+}
+
+/** Moves one item from a session to another in one write, as the one registered last, since a session works on its newest plan; answers whether the first session still held it. Rejects as `takeOut` does. */
+export async function moveItem($: EngineInterface, repo: string, id: string, from: string, to: string): Promise<boolean> {
+  return takeOut($, repo, id, from, item => ({ ...item, session: to }))
 }

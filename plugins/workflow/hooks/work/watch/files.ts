@@ -16,11 +16,16 @@ const LEDGER_VERSION = 1
 /** Where this session's watch request and the watcher's ledger are kept. */
 export type WatchPaths = { request: string; ledger: string }
 
-export async function watchPaths($: EngineInterface): Promise<WatchPaths> {
+/** Claude Code's configuration directory, which every session that shares the mod's store shares too. */
+export async function configDir($: EngineInterface): Promise<string> {
   const configured = await $.env.get('CLAUDE_CONFIG_DIR')
   const home = await $.env.get('HOME')
-  const base = configured ?? `${home ?? ''}/.claude`
-  const stem = `${base}/${DIR}/${await $.session.id()}`
+
+  return configured ?? `${home ?? ''}/.claude`
+}
+
+export async function watchPaths($: EngineInterface): Promise<WatchPaths> {
+  const stem = `${await configDir($)}/${DIR}/${await $.session.id()}`
 
   return { request: `${stem}.json`, ledger: `${stem}${LEDGER_SUFFIX}` }
 }
@@ -87,7 +92,7 @@ export function readPending(raw: unknown): PendingItem | null {
   }
 }
 
-/** Reads the request: a `pulls` list, or the single pull request's fields at the top level; null when there is no file or it names no pull request. Rejects with a `StoredProblem` when it cannot be read or is of a version this one does not know. */
+/** Reads the request: a `pulls` list, or the single pull request's fields at the top level; null when there is no file or its list is empty. Rejects with a `StoredProblem` when it cannot be read, holds an entry without a number or branch, or is of a version this one does not know. */
 export async function readRequest($: EngineInterface, path: string): Promise<WatchRequest | null> {
   const raw = await readObject($, path, unreadableRequest)
 
@@ -97,6 +102,9 @@ export async function readRequest($: EngineInterface, path: string): Promise<Wat
 
   const listed = Array.isArray(raw.pulls) ? raw.pulls.map(readTarget) : [readTarget(raw)]
   const pulls = listed.filter(target => target !== null)
+
+  if (pulls.length < listed.length) throw unreadableRequest(path)
+
   const unique = pulls.filter((target, index) => pulls.findIndex(other => other.number === target.number) === index)
 
   if (unique.length === 0) return null

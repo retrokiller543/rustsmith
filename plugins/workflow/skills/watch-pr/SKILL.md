@@ -1,6 +1,6 @@
 ---
 name: watch-pr
-description: Keep an eye on the current branch's pull request, or a whole stack of them, on GitHub or Forgejo until each is merged or closed - wake on new review comments and failing CI, prepare fixes and reply drafts for the user to approve, and tidy away the worktree when it lands. Reach for it right after a push that a pull request tracks, or when asked to watch, follow, monitor or babysit a pull request ("watch my PR", "tell me when someone reviews it").
+description: 'Use when the person wants a pull request, or a whole stack of them, watched until each is merged or closed ("watch my PR", "tell me when someone reviews it", "babysit the stack", "keep an eye on CI"), and right after a push that a pull request tracks. Works on GitHub or Forgejo: wakes on new review comments and failing CI, fixes and answers what a grant covers, leaves the rest for the user to approve, and tidies away the worktree of a merged branch that workflow:plan-first and workflow:act-first do not clean up. Merging is the person''s.'
 ---
 
 # Watch a pull request
@@ -155,7 +155,9 @@ an ordinary account reads as a person.
 
 **`base-moved`** - the pull request was retargeted (`from` and `to` differ), or the branch it is
 based on, which another watched pull request owns, got new commits (`from` equals `to`). Bring the
-branch up to date the same way as for a conflict; while a fix waits, this waits too.
+branch up to date the same way as for a conflict; while a fix waits, this waits too. When a pull
+request below it in a GitHub stack was merged, do what [When it ends](#when-it-ends) says about a
+stack instead.
 
 **`ended`** - see [When it ends](#when-it-ends).
 
@@ -241,8 +243,7 @@ resolving someone else's thread. Do these only when the user asks for that speci
 
 An `ended` event is about one pull request. "Stop watching it" below means removing its entry from
 `pulls` and its `pending` and `done` entries; once `pulls` would be empty, delete the request file
-instead. The other entries keep being
-watched.
+instead. The other entries keep being watched.
 
 New comments found with the end come as an `activity` event beside it. Handle those first: a reply
 can still be posted, but a fix no longer belongs on this branch, so tell the user about it instead.
@@ -251,8 +252,14 @@ While a reply waits in `pending`, keep the entry; stop watching once it is answe
 **Closed without merging:** tell the user, stop watching it, and leave the branch and worktree as
 they are.
 
-**Merged:** the worktree and the local copy of the branch can go, but only when every check below holds.
-If any one fails, report which, stop watching it, and touch nothing.
+**Merged, a branch of a registered plan or small work** (one that `work` made, so the `/work` Work
+tab lists it): do not tidy it yourself. Stop watching it, and when every pull request of the item
+is merged, call `work` with `action: cleanup` as `workflow:plan-first` or `workflow:act-first`
+says. Until then its worktree stays.
+
+**Merged, any other branch** (no registered item, or no mod): the worktree and the local copy of
+the branch can go, but only when every check below holds. If any one fails, report which, stop
+watching it, and touch nothing.
 
 | Check | How |
 |---|---|
@@ -271,7 +278,19 @@ When all hold:
 5. Stop watching it and tell the user what was removed.
 
 In a stack, merging the bottom pull request often retargets the next one onto the base branch;
-that shows up as a `base-moved` event on the next one.
+that shows up as a `base-moved` event on the next one. GitHub also rebases the pull requests above
+a merged one, so their local branches hold the same changes under other commits:
+
+- **Before you change a branch whose pull request is still open,** run `gh stack sync` in its
+  worktree. It rebases the stack and force-pushes it, which no grant covers, so get the user's yes
+  first, as "Approval" says.
+- **Once that pull request is merged too,** do not sync: it does not bring the merged commits here.
+  `work` with `action: cleanup` accepts such a branch. When you tidy by hand, the head check above
+  fails for it: leave the branch and its worktree, and tell the user.
+
+Merging is the person's. When every pull request of an item is green, `work` with
+`action: handoff` gives them the summary to review from (`workflow:plan-first`, "Green, review and
+cleanup").
 
 ## Stopping early
 

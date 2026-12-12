@@ -55,3 +55,11 @@ for (const { name, path, problem } of FILES) {
 test('an events file that holds JSON of another shape is not written over', async ($, on) => {
   await breakAndRepair($, on, LEDGER, FILES[1]?.problem ?? '', trace => trace.files.set(LEDGER, '{"version":1,"seq":4}'))
 })
+
+for (const [missing, entry] of [['number', { branch: 'feat/x' }], ['branch', { number: 13 }]] as const) {
+  test(`a request with an entry without a ${missing} pauses the watch instead of ending it`, async ($, on) => {
+    await breakAndRepair($, on, REQUEST, FILES[0]?.problem ?? '', trace => {
+      trace.files.set(REQUEST, JSON.stringify({ pulls: [held(trace, REQUEST), entry], handledThrough: 0, pending: [] }))
+    })
+  })
+}

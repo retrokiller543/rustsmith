@@ -8,6 +8,9 @@ import { board, checkoutAt } from '../state'
 import { overlaps, waitsFor } from '../tasks/waves'
 import { branchesOf } from './checks'
 import type { PlanItem, WorkBranch } from './model'
+import { branchesIn } from './model'
+import type { BranchFacts, PullFacts, Stage } from './stages'
+import { branchStage, planStage } from './stages'
 import type { TaskFacts } from './status'
 import { taskStatus } from './status'
 
@@ -39,11 +42,25 @@ function gateStateOf(checkout: Checkout | null): GateState | null {
   return gate.state !== 'pass' || (gate.kind === 'code' && gate.freshness === 'current') ? gate.state : null
 }
 
-/** Whether the pull request of a checkout's branch was merged and holds what is checked out: its head commit is the checkout's and nothing is changed since. An old merged pull request of the same branch name counts for no new work. */
-function isPullMerged(checkout: Checkout | null): boolean {
+/** Whether the pull request of a checkout's branch was merged. The one whose number is kept for the branch, `kept`, counts whatever is checked out, since the forge may have rebased it. Any other may be an old one of the same branch name, so it counts only while it holds what is checked out: its head commit is the checkout's and nothing is changed since. */
+function isPullMerged(checkout: Checkout | null, kept: number | null): boolean {
   const pull = checkout === null ? undefined : board.pullRequests.get(checkout.path)
 
-  return checkout !== null && pull?.state === 'merged' && checkout.head !== null && pull.commit === checkout.head && checkout.changed === 0
+  if (checkout === null || pull?.state !== 'merged') return false
+
+  return pull.number === kept || (checkout.head !== null && pull.commit === checkout.head && checkout.changed === 0)
+}
+
+/** Whether cleanup recorded the merge of a branch, whose worktree may be gone by now. A branch checked out again at another commit, or changed since, holds new work, which that merge does not cover. */
+function isMergeRecorded(branch: WorkBranch | null): boolean {
+  const checkout = checkoutOfBranch(branch)
+
+  return branch?.merged !== undefined && (checkout === null || (checkout.head === branch.merged && checkout.changed === 0))
+}
+
+/** Whether every task of a branch is merged, or the merge of the branch itself was recorded. */
+function isBranchMerged({ progress }: BoardItem, branch: WorkBranch): boolean {
+  return isMergeRecorded(branch) || (branch.tasks.length > 0 && branch.tasks.every(id => progress?.merged.has(id) === true))
 }
 
 /** Whether the review of a checkout's branch passed: its gate passed as `gateStateOf` counts it. */
@@ -52,11 +69,41 @@ export function hasPassed(checkout: Checkout | null): boolean {
 }
 
 /** Whether a branch of a registered plan is through its review: its gate passed, its pull request was merged, or every task of it is merged. */
-export function isBranchPassed({ progress }: BoardItem, branch: WorkBranch): boolean {
+export function isBranchPassed(entry: BoardItem, branch: WorkBranch): boolean {
   const checkout = checkoutOfBranch(branch)
-  const isMerged = branch.tasks.length > 0 && branch.tasks.every(id => progress?.merged.has(id) === true)
 
-  return hasPassed(checkout) || isPullMerged(checkout) || isMerged
+  return hasPassed(checkout) || isPullMerged(checkout, branch.pull) || isBranchMerged(entry, branch)
+}
+
+/** The pull request of a checkout's branch as the board holds it, with what the watch knows of it; null for none, and for a merged one that does not count for the branch, whose kept number is `kept`. */
+function pullOf(checkout: Checkout | null, kept: number | null): PullFacts | null {
+  const pull = checkout === null ? undefined : board.pullRequests.get(checkout.path)
+  const watched = board.watch?.pulls.find(one => one.number === pull?.number && one.branch === checkout?.branch)
+
+  if (pull === undefined || (pull.state === 'merged' && !isPullMerged(checkout, kept))) return null
+
+  return { number: pull.number, state: pull.state, ci: pull.ci, openBotThreads: watched?.openBotThreads ?? null, isConflicted: watched?.isConflicted ?? null }
+}
+
+/** What the board knows of one branch of an item, which its stage is read from. */
+export function branchFacts(entry: BoardItem, branch: WorkBranch): BranchFacts {
+  const { item, progress } = entry
+  const checkout = checkoutOfBranch(branch)
+  const done = (progress?.tasks ?? []).filter(task => task.done && branch.tasks.includes(task.id)).length
+
+  return {
+    isApproved: item.kind === 'act' || item.approved !== null,
+    ticks: branch.tasks.length === 0 ? null : { done, total: branch.tasks.length },
+    hasPassed: hasPassed(checkout),
+    pull: pullOf(checkout, branch.pull),
+    isMerged: isBranchMerged(entry, branch),
+    isHandedOff: item.handedOffAt !== null,
+  }
+}
+
+/** The stage of a whole item as the board knows it: the earliest of its branches. */
+export function itemStage(entry: BoardItem): Stage {
+  return planStage(branchesIn(entry.item).map(branch => branchStage(branchFacts(entry, branch))))
 }
 
 /** What a worktree and its checkout know of a unit: the unit's tick, whether the agents named `ids` run in the worktree, and the review gate, reviewers and pull request of the checkout. `files` are the files of the unit and its steps; a null checkout has no gate and no pull request. */
@@ -70,20 +117,23 @@ export function factsIn(worktree: string | null, checkout: Checkout | null, unit
     isReviewing: worktree !== null && checkout !== null && isReviewingIn(worktree),
     gate: gateStateOf(checkout),
     hasOpenRow: rows.some(row => !isSettled(row) && row.file !== null && unit.files.some(path => overlaps(path, row.file ?? ''))),
-    isMerged: unit.isMerged === true || isPullMerged(checkout),
+    isMerged: unit.isMerged === true || isPullMerged(checkout, null),
   }
 }
 
-/** What the board knows of one task or step of a plan an item registered: its tick, whether it is merged on the remote-tracking branch of its base, the agents running on it, and the review gate and pull request of the branch that holds it. A task of no branch has no gate. */
+/** What the board knows of one task or step of a plan an item registered: its tick, whether it is merged, on the remote-tracking branch of its base or by the recorded merge of its branch, which stands in for a tick that went with the worktree, the agents running on it, and the review gate and pull request of the branch that holds it. A task of no branch has no gate. */
 export function factsFor({ item, progress }: BoardItem, unit: PlanTask): TaskFacts {
   const branch = item.kind === 'plan' ? branchOwning(item, unit) : null
   const tasks = progress?.tasks ?? []
   const ids = [unit.id, ...stepsOf(unit, tasks).map(step => step.id)]
+  const checkout = checkoutOfBranch(branch)
+  const isRecorded = isMergeRecorded(branch)
+  const isMerged = progress?.merged.has(unit.id) === true || isRecorded || isPullMerged(checkout, branch?.pull ?? null)
 
-  return factsIn(branch?.worktree ?? null, checkoutOfBranch(branch), { isTicked: unit.done, ids, files: ids.flatMap(id => progress?.files.get(id) ?? []), isMerged: progress?.merged.has(unit.id) === true })
+  return factsIn(branch?.worktree ?? null, checkout, { isTicked: unit.done || isRecorded, ids, files: ids.flatMap(id => progress?.files.get(id) ?? []), isMerged })
 }
 
-/** What a unit of a registered plan still waits on: each dependency not ticked, and each ticked one on another branch whose review has not passed yet. A dependency of no branch needs only its tick. This is what `run_tasks` answers with and the Tasks tab shows. */
+/** What a unit of a registered plan still waits on: each dependency not ticked, unless the merge of its branch was recorded, and each ticked one on another branch whose review has not passed yet. A dependency of no branch needs only its tick. This is what `run_tasks` answers with and the Tasks tab shows. */
 export function unmetDependencies(entry: BoardItem, plan: PlanItem, unit: PlanTask): string[] {
   const tasks = entry.progress?.tasks ?? []
   const own = branchOwning(plan, unit)
@@ -92,7 +142,7 @@ export function unmetDependencies(entry: BoardItem, plan: PlanItem, unit: PlanTa
     const dependency = tasks.find(task => task.id === id)
     const branch = dependency === undefined ? null : branchOwning(plan, dependency)
 
-    if (dependency === undefined || !dependency.done) return [id]
+    if (dependency === undefined || (!dependency.done && !isMergeRecorded(branch))) return [id]
 
     if (branch === null || branch.name === own?.name) return []
 

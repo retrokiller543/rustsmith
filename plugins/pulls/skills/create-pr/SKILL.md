@@ -1,6 +1,6 @@
 ---
 name: create-pr
-description: Open a pull request on GitHub or Forgejo for the current branch - safety checks (pushed, not a protected branch, no open duplicate), the base it was cut from, a Conventional Commits title, and a short body built only from the issue, the actual diff, the last review and the gate's deferred findings, ending in the issue-closing lines. Created after the user approves the exact title and body. Use when asked to open, create or raise a pull request, or at the end of a workflow that ends in one.
+description: 'Use when the person asks to open, create or raise a pull request, and at the end of a workflow that ends in one. Opens a pull request on GitHub or Forgejo for the current branch: safety checks (pushed, not a protected branch, no open duplicate), the base it was cut from, a Conventional Commits title, and a short body built only from the issue, the actual diff, the last review and the gate''s deferred findings, ending in the issue-closing lines. Created after the user approves the exact title and body.'
 argument-hint: "[base branch] [--draft]"
 ---
 

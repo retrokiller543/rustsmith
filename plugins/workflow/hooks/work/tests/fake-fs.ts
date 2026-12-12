@@ -26,13 +26,29 @@ export function fakeFs(on: TestOn, host: Host, trace: Trace) {
     return ownLink(path) ?? (above === undefined ? path : `${above[1]}${path.slice(above[0].length)}`)
   }
   const isLinkAt = (path: string) => (ownLink(path) ?? path) !== path
-  const isDirAt = (...paths: string[]) => paths.some(path => path === TREE || path === ROOT || host.dirs?.[path] !== undefined)
+  const within = (path: string) => (host.isWholeFs === true ? [...trace.files.keys(), ...Object.keys(host.dirs ?? {}), ...Object.keys(host.links ?? {})].filter(one => one.startsWith(`${path}/`)) : [])
+  const isDirAt = (...paths: string[]) => paths.some(path => path === TREE || path === ROOT || host.dirs?.[path] !== undefined || within(path).length > 0)
+  const entryAt = (folder: string, name: string) => {
+    const path = `${folder}/${name}`
+    const isLink = host.links?.[path] !== undefined
+
+    return { name, kind: isLink ? ('other' as const) : isDirAt(path) ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: 0, isLink }
+  }
   const passOn = (path: string) => moves.set(path, Math.min((moves.get(path) ?? 0) + 1, (host.moving?.[path]?.length ?? 1) - 1))
 
   on('fs.list', (_, e) => {
     if ((host.unlistable ?? []).some(prefix => e.path.startsWith(prefix))) throw new Error(`list ${e.path} failed: EACCES`)
 
     const real = realOf(e.path)
+
+    if (host.isWholeFs === true) {
+      const children = new Set([...(host.dirs?.[real] ?? []), ...within(real).map(path => path.slice(real.length + 1).split('/')[0] ?? '')])
+
+      if (!isDirAt(real)) throw new Error(`list ${e.path} failed: ENOENT`)
+
+      return { value: [...children].map(name => entryAt(real, name)) }
+    }
+
     const slugs = Object.keys(plans).filter(() => real === `${TREE}/docs/plans`)
     const names = [...slugs, ...(host.dirs?.[real] ?? [])]
 
@@ -44,7 +60,7 @@ export function fakeFs(on: TestOn, host: Host, trace: Trace) {
 
     if (failure !== undefined) return { deny: failure }
 
-    return { value: trace.files.has(real) || host.dirs?.[real] !== undefined || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))) }
+    return { value: trace.files.has(real) || host.dirs?.[real] !== undefined || within(real).length > 0 || (e.path.endsWith('/.git') && (host.gitDirs ?? []).includes(e.path.slice(0, -'/.git'.length))) }
   })
   on('fs.stat', (_, e) => {
     const real = realOf(e.path)
@@ -111,6 +127,19 @@ export function fakeFs(on: TestOn, host: Host, trace: Trace) {
     return { value: undefined }
   })
   on('fs.remove', (_, e) => {
+    const above = e.path.slice(0, e.path.lastIndexOf('/'))
+
+    if ((host.unremovable ?? []).includes(e.path)) return { deny: `remove ${e.path} failed: EACCES` }
+
+    if (host.isWholeFs === true && within(e.path).length > 0) return { deny: `remove ${e.path} failed: ENOTEMPTY` }
+
+    if (host.isWholeFs === true && !trace.files.has(e.path) && !isDirAt(e.path) && host.links?.[e.path] === undefined) return { deny: `remove ${e.path} failed: ENOENT` }
+
+    if (host.isWholeFs === true) {
+      host.dirs = { ...host.dirs, [above]: host.dirs?.[above] ?? [] }
+      delete host.dirs[e.path]
+    }
+
     if (host.links?.[e.path] !== undefined) {
       delete host.links[e.path]
 

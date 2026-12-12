@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a code change in two halves - run the project's own verification tools (format check, lint, type-check, tests, configured scanners), then check the diff against every numbered rule it can affect (GENERAL-#, language constitutions such as RUST-#, the project's P# rules and any un-numbered AGENTS.md / CLAUDE.md rules) through the reviewer subagents each rule's enforcement tag routes it to. Reports PASS / FAIL / MANUAL per tool and per rule ID, and records the result in the worktree for the /work sidebar. Use when asked to review changes, a diff or a branch, from workflow:review-gate, and before calling a change done or opening a pull request.
+description: 'Use when the person asks to review changes, a diff or a branch ("review my changes", "check this against our rules", "is this ready for a PR?"), when workflow:review-gate calls it, and before a change is called done or a pull request opened. Reviews a code change in two halves: runs the project''s own verification tools (format check, lint, type-check, tests, configured scanners), then checks the diff against every numbered rule it can affect (GENERAL-#, language constitutions such as RUST-#, the project''s P# rules and any un-numbered AGENTS.md / CLAUDE.md rules) through the reviewer subagents each rule''s enforcement tag routes it to. Reports PASS / FAIL / MANUAL per tool and per rule ID, and records the result in the worktree for the /work sidebar.'
 ---
 
 # Review

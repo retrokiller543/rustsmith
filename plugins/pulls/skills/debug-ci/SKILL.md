@@ -1,6 +1,6 @@
 ---
 name: debug-ci
-description: Find out why CI is red on GitHub Actions or Forgejo Actions - the latest run for a branch or pull request, whether it ran on the current commit, the failed job and step, the failing tests or the first real error in its log - then reproduce it locally with the same command and say whether the cause is in the branch, flaky, or outside it. Read-only: never reruns or cancels a run unless asked. Use when asked why a build, pipeline, check or pull request is red, or from workflow:watch-pr on a failed CI event.
+description: 'Use when the person asks why a build, pipeline, check or pull request is red ("why is CI failing?", "the build is broken"), and from workflow:watch-pr on a failed CI event. Finds out why CI is red on GitHub Actions or Forgejo Actions - the latest run for a branch or pull request, whether it ran on the current commit, the failed job and step, the failing tests or the first real error in its log - then reproduces it locally with the same command and says whether the cause is in the branch, flaky, or outside it. Read-only: never reruns or cancels a run unless asked.'
 argument-hint: "[#N | branch | run id]"
 ---
 

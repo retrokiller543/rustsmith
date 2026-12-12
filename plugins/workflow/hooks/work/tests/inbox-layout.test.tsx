@@ -72,7 +72,9 @@ test('each kind of item belongs to one section', () => {
     decision: 'decisions',
     approval: 'decisions',
     ready: 'decisions',
+    consent: 'decisions',
     blocked: 'notifications',
+    handoff: 'notifications',
     done: 'notifications',
   }
 

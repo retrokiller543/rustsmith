@@ -1,6 +1,6 @@
 ---
 name: breakdown-issue
-description: Decide whether a GitHub or Forgejo issue should be split into sub-issues, and if so draft them - as many as the work really has, along real seams (parts that land in sequence, independent pieces, separate pull requests) - and create them only after the user approves the exact drafts, linked to the parent and to each other. Concludes "no breakdown needed" when the issue is one piece of work, and offers a clarifying comment instead when it is too unclear to split. Use when asked to break down or split an issue, or whether it needs sub-issues ("break down #42", "does #57 need sub-issues?"). Supports --dry-run.
+description: 'Use when the person asks to break down or split an issue, or whether it needs sub-issues ("break down #42", "does #57 need sub-issues?"). Decides whether a GitHub or Forgejo issue should be split into sub-issues, and if so drafts them - as many as the work really has, along real seams (parts that land in sequence, independent pieces, separate pull requests) - and creates them only after the user approves the exact drafts, linked to the parent and to each other. Concludes "no breakdown needed" when the issue is one piece of work, and offers a clarifying comment instead when it is too unclear to split. Supports --dry-run.'
 argument-hint: "<#N | owner/repo#N | URL> [--dry-run]"
 ---
 
@@ -110,5 +110,6 @@ going on.
 
 ## 7. Done
 
-One line per sub-issue, `Created #M: <title>` with its link and what it depends on. Offer
-`workflow:plan-first #M` for the first one that has no open dependency.
+One line per sub-issue, `Created #M: <title>` with its link and what it depends on. Offer to
+start on the first one that has no open dependency. On a yes, load `workflow:plan-first` for it
+yourself; the user never has to run it.

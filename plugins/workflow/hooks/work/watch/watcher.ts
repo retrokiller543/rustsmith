@@ -174,6 +174,7 @@ function show(request: WatchRequest, ledger: Ledger, problems: string[]) {
         state: pull?.state ?? 'open',
         ci: pull?.ci ?? null,
         openBotThreads: pull?.openBotThreads ?? null,
+        isConflicted: pull?.isConflicted ?? null,
         unhandled: ledger.events.filter(event => event.number === target.number && event.seq > request.handledThrough).length,
         problem: problemOf(target.number),
       }

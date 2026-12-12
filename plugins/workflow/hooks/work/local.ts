@@ -6,6 +6,7 @@ import { messageOf } from './errors'
 import { loadGateDigests } from './gate/digest'
 import { sweepGoneBranches } from './inbox/cleanup'
 import { syncQuestions } from './inbox/questions'
+import { loadConsents } from './items/consent'
 import { readItems } from './items/progress'
 import { loadReadyPlans } from './items/review'
 import { findPlan } from './plan'
@@ -152,13 +153,14 @@ function outcomeOf(load: Promise<void>, what: string, repo: string): Promise<str
   )
 }
 
-/** Loads each repository's remembered decisions, gate digests and finished drafts, and tells the person once per distinct message about a store that could not be read. */
+/** Loads each repository's remembered decisions, gate digests, finished drafts and open questions about work, and tells the person once per distinct message about a store that could not be read. */
 async function noticeStored($: EngineInterface, repos: readonly string[]) {
   const remembered = repos.map(repo => outcomeOf(loadRemembered($, repo), 'Remembered decisions could not be loaded', repo))
   const gates = repos.map(repo => outcomeOf(loadGateDigests($, repo), 'Gate records could not be checked', repo))
   const drafts = repos.map(repo => outcomeOf(loadReadyPlans($, repo), 'Plans that wait on your approval could not be loaded', repo))
+  const consents = repos.map(repo => outcomeOf(loadConsents($, repo), 'Questions about giving up or taking over work could not be loaded', repo))
 
-  for (const message of await Promise.all([...remembered, ...gates, ...drafts])) {
+  for (const message of await Promise.all([...remembered, ...gates, ...drafts, ...consents])) {
     if (message !== null) noticeQuestionsFailure($, message)
   }
 }

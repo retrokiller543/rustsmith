@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { ReadyPlan, WorkItem } from './items/model'
+import type { Consent, ReadyPlan, WorkItem } from './items/model'
 import type { Records } from './records'
 import type { WatchView } from './watch/model'
 
@@ -99,6 +99,8 @@ export type Board = {
   watch: WatchView | null
   /** The finished drafts of this session that wait on the person, by their repository's `repo` path. */
   readyPlans: Map<string, ReadyPlan[]>
+  /** The questions of this session about giving up or taking over work that wait on the person, by their repository's `repo` path. */
+  consents: Map<string, Consent[]>
   /** The work items of every repository found, as the last refresh read them. */
   items: BoardItem[]
 }
@@ -111,6 +113,7 @@ export const board: Board = {
   forge: new Map(),
   watch: null,
   readyPlans: new Map(),
+  consents: new Map(),
   items: [],
 }
 

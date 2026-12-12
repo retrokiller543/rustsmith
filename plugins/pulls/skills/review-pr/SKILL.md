@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Help the user review someone else's pull request on GitHub or Forgejo - read its issue and existing comments, check it out in a throwaway worktree, summarise the change, rate its risk, point out the parts a person should read by hand (breaking changes, authorization, migrations, data deletion, concurrency), run the numbered rules on it through workflow:review when installed, and add an agent review limited to medium and high findings. Read-only; nothing is posted unless the user asks. Use when asked to help review a pull request ("help me review #134", "look at owner/repo#12").
+description: 'Use when the person asks for help reviewing someone else''s pull request on GitHub or Forgejo ("help me review #134", "look at owner/repo#12"). Reads its issue and existing comments, checks it out in a throwaway worktree, summarises the change, rates its risk, points out the parts a person should read by hand (breaking changes, authorization, migrations, data deletion, concurrency), runs the numbered rules on it through workflow:review when installed, and adds an agent review limited to medium and high findings. Read-only; nothing is posted unless the user asks.'
 argument-hint: "<#N | owner/repo#N | URL>"
 ---
 

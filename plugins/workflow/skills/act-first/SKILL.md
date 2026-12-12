@@ -1,6 +1,6 @@
 ---
 name: act-first
-description: Use when the person wants a small change made now with no plan ("just fix the typo check", "add a /health endpoint", "fix the timezone bug", "just do it") and it fits one pull request with no design to settle. Makes a working branch in its own worktree, builds the change as it goes through the implementers of workflow:orchestrate, passes workflow:review-gate, opens the pull request, watches it until it is merged, then cleans up. Bigger work, or work with a design question, is workflow:plan-first. A one- or two-line edit needs neither flow.
+description: 'Use when the person wants a small change made now with no plan ("just fix the typo check", "add a /health endpoint", "fix the timezone bug", "just do it") and it fits one pull request with no design to settle. Makes a working branch in its own worktree, builds the change through the implementers of workflow:orchestrate, passes workflow:review-gate, opens the pull request, watches it until green, hands it to the person to review and merge, then cleans up. Bigger work, or work with a design question, is workflow:plan-first. A one- or two-line edit needs neither flow.'
 argument-hint: "<what to change>"
 ---
 
@@ -58,6 +58,41 @@ stop after the gate and report.
 
 After the pull request is open, start `workflow:watch-pr` on it, without asking, and keep it
 running until it is merged.
+
+**Green.** Handle every event as `workflow:watch-pr` says until the pull request is open, its CI
+is green (or there is none) and no bot thread is open. Do not hand over earlier.
+
+**Hand off.**
+
+- **With the mod:** call `work` with `action: handoff` and the work's `branch`; always pass it, since
+  the session may hold other work too. It reads the pull request from the forge and refuses, naming what is not green or
+  that the worktree is not at the pull request's head. Fix that and call it again. It answers with a
+  summary (pull request, the goal, findings the gate deferred) and puts it in Needs you; give the
+  person that summary and say where it is. Keep watching.
+- **Without it:** say the same in your reply: the pull request link, the goal, the deferred
+  findings.
+
+**Review.** The person comments. Fix and answer as `workflow:watch-pr` says: fixes and replies wait
+for their yes unless a grant covers them, and what a stranger asks for always waits. If the pull request turns red again after the handoff,
+fix it before asking again. You never merge: the person does.
+
+**Cleanup.** Once it is merged:
+
+- **With the mod:** call `work` with `action: cleanup` and the `branch`. It removes the worktree, the
+  local branch and the records, and ends the entry. It stays, and is listed with the reason, when the
+  worktree is dirty (untracked files count; ignored files go with the worktree), locked, has another
+  branch checked out or another worktree inside it, when this session or an agent or reviewer is
+  working in it, when the branch is protected, or when it holds a local commit the merged pull
+  request does not. The entry stays too; solve each reason without forcing anything, and call
+  `cleanup` again. A branch that GitHub rebased goes too, as long as all its commits are in the
+  merged pull request, and the answer names the local commit it had.
+- **Without it:** the manual steps in `workflow:watch-pr` ("When it ends").
+
+**Give up or take over.** `action: give-up` ends the entry of work that will not be finished. It
+deletes nothing: the worktree, branch and pull request stay for the person. `action: take-over`
+makes the work of a session that is gone this session's; it is refused while that session may still
+run. Pass the `branch` with both. Each puts a question in Needs you first: tell the person, and call
+it again once they approved it there.
 
 ## When it outgrows one pull request
 

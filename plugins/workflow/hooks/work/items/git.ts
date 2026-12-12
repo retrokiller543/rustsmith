@@ -39,7 +39,7 @@ export function worktreePath(repo: string, branch: string): string {
 }
 
 /** One worktree as git lists it: its path, its branch, and whether it is a bare repository or marked prunable or locked. */
-type Listed = { path: string; branch: string | null; isBare: boolean; isPrunable: boolean; isLocked: boolean }
+export type Listed = { path: string; branch: string | null; isBare: boolean; isPrunable: boolean; isLocked: boolean }
 
 /** A refusal as one safe line: paths, names and git's own words come from outside the mod. */
 function refused(reason: string): { ok: false; reason: string } {
@@ -83,7 +83,7 @@ async function git($: EngineInterface, argv: readonly string[], cwd: string, wha
   }
 }
 
-/** The worktrees of the repository a folder is in, the main one first, or why git cannot list them. With `-z` a path with line breaks cannot make a fake entry; git before 2.36 does not know it, and there a listing with an entry of another shape than git writes is refused, since a line break in a path is the likely cause. */
+/** The worktrees of the repository a folder is in, the main one first whatever its branch, or why git cannot list them. With `-z` a path with line breaks cannot make a fake entry; git before 2.36 does not know it, and there a listing with an entry of another shape than git writes is refused, since a line break in a path is the likely cause. */
 export async function worktreesOf($: EngineInterface, folder: string): Promise<{ listed: Listed[] } | { reason: string }> {
   const listing = await git($, [...LIST, '-z'], folder, `git could not list the worktrees of ${folder}`)
 

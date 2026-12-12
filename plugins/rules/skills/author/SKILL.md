@@ -1,6 +1,6 @@
 ---
 name: author
-description: Add, change, retag, renumber-proof or remove a numbered rule - a P# project rule in a repository's AGENTS.md, or a <PREFIX>-# rule in a plugin's constitution skill (skills/constitution/SKILL.md) - and create or change the reviewer subagents the enforcement tags route rules to. Also turns a project's un-numbered AGENTS.md / CLAUDE.md conventions into P# rules. Use when asked to add a rule, convention or review criterion, to make a recurring review finding a rule, to number a project's rules, or to add, split or fix a reviewer.
+description: 'Use when the person asks to add a rule, convention or review criterion, to make a recurring review finding a rule, to number a project''s rules, or to add, split or fix a reviewer. Adds, changes, retags, renumber-proofs or removes a numbered rule - a P# project rule in a repository''s AGENTS.md, or a <PREFIX>-# rule in a plugin''s constitution skill (skills/constitution/SKILL.md) - and creates or changes the reviewer subagents the enforcement tags route rules to. Also turns a project''s un-numbered AGENTS.md / CLAUDE.md conventions into P# rules.'
 argument-hint: "[rule text | AGENTS.md | plugin]"
 ---
 

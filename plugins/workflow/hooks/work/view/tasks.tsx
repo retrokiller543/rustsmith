@@ -7,10 +7,9 @@ import type { BoardItem, Checkout, PlanProgress, PlanTask } from '../state'
 import { board, checkoutAt } from '../state'
 import { waitsFor } from '../tasks/waves'
 import { type Row, type ReviewLine, drawReview, drawRow, runFor } from './task-row'
-import { type Elements, runsIn } from './shared'
+import { type Elements, OTHER_SESSIONS, runsIn } from './shared'
 
 const NO_BRANCH = 'No branch'
-const OTHER_SESSIONS = 'Other sessions'
 const NO_COPY = 'No copy of its plan.md was found.'
 const EMPTY = 'No worktree has a plan. Write one with workflow:plan-first.'
 

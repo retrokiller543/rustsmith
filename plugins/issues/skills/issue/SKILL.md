@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Work with one existing issue on GitHub (gh) or Forgejo / Gitea (tea) through one interface - read it in full (body, comments, labels, parent, sub-issues, blockers, linked pull requests), comment on it, close or reopen it with a reason, change labels, assignee or milestone, and link it as blocked by or part of another. Every write needs the user's approval of the exact change. Load before any of these, and whenever another skill reads an issue (#42, owner/repo#42, an issue URL) as its source of truth.
+description: 'Use when the person points at one existing issue (#42, owner/repo#42, an issue URL) to read, comment on, close, reopen, label, assign or link, and whenever another skill reads an issue as its source of truth. Works on GitHub (gh) or Forgejo / Gitea (tea) through one interface: reads it in full (body, comments, labels, parent, sub-issues, blockers, linked pull requests), comments on it, closes or reopens it with a reason, changes labels, assignee or milestone, and links it as blocked by or part of another. Every write needs the user''s approval of the exact change. Load before any of these.'
 argument-hint: "<#N | owner/repo#N | URL> [what to do]"
 ---
 

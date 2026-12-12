@@ -14,6 +14,10 @@ export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** W
 /** What the fake host answers for one test. */
 export type Host = {
   commands: Record<string, Reply>
+  /** Asked for every command before the canned replies, so a test can keep a git or a forge that changes as commands run; undefined leaves it to them. */
+  respond?: (line: string, cwd: string) => Reply | undefined
+  /** Whether the folders follow from the files in them: `fs.list` names those files and folders, and `fs.remove` refuses a folder that is not empty and a path that is not there, as the engine does. */
+  isWholeFs?: boolean
   /** Commands held until a promise settles: the first whose line starts with a key waits for its promise before it answers. */
   holds?: Record<string, Promise<unknown>>
   /** Replies for commands run in one directory, ahead of `commands`. */
@@ -65,6 +69,8 @@ export type Host = {
   unwritable?: string[]
   /** Path prefixes whose renames fail. */
   unmovable?: string[]
+  /** Paths that cannot be removed. */
+  unremovable?: string[]
   /** Path prefixes whose reads fail although the file exists. */
   unreadable?: string[]
   /** Path prefixes whose writes store the text and then fail, as a write cut short does. */
@@ -293,9 +299,12 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     const cwd = e.init?.cwd ?? ''
     const head = line === 'git rev-parse HEAD' ? host.heads?.[cwd] : undefined
     const added = /^git worktree add .*-- (\S+)/.exec(line)?.[1]
-    const reply = head === undefined
+    const removed = /^git .*worktree remove -- (\S+)/.exec(line)?.[1]
+    const own = host.respond?.(line, cwd)
+    const canned = head === undefined
       ? (replyFor(host.commandsIn?.[cwd] ?? {}, e.argv) ?? replyFor(host.commands, e.argv) ?? { exitCode: 127 })
       : { stdout: `${head}\n` }
+    const reply = own ?? canned
 
     calls.push(line)
 
@@ -312,6 +321,12 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     if (stopped !== undefined) return { deny: stopped }
 
     if (added !== undefined && (reply.exitCode ?? 0) === 0) host.dirs = { ...host.dirs, [added]: [] }
+
+    if (removed !== undefined && (reply.exitCode ?? 0) === 0) {
+      host.dirs = Object.fromEntries(Object.entries(host.dirs ?? {}).filter(([path]) => !isUnder(path, removed)))
+
+      for (const path of [...trace.files.keys()].filter(file => isUnder(file, removed))) trace.files.delete(path)
+    }
 
     if (e.init?.sandbox === true) trace.sandboxed.push(line)
 

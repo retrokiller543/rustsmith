@@ -1,6 +1,6 @@
 ---
 name: forge
-description: How to reach the repository's forge - GitHub through the gh CLI, Forgejo or Gitea through tea (fj as a fallback) - detecting which one origin is on, then reading issues, pull requests, CI checks and review comments, and the rules for anything that writes. Load before reading an issue (#123, owner/repo#123, an issue URL) or a pull request, checking CI, or opening, commenting on or updating a pull request.
+description: 'Use when a task reads or writes the repository''s forge: an issue (#123, owner/repo#123, an issue URL), a pull request, CI checks or review comments, or opening, commenting on or updating a pull request. Says how to reach it - GitHub through the gh CLI, Forgejo or Gitea through tea (fj as a fallback) - detecting which one origin is on, then reading issues, pull requests, CI checks and review comments, and the rules for anything that writes. Load before the first forge read or write.'
 ---
 
 # Forge

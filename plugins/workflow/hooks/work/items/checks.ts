@@ -17,9 +17,9 @@ export function branchesOf(stacks: readonly Stack[]): WorkBranch[] {
   return stacks.flatMap(stack => stack.branches)
 }
 
-/** The stacks with the worktree of one branch set. */
+/** The stacks with the worktree of one branch set. What was known of a pull request or a merge of it goes: the branch is worked on again, and that one is not about the new work. */
 export function withWorktree(stacks: readonly Stack[], name: string, worktree: string): Stack[] {
-  return stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => (branch.name === name ? { ...branch, worktree } : branch)) }))
+  return stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => (branch.name === name ? { name, tasks: branch.tasks, worktree, pull: null } : branch)) }))
 }
 
 /** What keeps work off these branches and bases, or null: a base spelled as the remote's branch, a branch whose name git reads as a ref of another kind, so `origin/main` would mean two things, or a protected branch. */

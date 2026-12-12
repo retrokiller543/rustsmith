@@ -3,12 +3,13 @@ import { expect, test } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
 
 import { GATE_RECORD, loadGateDigests } from '../gate/digest'
-import { factsFor, isBranchPassed } from '../items/facts'
-import type { PlanItem } from '../items/model'
+import { branchFacts, factsFor, isBranchPassed, itemStage, unmetDependencies } from '../items/facts'
+import type { PlanItem, WorkBranch } from '../items/model'
 import { progressOf } from '../items/progress'
+import { branchStage } from '../items/stages'
 import { taskStatus, type TaskFacts, type TaskStatus } from '../items/status'
 import type { Freshness, GateRecord } from '../records'
-import type { BoardItem, Checkout, Run } from '../state'
+import type { BoardItem, Checkout, PlanTask, Run } from '../state'
 import { board } from '../state'
 import { gateRow } from './status-kit'
 
@@ -214,4 +215,92 @@ test('a merged pull request counts only for what it holds: another commit or unc
   expect(await statusAt({ changed: 2 })).toBe('work-complete')
   expect(isBranchPassed(unit, branch)).toBe(false)
   expect(await statusAt({ head: null })).toBe('work-complete')
+})
+
+test('a merged pull request with the number kept for its branch counts whatever is checked out, and one with another number does not', async () => {
+  const unit = entry()
+  const item = unit.item as PlanItem
+  const one = unit.progress?.tasks.find(task => task.id === 'T2.1')
+  const withPull = (pull: number) => {
+    const stacks = item.stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => ({ ...branch, pull })) }))
+
+    return { entry: { ...unit, item: { ...item, stacks } }, branch: stacks[0]?.branches[0] as WorkBranch }
+  }
+  const own = withPull(MERGED_PULL.number)
+  const other = withPull(MERGED_PULL.number + 1)
+
+  for (const options of [{ head: 'c2' }, { changed: 1 }]) {
+    await boardWith(null, [], options)
+    board.pullRequests = new Map([[WORKTREE, MERGED_PULL]])
+
+    expect(branchFacts(own.entry, own.branch).pull?.state).toBe('merged')
+    expect(isBranchPassed(own.entry, own.branch)).toBe(true)
+    expect(one && taskStatus(factsFor(own.entry, one))).toBe('complete')
+    expect(branchFacts(other.entry, other.branch).pull).toBeNull()
+    expect(isBranchPassed(other.entry, other.branch)).toBe(false)
+    expect(one && taskStatus(factsFor(other.entry, one))).toBe('work-complete')
+  }
+})
+
+/** The plan of `entry` with the merge of its branch recorded, beside a later branch whose T3 depends on T2; the ticks went with the worktree. */
+function recorded(): { unit: BoardItem & { item: PlanItem }; branch: WorkBranch; later: PlanTask } {
+  const base = entry()
+  const progress = progressOf('p', [`${PLAN.replaceAll('[x]', '[ ]')}\n- [ ] **T3 — Later** — depends on: T2; done when: z`])
+  const later = progress?.tasks.find(task => task.id === 'T3')
+  const branch = { name: 'core', tasks: ['T1', 'T2'], worktree: WORKTREE, pull: 3, merged: HEAD }
+  const item = { ...(base.item as PlanItem), stacks: [{ name: 'S', base: 'main', branches: [branch, { name: 'later', tasks: ['T3'], worktree: null, pull: null }] }] }
+
+  if (later === undefined) throw new Error('no T3')
+
+  return { unit: { ...base, item, progress }, branch, later }
+}
+
+test('the recorded merge of a branch stands in for its ticks once its worktree is gone, so later branches go on', async () => {
+  const { unit, branch, later } = recorded()
+  const t2 = unit.progress?.tasks.find(task => task.id === 'T2')
+
+  await boardWith(null)
+  board.checkouts = []
+
+  expect(t2 && taskStatus(factsFor(unit, t2))).toBe('complete')
+  expect(isBranchPassed(unit, branch)).toBe(true)
+  expect(unmetDependencies(unit, unit.item, later)).toEqual([])
+  expect(branchStage(branchFacts(unit, branch))).toBe('merged')
+  expect(itemStage(unit)).toBe('build')
+})
+
+test('a recorded merge does not cover a branch that is checked out again with other work', async () => {
+  const { unit, branch, later } = recorded()
+
+  await boardWith(null)
+  expect(unmetDependencies(unit, unit.item, later)).toEqual([])
+
+  for (const options of [{ head: 'c2' }, { changed: 1 }]) {
+    await boardWith(null, [], options)
+
+    expect(isBranchPassed(unit, branch)).toBe(false)
+    expect(unmetDependencies(unit, unit.item, later)).toEqual(['T2'])
+    expect(branchStage(branchFacts(unit, branch))).toBe('build')
+  }
+})
+
+test('the facts of a branch take what the watch knows of its pull request, and nothing of another one', async () => {
+  const unit = entry()
+  const branch = (unit.item as PlanItem).stacks[0]?.branches[0]
+  const pull = { ...MERGED_PULL, state: 'open', ci: 'passed' } as const
+  const view = (number: number) => ({ seq: 0, isReading: true, pulls: [{ number, branch: 'core', openBotThreads: 2, isConflicted: true }] }) as unknown as typeof board.watch
+
+  if (branch === undefined) throw new Error('no branch')
+
+  await boardWith({ ...GATE, state: 'pass', rows: [] })
+  board.pullRequests = new Map([[WORKTREE, pull]])
+  board.watch = view(3)
+  expect(branchFacts(unit, branch)).toEqual({ isApproved: true, ticks: { done: 1, total: 2 }, hasPassed: true, pull: { number: 3, state: 'open', ci: 'passed', openBotThreads: 2, isConflicted: true }, isMerged: false, isHandedOff: false })
+
+  board.watch = view(4)
+  expect(branchFacts(unit, branch).pull).toEqual({ number: 3, state: 'open', ci: 'passed', openBotThreads: null, isConflicted: null })
+
+  board.pullRequests = new Map([[WORKTREE, { ...MERGED_PULL, commit: 'older' }]])
+  expect(branchFacts(unit, branch).pull).toBeNull()
+  board.watch = null
 })

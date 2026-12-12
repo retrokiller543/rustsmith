@@ -2,8 +2,8 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import type { ActItem, PlanItem } from '../items/model'
-import { itemId } from '../items/model'
-import { changeItem, endItem, everyItem, ItemIdError, itemsIn, itemsKey, ItemsUnreadableError, planOf } from '../items/registry'
+import { itemId, withBranch } from '../items/model'
+import { changeItem, endItem, everyItem, ItemIdError, itemsIn, itemsKey, ItemsUnreadableError, moveItem, planOf } from '../items/registry'
 import { versionedStore } from './fixtures'
 
 const ROOT = '/work/app'
@@ -116,6 +116,27 @@ test('ending an item leaves the others and says whether it was there', async () 
   expect(await endItem($, ROOT, 'plan:a')).toBe(true)
   expect(await endItem($, ROOT, 'plan:a')).toBe(false)
   expect((await itemsIn($, ROOT)).map(itemId)).toEqual(['act:fix/tz'])
+})
+
+test('an item ends or moves only while the session named still holds it, and a moved plan is that session\'s newest', async () => {
+  const { $ } = fakeStore({ [itemsKey(ROOT)]: { version: 1, items: [plan('s1', 'a'), plan('s2', 'b')] } })
+
+  expect(await endItem($, ROOT, 'plan:a', 's2')).toBe(false)
+  expect(await moveItem($, ROOT, 'plan:a', 's3', 's2')).toBe(false)
+  expect((await itemsIn($, ROOT)).map(item => item.session)).toEqual(['s1', 's2'])
+
+  expect(await moveItem($, ROOT, 'plan:a', 's1', 's2')).toBe(true)
+  expect(await planOf($, ROOT, 's1')).toBeNull()
+  expect(await planOf($, ROOT, 's2')).toEqual(plan('s2', 'a'))
+  expect(await endItem($, ROOT, 'plan:a', 's2')).toBe(true)
+  expect((await itemsIn($, ROOT)).map(itemId)).toEqual(['plan:b'])
+})
+
+test('a recorded merge and a handoff summary are kept, and entries from before them read without', async () => {
+  const merged = withBranch({ ...plan('s1', 'a'), handedOffAt: 'then', handoff: '#1 feat/a' }, 'feat/a', { merged: 'c1', pull: 1 })
+  const { $ } = fakeStore({ [itemsKey(ROOT)]: { version: 1, items: [merged, plan('s1', 'b'), withBranch({ ...act, handoff: '#2 fix/tz' }, 'fix/tz', { merged: 'c2' })] } })
+
+  expect(await itemsIn($, ROOT)).toEqual([merged, plan('s1', 'b'), { ...act, handoff: '#2 fix/tz', branch: { ...act.branch, merged: 'c2' } }])
 })
 
 test('a broken stored value reads as no items, and an entry that does not read is left out', async () => {

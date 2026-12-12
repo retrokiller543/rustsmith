@@ -1,6 +1,6 @@
 ---
 name: create-issue
-description: File a GitHub or Forgejo issue from a short description and optionally a screenshot or error output - pick the repository and kind (bug, feature, task), draft an issue someone can pick up without asking anything, check for duplicates, and create it only after the user approves the exact draft. Optionally assigns it to the user and starts the branch when they are working on it now. Use when asked to file, open, log or report an issue, a bug or a task ("make an issue for this", "log that as a bug", "track this for later"). Supports --dry-run.
+description: 'Use when the person asks to file, open, log or report an issue, a bug or a task ("make an issue for this", "log that as a bug", "track this for later"). Files a GitHub or Forgejo issue from a short description and optionally a screenshot or error output: picks the repository and kind (bug, feature, task), drafts an issue someone can pick up without asking anything, checks for duplicates, and creates it only after the user approves the exact draft. Optionally assigns it to the user and starts the branch when they are working on it now. Supports --dry-run.'
 argument-hint: "<short description> [screenshot path] [--dry-run]"
 ---
 
@@ -121,4 +121,5 @@ without that field.
 ## 6. Done
 
 `Created #N: <title>` with the link, kind and assignee. If the user is working on it now,
-offer the branch name from `forge:git` and `workflow:plan-first #N`.
+offer to start on it, with the branch name from `forge:git`. On a yes, load
+`workflow:plan-first` for #N yourself; the user never has to run it.

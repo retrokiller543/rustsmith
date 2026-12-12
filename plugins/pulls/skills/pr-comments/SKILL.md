@@ -1,6 +1,6 @@
 ---
 name: pr-comments
-description: Read the conversation on a GitHub or Forgejo pull request - review threads with their resolved and outdated state, review summaries and plain comments, recognising review bots and loading their quirks - and reply to, or resolve, threads after approval. Use whenever a task reads or answers pull request review comments, including from workflow:watch-pr and pulls:review-pr, or when asked "what did the reviewers say", "answer the review", "resolve the fixed threads".
+description: 'Use whenever a task reads or answers pull request review comments, including from workflow:watch-pr and pulls:review-pr, or when the person asks "what did the reviewers say", "answer the review", "resolve the fixed threads". Reads the conversation on a GitHub or Forgejo pull request - review threads with their resolved and outdated state, review summaries and plain comments, recognising review bots and loading their quirks - and replies to, or resolves, threads after approval.'
 argument-hint: "[#N]"
 ---
 
