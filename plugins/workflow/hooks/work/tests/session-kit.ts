@@ -33,17 +33,23 @@ export async function openTab($: TestEngine, tab: 'review' | 'tasks') {
   return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
 }
 
-/** Spawns a junior implementer in the test worktree; `prompt` is what follows the `**Worktree:**` line. */
-export async function spawnImplementer($: TestEngine, prompt: string, description: string) {
+/** What a tab drew, one entry per text, in order. */
+export async function texts(ui: Awaited<ReturnType<typeof openTab>>): Promise<string[]> {
+  return (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
+}
+
+/** Spawns a junior implementer in the test worktree, or in `worktree` (none: the prompt names no worktree); `prompt` is what follows the `**Worktree:**` line, and `resume` names the agent it brings back. */
+export async function spawnImplementer($: TestEngine, prompt: string, description: string, worktree: string | null = TREE, resume?: string) {
   await $.agent.spawn({
     tool_use_id: 't1',
-    prompt: `**Worktree:** ${TREE}\n${prompt}`,
+    prompt: worktree === null ? prompt : `**Worktree:** ${worktree}\n${prompt}`,
     description,
     subagentType: 'workflow:junior-implementer',
     parentModel: 'claude-opus-5-5',
     provider: { plugin: 'workflow', tier: 'user' },
     background: false,
     fork: false,
+    ...(resume === undefined ? {} : { resume: { agentId: resume } }),
   })
 }
 

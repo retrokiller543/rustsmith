@@ -1,0 +1,34 @@
+import type { EngineInterface } from 'claude-code'
+
+import { runChecked } from '../cli'
+import { messageOf } from '../errors'
+import { ORIGIN_REFS } from '../ship/facts'
+import type { PlanItem } from './model'
+
+const TIMEOUT_MS = 20_000
+const NOT_FOUND_EXIT = 1
+
+/** The text of a plan as the remote-tracking branch of a base holds it, or null when that ref or that path is not there. Any other failure of git rejects, so a repository git cannot read is not taken for one with nothing merged. */
+async function planAt($: EngineInterface, repo: string, base: string, slug: string): Promise<string | null> {
+  const spec = `${ORIGIN_REFS}${base}:docs/plans/${slug}/plan.md`
+  const found = await $.process.run(['git', 'rev-parse', '--verify', '--quiet', spec], { cwd: repo, timeoutMs: TIMEOUT_MS }).catch((error: unknown) => {
+    throw new Error(`git could not look for ${spec} in ${repo}: ${messageOf(error)}`)
+  })
+
+  if (found.exitCode === NOT_FOUND_EXIT && found.stderr.trim() === '') return null
+
+  if (found.exitCode !== 0) throw new Error(`git could not look for ${spec} in ${repo}: ${found.stderr.trim().split('\n')[0] || `exit ${found.exitCode}`}`)
+
+  return runChecked($, ['git', 'cat-file', 'blob', found.stdout.trim()], repo)
+}
+
+/** The plan of an approved plan item as the remote-tracking branch of each stack's base holds it: what has been merged. None for a plan not approved yet, a base that is a branch of the plan itself (a push fills its ref, which merges nothing), a base origin lacks, and a base that has not got the plan. Rejects when git fails otherwise. */
+export async function mergedTexts($: EngineInterface, repo: string, { slug, stacks, approved }: PlanItem): Promise<string[]> {
+  if (approved === null) return []
+
+  const own = new Set(stacks.flatMap(stack => stack.branches.map(branch => branch.name)))
+  const bases = [...new Set(stacks.map(stack => stack.base))].filter(base => !own.has(base))
+  const found = await Promise.all(bases.map(base => planAt($, repo, base, slug)))
+
+  return found.filter(text => text !== null)
+}

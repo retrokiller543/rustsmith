@@ -128,6 +128,11 @@ async function branchPlan($: EngineInterface, checkout: Checkout): Promise<Targe
   return checked($, checkout.path, `${plansDir(checkout.path)}/${plan.slug}/plan.md`)
 }
 
+/** Whether a call names the plan it works on, by `plan` or by `worktree`; a field left empty or blank names nothing. */
+export function namesPlan(input: Record<string, unknown>): boolean {
+  return text(input.plan) !== '' || text(input.worktree) !== ''
+}
+
 /** The checkout at a path, once the session has read the worktrees if it did not know it; null when it is none. */
 export async function knownCheckout($: EngineInterface, path: string) {
   return checkoutAt(path) ?? (await refreshLocal($), checkoutAt(path))

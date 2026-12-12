@@ -1,8 +1,11 @@
 import { UNIT_ID, workUnits } from '../plan'
 import type { PlanTask } from '../state'
 
-/** What the wave picker reads: the plan's tasks, each unit's files, the units running now, and the IDs to pick (null for all). */
-export type WaveInput = { tasks: readonly PlanTask[]; files: ReadonlyMap<string, readonly string[]>; running: ReadonlySet<string>; only: readonly string[] | null }
+/** What a unit still waits on, by its ID: one entry per dependency not met yet. */
+export type Waits = ReadonlyMap<string, readonly string[]>
+
+/** What the wave picker reads: the plan's tasks, each unit's files, the units running now, the IDs to pick (null for all), and what each unit waits on; left out, a unit waits on every dependency that is not ticked; and the units set aside, which are neither started, held back nor waiting. */
+export type WaveInput = { tasks: readonly PlanTask[]; files: ReadonlyMap<string, readonly string[]>; running: ReadonlySet<string>; only: readonly string[] | null; waits?: Waits; skip?: ReadonlySet<string> }
 
 /** The units one wave starts, the ready ones held back by a file clash, and the ones waiting on unfinished tasks. */
 export type Wave = { start: PlanTask[]; heldBack: PlanTask[]; waiting: PlanTask[] }
@@ -68,9 +71,9 @@ function clash(own: readonly string[], other: readonly string[]): boolean {
 }
 
 /** The next wave: the ready units and steps whose files clash with neither each other nor a unit running now. */
-export function pickWave({ tasks, files, running, only }: WaveInput): Wave {
-  const candidates = workUnits(tasks).filter(unit => isOpenUnit(unit) && !running.has(unit.id) && (only === null || isNamed(unit, only)))
-  const waiting = candidates.filter(unit => isWaiting(unit, tasks))
+export function pickWave({ tasks, files, running, only, waits, skip }: WaveInput): Wave {
+  const candidates = workUnits(tasks).filter(unit => isOpenUnit(unit) && !running.has(unit.id) && skip?.has(unit.id) !== true && (only === null || isNamed(unit, only)))
+  const waiting = candidates.filter(unit => (waits === undefined ? isWaiting(unit, tasks) : (waits.get(unit.id)?.length ?? 0) > 0))
   const ready = candidates.filter(unit => !waiting.includes(unit))
   const start: PlanTask[] = []
   const heldBack: PlanTask[] = []

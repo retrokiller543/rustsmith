@@ -145,16 +145,24 @@ uses it to place each running implementer under its checkout.
 The units of work are the steps of a plan (`T1.2`) and every task without steps, or, without
 a plan, the pieces you cut yourself. A unit joins a wave once everything it `depends on` is
 done (in a plan, done means verified and ticked), and for a step, everything its task depends
-on. Within a wave, units run side by side only when their files are disjoint, otherwise in
-sequence. Launch every ready unit, the whole wave in a single message: a wide wave of juniors
-is the point of a well-split plan. Units on different branches belong in different worktrees.
+on. A tick means the work is complete: you verified its done-when. A task is complete once
+the review of its branch passed. A step or task starts once what it depends on on its own
+branch is ticked. What it depends on on another branch must be complete first. Within a wave,
+units run side by side only when their files are disjoint, otherwise in sequence. Launch
+every ready unit, the whole wave in a single message: a wide wave of juniors is the point of a
+well-split plan. Units on different branches belong in different worktrees.
 
 With the `/work` mod (the `mcp__workflow__run_tasks` tool exists), start a plan's wave with
 one `run_tasks` call: the plan path and `notes` for what earlier units changed. It starts
 every ready unit in the background, each with the agent its `tier:` names and a brief with
 the plan path, the unit's ID and the worktree, and answers at once with the agent IDs. It
 lists the units it held back (files overlap) or that wait on a dependency; call it again once
-the wave is verified and ticked in the plan. It reads only the ticks in the plan. Pass
+the wave is verified and ticked in the plan. It reads only the ticks in the plan, and a unit
+that waits for the review of another branch says which one. Without `plan` and `worktree`, or
+with either naming the plan the session registered, it runs that plan as registered, each unit
+in its own branch's worktree; a plan another session registered is refused, saying whose, and
+only a plan no session registered takes the plain route, in the worktree of the copy it is
+given. Both tools refuse a subagent: only the lead starts units and ticks. Pass
 `tasks` to start only some units. Reports arrive as background agents' reports do. If it
 refuses, for example when background agents are off, launch as below. Without the mod, launch
 one implementer per unit, choosing the agent from the unit's `tier:` (standard if absent).

@@ -114,7 +114,7 @@ async function goneReason($: EngineInterface, repo: string, branch: string, foun
 }
 
 /** Why a worktree git lists for a branch is not the project's own checkout of it: its common git directory is another repository's, or its HEAD is not that branch, as when the folder was moved away and a link put in its place; null when it is. */
-async function foreignReason($: EngineInterface, repo: string, branch: string, path: string): Promise<string | null> {
+export async function foreignReason($: EngineInterface, repo: string, branch: string, path: string): Promise<string | null> {
   const mine = await commonDirOf($, repo)
   const theirs = await commonDirOf($, path)
   const head = await captureLine($, ['git', 'symbolic-ref', 'HEAD'], path)
@@ -256,16 +256,9 @@ async function writePlan($: EngineInterface, worktree: string, slug: string, tex
   }
 }
 
-/** Writes the plan to `docs/plans/<slug>/plan.md` of a worktree and commits that file alone, whatever else is staged there; no commit when the plan is already committed as it is. Refuses a slug that is not one plain folder name, and a path that leads out of the worktree through a link. */
-export async function commitPlan($: EngineInterface, worktree: string, slug: string, text: string): Promise<PlanCommit> {
-  if (!isPlanSlug(slug)) return refused(`${slug} is not a plan name (letters, digits, ., _ and -, starting with a letter or digit).`)
-
+/** Commits the plan file of a worktree as it stands, that file alone, whatever else is staged there; no commit when it is already committed as it is. Nothing is written: a tick or an edit made while this runs stays in the file. */
+export async function commitPlanFile($: EngineInterface, worktree: string, slug: string): Promise<PlanCommit> {
   const path = `docs/plans/${slug}/plan.md`
-
-  const failure = await writePlan($, worktree, slug, text)
-
-  if (failure !== null) return refused(`${path} could not be written in ${worktree}: ${failure}`)
-
   const staged = await git($, ['git', 'add', '--', path], worktree, `git could not stage ${path} in ${worktree}`)
 
   if ('reason' in staged) return refused(staged.reason)
@@ -283,4 +276,15 @@ export async function commitPlan($: EngineInterface, worktree: string, slug: str
   if ('reason' in committed) return refused(committed.reason)
 
   return { ok: true, isCommitted: true }
+}
+
+/** Writes the plan to `docs/plans/<slug>/plan.md` of a worktree and commits that file alone, whatever else is staged there; no commit when the plan is already committed as it is. Refuses a slug that is not one plain folder name, and a path that leads out of the worktree through a link. */
+export async function commitPlan($: EngineInterface, worktree: string, slug: string, text: string): Promise<PlanCommit> {
+  if (!isPlanSlug(slug)) return refused(`${slug} is not a plan name (letters, digits, ., _ and -, starting with a letter or digit).`)
+
+  const failure = await writePlan($, worktree, slug, text)
+
+  if (failure !== null) return refused(`docs/plans/${slug}/plan.md could not be written in ${worktree}: ${failure}`)
+
+  return commitPlanFile($, worktree, slug)
 }

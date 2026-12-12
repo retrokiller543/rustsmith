@@ -145,23 +145,25 @@ function unstable(one: Run): string | null {
 }
 
 /** The first break of a rule over every ledger and review given, as a sentence with the smallest case, or null. */
-function firstBreak(cases: [Ledger[], GateFinding[][]], check: (one: Run) => string | null): string | null {
-  for (const hunks of [new Map(), null]) {
-    for (const before of cases[0]) {
-      for (const findings of cases[1]) {
-        const why = check(run(before, findings, hunks))
+function firstBreak(cases: [Ledger[], GateFinding[][]], hunks: ReadonlyMap<string, never[]> | null, check: (one: Run) => string | null): string | null {
+  for (const before of cases[0]) {
+    for (const findings of cases[1]) {
+      const why = check(run(before, findings, hunks))
 
-        if (why !== null) return `${why}: ${JSON.stringify({ hunks: hunks === null ? null : 'empty', rows: before.rows.map(one => [one.file, one.line, one.finding.split(' ').pop(), one.status, one.disposition, one.verification]), findings: findings.map(one => [one.file, one.line, one.text, one.status]) })}`
-      }
+      if (why !== null) return `${why}: ${JSON.stringify({ rows: before.rows.map(one => [one.file, one.line, one.finding.split(' ').pop(), one.status, one.disposition, one.verification]), findings: findings.map(one => [one.file, one.line, one.text, one.status]) })}`
     }
   }
 
   return null
 }
 
+/** What verify may know of the lines that moved: that none did, or nothing at all. Each is a test of its own. */
+const MOVES: [string, ReadonlyMap<string, never[]> | null][] = [['no line moved', new Map()], ['moves unknown', null]]
+
 /** The ledgers and reviews to try, by name: every small one, and every few of the larger ones. Each set is a test of its own, so that a busy machine does not run one past its time limit. */
 const CASES: [string, [Ledger[], GateFinding[][]]][] = [
-  ['single rows', [ledgers(1).filter(one => one.rows.length < 2), reviews(24)]],
+  ['no row, and single rows of one file', [ledgers(1).filter(one => one.rows.length < 2 && one.rows[0]?.file !== 'b.rs'), reviews(24)]],
+  ['single rows of the other file', [ledgers(1).filter(one => one.rows.length === 1 && one.rows[0]?.file === 'b.rs'), reviews(24)]],
   ['single findings', [ledgers(150), reviews(1).filter(list => list.length < 2)]],
   ['pairs', [ledgers(1000), reviews(300)]],
 ]
@@ -170,16 +172,20 @@ const CASES: [string, [Ledger[], GateFinding[][]]][] = [
 const PAIRS: [Ledger[], GateFinding[][]] = [ledgers(101), reviews(23)]
 
 for (const [name, cases] of [...CASES, ['more pairs', PAIRS] as const]) {
-  test(`verify loses no finding (a manual one too), never changes a put-aside row, and never resolves a row a not-checked finding covers: ${name}`, () => {
-    expect(firstBreak(cases, broken)).toBeNull()
-  })
+  for (const [moves, hunks] of MOVES) {
+    test(`verify loses no finding (a manual one too), never changes a put-aside row, and never resolves a row a not-checked finding covers: ${name}, ${moves}`, () => {
+      expect(firstBreak(cases, hunks, broken)).toBeNull()
+    })
+  }
 }
 
 /**
  * Holds for a single row, and for nearly every pair: two rows of one rule and file with the same text can trade findings on the second run, which adds a row or resolves one while its finding keeps another. The cases where a new finding is still paired with the wrong row, which `broken` accepts, are #50.
  */
 for (const [name, cases] of CASES) {
-  test(`verify is stable on the sampled cases: a second run on its own result opens no row and changes no state: ${name}`, () => {
-    expect(firstBreak(cases, unstable)).toBeNull()
-  })
+  for (const [moves, hunks] of MOVES) {
+    test(`verify is stable on the sampled cases: a second run on its own result opens no row and changes no state: ${name}, ${moves}`, () => {
+      expect(firstBreak(cases, hunks, unstable)).toBeNull()
+    })
+  }
 }

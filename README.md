@@ -152,7 +152,7 @@ that has focus.
 | **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, and a gate that closed blocked. The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
 | **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
 | **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
-| **Tasks** | the tasks of the `docs/plans/` plan whose `**Branch:**` line names it: done, ready, waiting on another task, or being built, with the implementer's tier and latest tool |
+| **Tasks** | each plan this session registered, with how many of its tasks are complete, its branches in stack order and their tasks; then the plans of worktrees that are not registered, and the plans of other sessions, dimmed. A task is not started, working, work complete (ticked), reviewing, fixing or complete, and it is complete only once the review gate of its branch passed or its pull request merged. A row also shows the implementer's tier, what it waits on and the latest tool of a running agent. The Review line counts the branches whose gate passed. |
 
 The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in
 `<worktree>/.tasks/<branch>/` (see `skills/review/references/records.md`). A record whose commit
@@ -179,7 +179,9 @@ the background, one agent per unit with the agent its `tier:` names. It starts t
 dependencies are ticked and whose `files:` do not overlap a unit being built, and answers at once with
 the agent IDs; their reports arrive as background agents' reports do. After verifying a unit, the lead
 ticks its line with `mcp__workflow__task_done`, which changes nothing else and refuses a task whose
-steps are not all ticked. Writing a `plan.md` under `docs/plans/` without a `**Branch:**` line, task
+steps are not all ticked. Without a `plan` or `worktree` both use the plan the session registered: each
+unit runs in the worktree of the branch that holds its task, and one that needs a task of another
+branch waits until that branch's review passed. Writing a `plan.md` under `docs/plans/` without a `**Branch:**` line, task
 lines or a done-when on each task answers with what is missing.
 
 Answers wait in the tab until you press **Send**, so ten answers reach the agent as one message.

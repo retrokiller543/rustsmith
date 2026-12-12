@@ -48,7 +48,10 @@ The exclude keeps `.tasks/` out of the fingerprint, even before `info/exclude` l
 mod writes its questions files there while a review or gate is open, and that must not make either stale.
 
 The first is `head`, the second `fingerprint`. A record whose `head` or `fingerprint` no
-longer matches the worktree is stale.
+longer matches the worktree is stale. The fingerprint holds only the names of untracked files, so
+the `/work` mod also compares the content of those files with the blobs of a gate's `tree`
+(`git ls-tree -r -z` against `git hash-object`): a gate whose head and fingerprint match is stale
+when one differs or is missing from the tree, and unknown when git fails. It only reads.
 
 ## review.json
 
@@ -180,7 +183,8 @@ reads as no gate.
 ## decisions.json
 
 Written by the `/work` mod when the user sends answers from the **Needs you** tab. A newer
-answer to the same key replaces the older.
+answer to the same key and question replaces the older, so two findings of one rule and file each
+keep their answer.
 
 ```json
 {
@@ -199,10 +203,11 @@ answer to the same key replaces the older.
 - A decided manual line is not asked again: the mod tells each reviewer it starts what was
   decided, and keeps a repeat off the tab and out of the verdict.
 
-`decisions.json` is the copy people and reviewers read. The answers to gate rows, YOLO
-included, are kept first in the mod's own store, keyed by branch and the repository's main
-worktree, and `decide` reads only that. When the store cannot take them, the user is told
-in a toast and the rows stay unanswered on the tab.
+`decisions.json` is the copy people and reviewers read. The answers to gate rows and manual
+review lines, YOLO included, are kept in the mod's own store, keyed by branch and the
+repository's main worktree, and `decide` reads only that. When the store cannot take them, the
+user is told in a toast: a gate row stays unanswered on the tab, and a review line is recorded
+but may be asked again by the gate.
 
 The mod also keeps each answer in its own store, keyed by the repository's main worktree,
 so other branches of the repository are offered it as "Same as before" when a similar

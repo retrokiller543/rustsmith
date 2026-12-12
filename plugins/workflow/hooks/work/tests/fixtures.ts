@@ -14,6 +14,8 @@ export type Reply = { stdout?: string; stderr?: string; exitCode?: number }
 /** What the fake host answers for one test. */
 export type Host = {
   commands: Record<string, Reply>
+  /** Commands held until a promise settles: the first whose line starts with a key waits for its promise before it answers. */
+  holds?: Record<string, Promise<unknown>>
   /** Replies for commands run in one directory, ahead of `commands`. */
   commandsIn?: Record<string, Record<string, Reply>>
   plans?: Record<string, string>
@@ -230,7 +232,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     if (host.isSpawnWithoutId === true) return { model: 'claude-haiku-5-5' }
 
-    return { model: 'claude-haiku-5-5', agentId: `a${trace.spawns.length}` }
+    return { model: 'claude-haiku-5-5', agentId: e.resume?.agentId ?? `a${trace.spawns.length}` }
   })
   on('agent.limits', () => ({ value: { concurrent: 20, depth: 3, isBackgroundEnabled: host.isBackgroundOff !== true } }))
   on('agent.report', (_, e) => ({ text: e.text }))
@@ -262,7 +264,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     return { text: e.text }
   })
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
     const line = e.argv.join(' ')
     const cwd = e.init?.cwd ?? ''
     const head = line === 'git rev-parse HEAD' ? host.heads?.[cwd] : undefined
@@ -272,6 +274,10 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
       : { stdout: `${head}\n` }
 
     calls.push(line)
+
+    const held = Object.keys(host.holds ?? {}).find(prefix => line.startsWith(prefix))
+
+    if (held !== undefined) await host.holds?.[held]
 
     if (added !== undefined && (reply.exitCode ?? 0) === 0) host.dirs = { ...host.dirs, [added]: [] }
 
