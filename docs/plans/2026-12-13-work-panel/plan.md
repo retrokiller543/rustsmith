@@ -394,3 +394,6 @@ pins the old look changes with the look; what it checks about behaviour stays.
   shared with Needs you through `findings/code.ts`; these files are not in the task's list.
 - The person decided on 2026-12-13 that only findings about how the panel behaves hold up a branch.
   Tidying of tests and comments is deferred and done in one pass before the last pull request.
+- T7: from the review of branch 4, a last seat that cannot be read is told in a toast (`seats.ts`).
+- T6: a fix over 20 lines or 4,000 characters in a `review.json` is marked `isFixLong`, and the card says
+  so. The file stays at version 2, and `skills/review/references/records.md` describes `fix`.
