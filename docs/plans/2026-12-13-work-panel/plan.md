@@ -362,3 +362,16 @@ pins the old look changes with the look; what it checks about behaviour stays.
   A give-up or take-over question that waits during the update is asked again.
 - T5 also takes this from T3: a text over 20,000 characters is cut after a line break, which can fall
   inside a fenced block and then draws the rest of it as prose. Cut it where no block is open.
+- T3 was started by hand instead of with `run_tasks`, which still held an earlier agent as running (#73).
+- T4, branch `feat/workflow/60-reader`: the state also keeps `seatFrom`, the docked tab a full seat goes
+  back to. After any close of the Reader the seat is the dock again; only the person's own close also
+  takes the keyboard back to that tab. A Reader the engine does not place is closed, since the engine
+  keeps such a pane and would draw it later.
+- T5: "approved = stored" shows only while the digest of the shown text is the one an approval is kept
+  under; otherwise the line and the note above the text say so.
+- T5: each part of a plan is drawn in a box from every `##` heading on, so that the outline can go there.
+  A link whose definition stands under another heading is therefore not resolved. The outline lists at
+  most 40 headings.
+- T5: when the Reader does not open, a toast says why and the text of a plan unfolds in its docked card.
+- T5: "Give the plan up" on the board is left out, since no docked action exists for it. `v` and the two
+  views are in the full seat only.
