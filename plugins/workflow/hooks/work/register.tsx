@@ -14,7 +14,7 @@ import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
 import { openingTitles, TABS } from './pane-titles'
 import { REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
-import { registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
+import { COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
@@ -29,7 +29,6 @@ import { drawTasks } from './view/tasks'
 import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
-const COMMAND = 'work'
 const SETUP_ARG = 'setup'
 const ARGUMENTS = `[${[...Object.keys(TABS), SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
 const LOCAL_EVERY_MS = 15_000

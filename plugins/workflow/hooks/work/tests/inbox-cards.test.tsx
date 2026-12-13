@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
 import { CONSENT_DETAIL, CONSENT_KEY, CONTEXT, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, HELD_DRAFT, heldKey, MANUAL_KEY, PLAN_QUESTION_KEY, QUESTION_KEY } from './inbox-cards-kit'
-import { cards, fields, headings, hotkeys, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
+import { cards, fields, headings, hotkeys, markdown, mountReader, openItem, shownText, titles, type InboxUi } from './inbox-kit'
 import { PLAN } from './items-kit'
 import { links } from './session-kit'
 
@@ -70,8 +70,12 @@ test('the plan card has Read and its own two keys, and hands the text over unmod
   expect(await markdown(ui)).toEqual([])
 
   await ui.press({ key: `more-${slug(planKey)}` })
-  expect(await markdown(ui)).toEqual([PLAN])
   await ui.unmount()
+
+  const reader = await mountReader($)
+
+  expect((await markdown(reader)).join('')).toBe(PLAN)
+  await reader.unmount()
 })
 
 test('a notice is opened to be read and put away, and takes no answer', async ($, on) => {

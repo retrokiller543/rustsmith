@@ -37,12 +37,25 @@ export async function shownText(ui: InboxUi): Promise<string> {
   return [...(await texts(ui)), ...(await markdown(ui))].join('\n')
 }
 
-/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, and which pane it is when not the Needs you tab. */
-export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string }
+/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, which pane it is when not the Needs you tab, its seat when not the dock, and where its window stands. */
+export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string; placement?: 'dock' | 'inline' | 'full'; scroll?: { offset: number; bodyRows: number } }
 
 /** The Needs you tab, or the pane `requestId` names, as a pane `columns` wide, with the keyboard or without. */
-export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, requestId = 'workflow-inbox' }: InboxSize = {}) {
-  return $.ui.mount({ ...PANE, requestId, props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused } })
+export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, requestId = 'workflow-inbox', placement = 'dock', scroll = PANE.props.scroll }: InboxSize = {}) {
+  return $.ui.mount({ ...PANE, requestId, props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused, placement, scroll } })
+}
+
+/** The Reader in a full seat of a wide terminal, with the keyboard, as a test draws it. */
+export const FULL: InboxSize = { columns: 130, isFocused: true, requestId: 'workflow-reader', placement: 'full' }
+
+/** The Reader, drawn as `FULL` unless told otherwise. */
+export async function mountReader($: TestEngine, size: InboxSize = {}) {
+  return mountInbox($, { ...FULL, ...size })
+}
+
+/** Moves the person's focus ring of a mounted pane, the Needs you tab unless told otherwise, onto an element. */
+export async function moveRing($: TestEngine, element: string, requestId = 'workflow-inbox') {
+  await $.ui.focus({ component: 'Pane', requestId, element, plugin: 'workflow', origin: { kind: 'person' } } as never)
 }
 
 /** Opens the Needs you tab with `/work inbox` and mounts it as `mountInbox` does. */

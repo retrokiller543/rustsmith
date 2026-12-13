@@ -6,9 +6,9 @@ import type { ReadyPlan } from '../items/model'
 import { shownItems, slug } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
 import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
-import { focusSession, open as question } from './focus-kit'
+import { focusSession, open as question, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
-import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, openCard, pick, requestHost, shownPart, shownText, THREE_PARTS } from './inbox-kit'
+import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, moveRing, openCard, pick, requestHost, shownPart, shownText, THREE_PARTS } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 
 /** The element id of the card of question `at`. */
@@ -16,21 +16,11 @@ function idOf(at: number): string {
   return slug(`q:${ROOT}:Q${at}`)
 }
 
-/** Lets what a control started, which nothing waits for, come to its end. */
-async function settled() {
-  for (let turn = 0; turn < 20; turn++) await Promise.resolve()
-}
-
-/** Moves the person's focus ring of the mounted tab onto an element. */
-async function moveRing($: TestEngine, element: string) {
-  await $.ui.focus({ component: 'Pane', requestId: 'workflow-inbox', element, plugin: 'workflow', origin: { kind: 'person' } } as never)
-}
-
 test('the hint line names the keys that work, and only while the pane has the keyboard', async ($, on) => {
   const { ui } = await askedFlags($, on, 3, { isFocused: true })
   const hints = (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('hint-')).map(button => `${button.props.hotkey} ${button.props.label}`)
 
-  expect(hints).toEqual(['j next', 'k previous', 'n note'])
+  expect(hints).toEqual(['j next', 'k previous', 'n note', 'f read'])
   expect(await shownText(ui)).toContain('1-2: choose\n0: send')
   await ui.unmount()
 
@@ -45,9 +35,9 @@ test('the hint line leaves out the keys of an answer while a notice is open', as
   const { ui } = await askedTab($, on, [['Which port?']], { host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]), isFocused: true })
   const hints = async () => ({ keys: (await hotkeys(ui)).filter(hotkey => /^[a-z]/.test(hotkey)), sends: (await shownText(ui)).includes('0: send') })
 
-  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'n: note'], sends: true })
+  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'n: note', 'f: read'], sends: true })
   await ui.press({ key: 'hint-next' })
-  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous'], sends: false })
+  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'f: read'], sends: false })
   await ui.unmount()
 })
 
@@ -74,7 +64,7 @@ test('the ring goes to the title on j and k, to the field on n, and to the first
   const items = [itemOf('Q1'), itemOf('Q2', { options: [{ label: 'a', detail: '', isRecommended: false }] }), itemOf('Q3', { kind: 'done' })]
   const shown = shownItems(items, [])
   const [first, second, third] = shown.map(one => one.id)
-  const actions = actionsOn($, shown, shown[1])
+  const actions = actionsOn($, 'workflow-inbox', shown, shown[1])
 
   for (const act of [() => actions.move(1), () => actions.move(-1), actions.write, ...shown.map(one => () => actions.open(one))]) {
     act()
@@ -89,7 +79,7 @@ test('opening a plan puts the ring on its Read button', async () => {
   const plan: ReadyPlan = { repo: ROOT, slug: 'csv', digest: 'abc', title: 'CSV export', detail: '', text: '# CSV' }
   const [one] = shownItems([itemOf('Q1', { approves: plan })], [])
 
-  actionsOn($, [one as Shown], one).open(one as Shown)
+  actionsOn($, 'workflow-inbox', [one as Shown], one).open(one as Shown)
   await settled()
   expect(rings).toEqual([`more-${one?.id}`])
 })
@@ -165,7 +155,7 @@ test('two findings that share a key each open with their own text, by j and k as
 })
 
 test('a part turned to on one of two findings that share a key leaves the other at its first part', async ($, on) => {
-  const { ui, first, second } = await twoAlike($, on, [THREE_PARTS, THREE_PARTS.replace('\n', '\n\n')])
+  const { ui, first, second } = await twoAlike($, on, [THREE_PARTS, THREE_PARTS.replace('\n', ' \n')])
 
   await ui.press({ key: `open-${second}` })
   await ui.press({ key: `next-${second}` })

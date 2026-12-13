@@ -5,7 +5,7 @@ import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
-import { INBOX_PANE } from '../panes'
+import { INBOX_PANE, READER_PANE } from '../panes'
 import { board, checkoutAt } from '../state'
 import { unsavedNote } from './cards'
 import { registerFocusHooks } from './focus'
@@ -120,5 +120,5 @@ export function registerInboxHooks(on: On) {
   }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
   registerFocusHooks(on)
-  on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, ($, e) => drawInboxPane($, e))
+  on('ui.render', { component: 'Pane', requestId: [INBOX_PANE, READER_PANE] }, ($, e) => drawInboxPane($, e))
 }

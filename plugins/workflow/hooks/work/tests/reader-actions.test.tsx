@@ -1,0 +1,206 @@
+import { expect, test } from 'claude-code/testing'
+
+import { actionsOn } from '../inbox/pane'
+import type { ReadyPlan } from '../items/model'
+import { collectInbox } from '../inbox/collect'
+import { shownItems } from '../view/inbox'
+import type { Shown } from '../view/inbox-card'
+import { storedText } from '../view/reading'
+import { NO_FORGE, ROOT } from './fixtures'
+import { focusHooks, focusSession, idOf, keyOf, open as question, type Refusals, settled } from './focus-kit'
+import { stateHolds } from './inbox-cards-kit'
+import { askedFlags, askedTab, FULL, hotkeys, listed, markdown, mountInbox, mountReader, moveRing, shownText } from './inbox-kit'
+
+const READER = 'workflow-reader'
+const INBOX = 'workflow-inbox'
+const START = { in: READER, to: 'start' }
+const PLAN: ReadyPlan = { repo: ROOT, slug: 'csv', digest: 'abc', title: 'CSV export', detail: '', text: '# CSV\n' }
+
+/** The controls of a pane on a question that is open and on a plan, over an engine that refuses what `refusals` says. */
+function controls(pane: string, refusals: Refusals = {}) {
+  const session = focusSession(['Q1', 'Q2'], { focus: keyOf('Q1') }, refusals)
+  const [first, second] = collectInbox({ next: 3, open: [question('Q1'), question('Q2')] })
+  const shown = shownItems([first, { ...second, approves: PLAN, body: PLAN.text }] as Parameters<typeof shownItems>[0], [])
+  const [asked, plan] = shown as [Shown, Shown]
+
+  return { ...session, actions: actionsOn(session.$, pane, shown, asked), asked, plan }
+}
+
+test('Read opens the Reader as a full seat on the item, at its start', async () => {
+  const { actions, held, opens, plan, scrolls, toasts } = controls(INBOX)
+
+  actions.read(plan)
+  await settled()
+  expect(opens).toEqual([READER])
+  expect(scrolls).toEqual([START])
+  expect(held.focus).toBe(plan.card)
+  expect(held.expanded).toBeUndefined()
+  expect(toasts).toEqual([])
+})
+
+test('a Reader that does not open says why, and the text of the plan unfolds in its card', async () => {
+  const { actions, asked, held, opens, plan, scrolls, toasts } = controls(INBOX, { unplaced: 'no window' })
+
+  actions.read(plan)
+  await settled()
+  expect(toasts).toEqual(['The Reader was not opened: no window'])
+  expect(held.expanded).toEqual([plan.card])
+  actions.read(plan)
+  await settled()
+  expect(held.expanded).toEqual([plan.card])
+  actions.read(asked)
+  await settled()
+  expect(held.expanded).toEqual([plan.card])
+  expect(opens).toEqual([READER, READER, READER])
+  expect(scrolls).toEqual([])
+})
+
+test('a Reader in another seat that gets no full one gives way to the docked tab', async () => {
+  const { actions, opens, plan, toasts } = controls(READER, { unplaced: 'no window' })
+
+  actions.read(plan)
+  await settled()
+  expect(toasts).toEqual(['The Reader was not opened: no window'])
+  expect(opens).toEqual([READER, INBOX])
+})
+
+test('in the Reader another item, part or view is read from its start, with the ring on the title', async () => {
+  const { actions, asked, plan, rings, scrolls } = controls(READER)
+
+  for (const act of [() => actions.move(1), () => actions.turn(plan, 1), () => actions.source(plan), () => actions.open(asked)]) {
+    act()
+    await settled()
+    expect(scrolls.splice(0)).toEqual([START])
+  }
+
+  expect(rings).toEqual([`open-${plan.id}`, `open-${asked.id}`])
+  actions.choose(asked, '--tz')
+  await settled()
+  expect(scrolls).toEqual([])
+})
+
+test('the docked tab stays where it is when an item is opened or turned', async () => {
+  const { actions, plan, scrolls } = controls(INBOX)
+
+  for (const act of [() => actions.open(plan), () => actions.turn(plan, 1), () => actions.source(plan)]) {
+    act()
+    await settled()
+  }
+
+  expect(scrolls).toEqual([])
+})
+
+test('a heading is gone to in its part, and one the window does not reach says why', async () => {
+  const goal = { title: 'End', part: 2, key: 'at-x-4' }
+  const reached = controls(READER)
+  const refused = controls(READER, { unscrolled: 'nothing scrolls' })
+
+  for (const { actions, plan } of [reached, refused]) actions.jump(plan, goal)
+
+  await settled()
+  expect(reached.held.parts).toEqual({ [reached.plan.card]: 2 })
+  expect(reached.scrolls).toEqual([{ in: READER, to: { key: 'at-x-4' }, block: 'start' }])
+  expect(reached.toasts).toEqual([])
+  expect(refused.toasts).toEqual(['The heading could not be shown: nothing scrolls'])
+})
+
+test('the ring opens the item it moves to in the Reader too, which starts at the top of it once', async () => {
+  const { moveTo, scrolls, writes } = focusSession()
+
+  await moveTo(`open-${idOf('Q2')}`, READER)
+  await moveTo(`jump-${idOf('Q2')}-3`, READER)
+  await moveTo(`source-${idOf('Q2')}`, READER)
+  expect(writes).toEqual([keyOf('Q2')])
+  expect(scrolls).toEqual([START])
+  await moveTo(`rendered-${idOf('Q1')}`, INBOX)
+  expect(writes).toEqual([keyOf('Q2'), keyOf('Q1')])
+  expect(scrolls).toEqual([START])
+})
+
+test('a ring that cannot be followed is told to the person, and moves all the same', async () => {
+  const { handed, moveTo, toasts } = focusSession(['Q1'], {}, { brokenState: 'state is locked' })
+
+  await moveTo(`open-${idOf('Q1')}`, READER)
+  expect(toasts).toEqual(['The card could not be opened: state is locked'])
+  expect(handed).toHaveLength(1)
+})
+
+for (const [what, message, told] of [['that failed', 'worker ended', 'worker ended'], ['the engine stopped', undefined, 'it took too long']] as const) {
+  test(`a focus hook ${what} tells the person and hands the move on`, async () => {
+    const { $, toasts } = focusSession()
+    const { failed } = focusHooks()
+    const handed: unknown[] = []
+    const next = (called: boolean) => Object.assign(async (e: unknown) => void handed.push(e), { error: { kind: 'throw', message, budget: 1 }, called })
+
+    await failed($, 'move', next(false))
+    await failed($, 'move', next(true))
+    expect(toasts).toEqual([`The card could not be opened: ${told}`])
+    expect(handed).toEqual(['move', 'move'])
+  })
+}
+
+test('a Reader whose item is gone opens the first one left, from its start', async ($, on) => {
+  const store = stateHolds(on, 'focus', 'q:gone')
+  const { ui: reader } = await askedFlags($, on, 2, FULL)
+
+  await settled()
+  expect(store.kept).toBe(`q:${ROOT}:Q1`)
+  await reader.unmount()
+})
+
+test('f opens the Reader from the docked tab, and where it does not open the tab says why', async ($, on) => {
+  const { trace, ui } = await askedTab($, on, [['Which port?']], { host: { commands: NO_FORGE, unplacedFull: 'no window' }, isFocused: true })
+
+  trace.opens.length = 0
+  trace.toasts.length = 0
+  await ui.press({ key: 'hint-read' })
+  expect(trace.opens.map(({ id }) => id)).toEqual([READER])
+  expect(trace.toasts).toEqual(['The Reader was not opened: no window'])
+  expect((await listed(ui)).map(({ title }) => title)).toEqual(['Q1 Which port?'])
+  await ui.unmount()
+})
+
+test('j, k and the note work in the Reader, whose hints are its own', async ($, on) => {
+  const { ui: reader } = await askedFlags($, on, 2, FULL)
+  const open = async () => (await reader.findAll({ type: 'Button' })).find(({ text }) => text.startsWith('▸ '))?.props.label
+
+  expect((await hotkeys(reader)).slice(-4)).toEqual(['j: next', 'k: previous', 'n: note', 'v: source'])
+  expect(await shownText(reader)).toContain('esc: leave')
+  await reader.press({ key: 'hint-next' })
+  expect(await open()).toBe('Q2 Name flag 2?')
+  await reader.press({ key: 'hint-previous' })
+  expect(await open()).toBe('Q1 Name flag 1?')
+  await reader.unmount()
+
+  const idle = await mountReader($, { isFocused: false })
+
+  expect(await idle.find({ key: 'hint-source' })).toBeUndefined()
+  expect(await shownText(idle)).not.toContain('esc: leave')
+  await idle.unmount()
+})
+
+test('the ring of the person moving along the list of the Reader opens the item it is on', async ($, on) => {
+  const { ui: reader } = await askedFlags($, on, 2, FULL)
+  const second = (await listed(reader))[1]?.id
+
+  await moveRing($, `open-${second}`, READER)
+  expect((await reader.find({ key: `open-${second}` }))?.text).toBe('▸ ? Q2 Name flag 2?')
+  await reader.unmount()
+})
+
+test('the item opened in the Reader is the one open on the tab', async ($, on) => {
+  const { ui: reader } = await askedTab($, on, [['Which port?', { context: 'one' }], ['Which zone?', { context: 'two' }]], FULL)
+
+  await reader.press({ key: 'hint-next' })
+  await reader.unmount()
+
+  const docked = await mountInbox($)
+
+  expect(await markdown(docked)).toEqual(['two'])
+  await docked.unmount()
+})
+
+test('a stored text is called approved only while its digest is the one an approval is kept under', () => {
+  expect(storedText(PLAN, 'abc')).toEqual({ line: 'stored text · sha abc · 1 line · approved = stored', isApproved: true })
+  expect(storedText(PLAN, 'def')).toEqual({ line: 'stored text · sha def · 1 line · an approval is for another text, sha abc', isApproved: false })
+})

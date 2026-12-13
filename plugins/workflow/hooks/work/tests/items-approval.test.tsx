@@ -19,8 +19,8 @@ async function unfold(ui: InboxUi, text: string, name: 'more' | 'next' | 'back')
   await ui.press({ key: `${name}-${slug(await readyKey(text))}` })
 }
 
-test('the person reads the stored text in the tab, whole, whatever the draft file says by now', async ($, on) => {
-  const trace = await begin($, on)
+test('where no Reader opens the person reads the stored text in the tab, whole, whatever the draft file says by now', async ($, on) => {
+  const trace = await begin($, on, { unplacedFull: 'no window' })
 
   await show($)
 
@@ -45,7 +45,7 @@ test('a text too long for one drawing is read part by part, with nothing left ou
   expect(parts.join('')).toBe(long)
   expect(partsOf('x'.repeat(50_000)).join('')).toBe('x'.repeat(50_000))
 
-  await begin($, on, { files: { [DRAFT]: long } })
+  await begin($, on, { files: { [DRAFT]: long }, unplacedFull: 'no window' })
   await show($)
 
   const ui = await openInbox($)

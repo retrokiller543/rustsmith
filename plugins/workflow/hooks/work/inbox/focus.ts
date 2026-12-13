@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import { INBOX_PANE } from '../panes'
+import { orTell, TOO_LONG } from '../errors'
+import { INBOX_PANE, READER_PANE } from '../panes'
 import { cardKeys, elementIds } from '../view/inbox'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
@@ -10,8 +11,11 @@ import { readQuestions } from './questions'
 export const NO_FOCUS: string | null = null
 export const EMPTY_SOURCE: string[] = []
 
+/** What the person is told when the card they went to does not open. */
+export const OPEN_FAILED = 'The card could not be opened'
+
 /** The element keys of an item: the prefix of each, and whether a number follows the item's id. */
-const ELEMENTS: Readonly<Record<string, boolean>> = { open: false, choice: true, answer: false, more: false, undo: false, seen: false, back: false, next: false }
+const ELEMENTS: Readonly<Record<string, boolean>> = { open: false, choice: true, answer: false, more: false, undo: false, seen: false, back: false, next: false, rendered: false, source: false, jump: true }
 
 const focus = atom({ plugin: 'workflow', key: 'focus' } as const, NO_FOCUS)
 const source = atom({ plugin: 'workflow', key: 'source' } as const, EMPTY_SOURCE)
@@ -26,11 +30,30 @@ export function focusAmong(held: unknown, keys: readonly string[]): string | nul
   return typeof held === 'string' && keys.includes(held) ? held : (keys[0] ?? null)
 }
 
-/** Moves the focus to the card with this key; nothing is written, and so nothing redrawn, when it is there already. */
-export async function focusOn($: EngineInterface, key: string) {
-  if ((await read($, focus)) === key) return
+/** Whether the stored focus is on an item that is gone, so that the first one left took its place. */
+export async function isFocusGone($: EngineInterface, keys: readonly string[]): Promise<boolean> {
+  const held = await read($, focus)
+
+  return typeof held === 'string' && !keys.includes(held)
+}
+
+/** Moves the focus to the card with this key and answers whether it moved; nothing is written, and so nothing redrawn, when it is there already. */
+export async function focusOn($: EngineInterface, key: string): Promise<boolean> {
+  if ((await read($, focus)) === key) return false
 
   await update($, focus, () => key)
+
+  return true
+}
+
+/** Goes to the start of what the Reader scrolls; the docked tab, which scrolls all its cards as one, stays where it is. The window only follows what was opened, which stands without it, so one that does not move is no failure. */
+export async function toStart($: EngineInterface, pane: string) {
+  if (pane === READER_PANE) await $.ui.scroll({ in: pane, to: 'start' }).catch(() => undefined)
+}
+
+/** Opens the card with this key in a pane: the focus moves there, and a Reader that showed another item goes to the start of this one. */
+export async function openIn($: EngineInterface, pane: string, key: string) {
+  if (await focusOn($, key)) await toStart($, pane)
 }
 
 /** The keys of the items shown as their source text. */
@@ -64,17 +87,24 @@ export function itemOfElement(element: string, ids: readonly string[]): string |
   return ids.find(id => (isIndexed ? isNumbered(body, id) : body === id)) ?? null
 }
 
-/** Follows the focus ring of the Needs you pane: the item an element belongs to gets the focus, by the key of its card. */
-export function registerFocusHooks(on: On) {
-  on('ui.focus', { requestId: INBOX_PANE }, async ($, e, next) => {
-    if (e.element !== undefined) {
-      const items = collectInbox(await readQuestions($))
-      const ids = elementIds(items)
-      const id = itemOfElement(e.element, ids)
-      const card = id === null ? undefined : cardKeys(items)[ids.indexOf(id)]
+/** Opens the card of the item an element of a pane belongs to; an element of none leaves the focus where it is. */
+async function follow($: EngineInterface, pane: string, element: string) {
+  const items = collectInbox(await readQuestions($))
+  const ids = elementIds(items)
+  const id = itemOfElement(element, ids)
+  const card = id === null ? undefined : cardKeys(items)[ids.indexOf(id)]
 
-      if (card !== undefined) await focusOn($, card)
-    }
+  if (card !== undefined) await openIn($, pane, card)
+}
+
+/** Follows the focus ring of the panes that draw Needs you: the item an element belongs to gets the focus, by the key of its card. The ring moves whatever becomes of that, and a failure is told to the person. */
+export function registerFocusHooks(on: On) {
+  on('ui.focus', { requestId: [INBOX_PANE, READER_PANE] }, async ($, e, next) => {
+    if (e.element !== undefined) await orTell($, OPEN_FAILED, follow($, e.requestId, e.element))
+
+    return next(e)
+  }).catch(($, e, next) => {
+    if (!next.called) $.ui.toast(`${OPEN_FAILED}: ${next.error.message ?? TOO_LONG}`)
 
     return next(e)
   })

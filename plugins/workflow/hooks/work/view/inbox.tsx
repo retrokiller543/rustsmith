@@ -1,4 +1,4 @@
-import type { RenderElement } from 'claude-code'
+import type { RenderChildren, RenderElement } from 'claude-code'
 
 import type { Draft } from '../../../types'
 import type { InboxItem } from '../inbox/collect'
@@ -6,7 +6,7 @@ import type { Unfolded } from '../inbox/expanded'
 import { sectionOf, sectioned } from '../inbox/sections'
 import { isYoloable } from '../inbox/yolo'
 import { progressBar, sectionRule } from './card'
-import { type CardActions, type Shown, foldedCard, isAnswerable, openCard } from './inbox-card'
+import { type CardActions, type Shown, foldedCard, innerColumns, isAnswerable, openCard } from './inbox-card'
 import { type Elements, uniqueKeys } from './shared'
 
 /** What the tab's controls do: those of its cards, going to the next or previous item or to the answer field of the open one, and sending every draft as one message, leaving the rest to the agent, or dropping the drafts. */
@@ -18,7 +18,7 @@ export type InboxActions = CardActions & {
   discard: () => void
 }
 
-/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as Markdown drawings, the pane's columns, and whether the pane has the keyboard. */
+/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as they are drawn, the pane's columns, whether the pane has the keyboard, whether it is the Reader, and whether a full seat can be asked for from it. */
 export type InboxView = {
   items: readonly InboxItem[]
   drafts: readonly Draft[]
@@ -27,6 +27,8 @@ export type InboxView = {
   texts: ReadonlyMap<string, RenderElement>
   columns: number
   hasKeyboard: boolean
+  isReading: boolean
+  canSeatFull: boolean
 }
 
 /** A short FNV-1a hash, so keys that read the same once cut still differ. */
@@ -69,7 +71,7 @@ export function openedItem(shown: readonly Shown[], focus: string | null): Shown
 }
 
 /** How many answers are drafted of those asked for, and the buttons that send them, drop them or leave the rest to the agent. */
-function sendBar(elements: Elements, shown: readonly Shown[], actions: InboxActions) {
+export function sendBar(elements: Elements, shown: readonly Shown[], actions: InboxActions) {
   const { Box, Button } = elements
   const asked = shown.filter(({ item }) => sectionOf(item.kind) !== 'notifications')
   const ready = shown.filter(({ draft }) => draft !== undefined).length
@@ -89,8 +91,8 @@ function sendBar(elements: Elements, shown: readonly Shown[], actions: InboxActi
   )
 }
 
-/** The keys that work while the pane has the keyboard. The letters that have no button of their own are buttons here, since a key only presses a button. */
-function hintLine({ Box, Text, Button }: Elements, open: InboxItem, actions: InboxActions) {
+/** The keys that work while the pane has the keyboard, and after them the `more` of the pane. The letters that have no button of their own are buttons here, since a key only presses a button. */
+export function hintLine({ Box, Text, Button }: Elements, open: InboxItem, actions: InboxActions, more: RenderChildren) {
   const hasDigits = open.options.length > 0 && open.approves === undefined
 
   return (
@@ -100,6 +102,7 @@ function hintLine({ Box, Text, Button }: Elements, open: InboxItem, actions: Inb
       {hasDigits && <Text dimColor>{open.options.length === 1 ? '1: choose' : `1-${Math.min(9, open.options.length)}: choose`}</Text>}
       {isAnswerable(open) && <Button key="hint-note" plain dimColor hotkey="n" label="note" onPress={actions.write} />}
       {isAnswerable(open) && <Text dimColor>0: send</Text>}
+      {more}
     </Box>
   )
 }
@@ -109,10 +112,11 @@ function hintLine({ Box, Text, Button }: Elements, open: InboxItem, actions: Inb
  * answered one by one and sent as one message. The cards scroll; the bar that sends the answers
  * and the hint line stay below.
  */
-export function drawInbox(elements: Elements, { items, drafts, focus, unfolded, texts, columns, hasKeyboard }: InboxView, actions: InboxActions) {
-  const { Box, Text } = elements
+export function drawInbox(elements: Elements, { items, drafts, focus, unfolded, texts, columns, hasKeyboard, isReading, canSeatFull }: InboxView, actions: InboxActions) {
+  const { Box, Text, Button } = elements
   const shown = shownItems(items, drafts)
   const opened = openedItem(shown, focus)
+  const look = { unfolded, texts, columns: innerColumns(columns), isReading }
 
   if (items.length === 0) return <Text dimColor>Nothing needs you right now.</Text>
 
@@ -122,12 +126,14 @@ export function drawInbox(elements: Elements, { items, drafts, focus, unfolded, 
         {sectioned(shown, one => one.item.kind).map(({ section, heading, entries }) => (
           <Box key={`section-${section}`} flexDirection="column" marginBottom={1}>
             {sectionRule(elements, `${heading.toUpperCase()} · ${entries.length}`, columns)}
-            {entries.map(one => (one === opened ? openCard(elements, one, { unfolded, texts, columns }, actions) : foldedCard(elements, one, actions)))}
+            {entries.map(one => (one === opened ? openCard(elements, one, look, actions) : foldedCard(elements, one, actions)))}
           </Box>
         ))}
       </Box>
       {sendBar(elements, shown, actions)}
-      {hasKeyboard && opened !== undefined && hintLine(elements, opened.item, actions)}
+      {hasKeyboard &&
+        opened !== undefined &&
+        hintLine(elements, opened.item, actions, canSeatFull && <Button key="hint-read" plain dimColor hotkey="f" label={isReading ? 'full seat' : 'read'} onPress={() => actions.read(opened)} />)}
     </Box>
   )
 }

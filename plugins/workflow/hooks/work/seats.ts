@@ -3,7 +3,6 @@ import type { EngineInterface, On, PaneCloseOrigin, PaneOpenArgs, UiOpenResult }
 
 import type { Seat } from '../../types'
 import { messageOf, orTell } from './errors'
-import { drawInboxPane } from './inbox/pane'
 import { openingTitles, TABS, type Tab } from './pane-titles'
 import { INBOX_PANE, READER_PANE } from './panes'
 
@@ -22,8 +21,14 @@ const SEATS: Readonly<Record<Seat, true>> = { dock: true, reader: true }
 /** What `/work` is asked to open: a seat, and the docked tab it comes from or goes back to. */
 export type Wanted = { seat: Seat; tab: Tab }
 
+/** The command that opens the sidebar. */
+export const COMMAND = 'work'
+
 /** The arguments of `/work` that name a seat, as the command's usage lists them. */
 export const SEAT_ARGUMENTS = `${FULL_TAB} ${FULL}`
+
+/** What the person types to open the Reader. */
+export const READER_COMMAND = `/${COMMAND} ${SEAT_ARGUMENTS}`
 
 const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
 const seatFrom = atom({ plugin: 'workflow', key: 'seatFrom' } as const, INBOX_PANE)
@@ -131,7 +136,7 @@ async function leave($: EngineInterface, closedBy: PaneCloseOrigin['kind']) {
   if (closedBy === 'person' && (await $.ui.panes()).some(pane => pane.id === back)) await $.ui.open(await askFor($, 'dock', back))
 }
 
-/** The Reader: it draws Needs you, as the docked tab does, and when it closes the person goes back to the tab they came from. */
+/** When the Reader closes, the person goes back to the tab they came from. */
 export function registerSeatHooks(on: On) {
   on('ui.close', { id: READER_PANE }, async ($, e, next) => {
     const result = await next(e)
@@ -140,5 +145,4 @@ export function registerSeatHooks(on: On) {
 
     return result
   }).catch(($, e, next) => next(e))
-  on('ui.render', { component: 'Pane', requestId: READER_PANE }, ($, e) => drawInboxPane($, e))
 }
