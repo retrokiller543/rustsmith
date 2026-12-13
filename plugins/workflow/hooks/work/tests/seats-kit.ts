@@ -19,10 +19,14 @@ function closeHook(): CloseHook {
   return hook as CloseHook
 }
 
-/** The `ui.close` hook of the Reader over an engine that holds `stored` in its state, lists the panes `listed` and places none of them for the reason `unplaced` when it is given, with what it wrote, opened and told. */
-export function seatSession(stored: Record<string, unknown> = {}, listed: readonly string[] = ['workflow-inbox'], unplaced?: string) {
+/** What the engine of a seat test holds: the state, the panes it lists, why it places none of them, and why a close of one fails. */
+export type SeatHost = { stored?: Record<string, unknown>; listed?: readonly string[]; unplaced?: string; brokenClose?: string }
+
+/** The `ui.close` hook of the Reader over an engine that holds `stored` in its state, as `host` says, with what it wrote, opened, closed and told. */
+export function seatSession({ stored = {}, listed = ['workflow-inbox'], unplaced, brokenClose }: SeatHost = {}) {
   const writes: { key: string; value: unknown }[] = []
   const opens: unknown[] = []
+  const closes: string[] = []
   const toasts: string[] = []
   const handed: unknown[] = []
   const held: Record<string, unknown> = { questions: { next: 1, open: [] }, ...stored }
@@ -42,11 +46,16 @@ export function seatSession(stored: Record<string, unknown> = {}, listed: readon
 
         return unplaced === undefined ? { isPlaced: true } : { isPlaced: false, reason: unplaced }
       },
+      close: async ({ id }: { id: string }) => {
+        closes.push(id)
+
+        if (brokenClose !== undefined) throw new Error(brokenClose)
+      },
       panes: async () => listed.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
       toast: (text: string) => void toasts.push(text),
     },
   } as unknown as EngineInterface
   const hook = closeHook()
 
-  return { $, writes, opens, toasts, handed, closedBy: (kind: string) => hook($, { id: 'workflow-reader', origin: { kind } }, async e => void handed.push(e)) }
+  return { $, writes, opens, closes, toasts, handed, closedBy: (kind: string) => hook($, { id: 'workflow-reader', origin: { kind } }, async e => void handed.push(e)) }
 }

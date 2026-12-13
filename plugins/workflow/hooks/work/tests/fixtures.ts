@@ -11,7 +11,7 @@ export type TestEngine = Parameters<TestBody>[0]
 /** A canned command result, keyed by the command line's leading words. */
 export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** Whether the engine dropped the output over its limit. */ isTruncated?: boolean }
 
-/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with. */
+/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with, and `unplacedFull` the reason the engine places no pane that asks for a full seat: its open answers `isPlaced: false`, and the pane stays in the list, unplaced. */
 export type Host = {
   commands: Record<string, Reply>
   /** Asked for every command before the canned replies, so a test can keep a git or a forge that changes as commands run; undefined leaves it to them. */
@@ -98,7 +98,6 @@ export type Host = {
   /** Values the store holds before the test, by key. */
   store?: Record<string, unknown>
   brokenPanes?: string
-  /** Why the engine places no pane that asks for a full seat: its open answers `isPlaced: false` with this reason. */
   unplacedFull?: string
   /** A message every store read fails with. */
   brokenStore?: string
@@ -215,6 +214,8 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
   const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [], panes: new Map(), opens: [] }
 
+  const unplaced = new Set<string>()
+
   fakeFs(on, host, trace)
 
   on('command.register', () => ({ value: { command: 'work' } }))
@@ -254,18 +255,23 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('ui.open', (_, e) => {
     trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape })
 
-    if (e.placement === 'full' && host.unplacedFull !== undefined) return { value: { isPlaced: false as const, reason: host.unplacedFull } }
-
     trace.panes.set(e.id, e.title ?? e.id)
+
+    if (e.placement === 'full' && host.unplacedFull !== undefined) {
+      unplaced.add(e.id)
+
+      return { value: { isPlaced: false as const, reason: host.unplacedFull } }
+    }
 
     return { value: { isPlaced: true } }
   })
   on('ui.close', (_, e) => {
     trace.panes.delete(e.id)
+    unplaced.delete(e.id)
 
     return { value: undefined }
   })
-  on('ui.panes', () => (host.brokenPanes === undefined ? { value: [...trace.panes].map(([id, title]) => ({ id, title, isShown: true, isFocused: false, isPlaced: true })) } : { deny: host.brokenPanes }))
+  on('ui.panes', () => (host.brokenPanes === undefined ? { value: [...trace.panes].map(([id, title]) => ({ id, title, isShown: true, isFocused: false, isPlaced: !unplaced.has(id) })) } : { deny: host.brokenPanes }))
   on('ui.focus', { plugin: '*' }, () => ({}))
   on('agent.spawn', (_, e) => {
     trace.spawned.push(e.prompt)

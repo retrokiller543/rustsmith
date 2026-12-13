@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, PaneCloseOrigin, PaneOpenArgs, UiOpenResult } from 'claude-code'
 
 import type { Seat } from '../../types'
-import { orTell } from './errors'
+import { messageOf, orTell } from './errors'
 import { drawInboxPane } from './inbox/pane'
 import { openingTitles, TABS, type Tab } from './pane-titles'
 import { INBOX_PANE, READER_PANE } from './panes'
@@ -29,7 +29,7 @@ const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
 const seatFrom = atom({ plugin: 'workflow', key: 'seatFrom' } as const, INBOX_PANE)
 
 /** The seat a stored value names; the dock for one that is missing or that a later or earlier version of the mod wrote. */
-export function seatOf(held: unknown): Seat {
+function seatOf(held: unknown): Seat {
   return typeof held === 'string' && Object.hasOwn(SEATS, held) ? (held as Seat) : 'dock'
 }
 
@@ -44,13 +44,13 @@ function tabNamed(name: string): Tab | undefined {
 }
 
 /** The seat the person was last in. */
-export async function readSeat($: EngineInterface): Promise<Seat> {
+async function readSeat($: EngineInterface): Promise<Seat> {
   return seatOf(await read($, seat))
 }
 
 /** The docked tab a full seat goes back to; the Needs you tab for a stored value that names none. */
 async function readFrom($: EngineInterface): Promise<string> {
-  return (tabAt(await read($, seatFrom)) ?? tabAt(INBOX_PANE))?.id ?? INBOX_PANE
+  return tabAt(await read($, seatFrom))?.id ?? INBOX_PANE
 }
 
 /** Keeps the seat the person is in, and for a full seat the docked tab it goes back to. */
@@ -67,11 +67,23 @@ async function askFor($: EngineInterface, to: Seat, from: string): Promise<PaneO
   return { id: READER_PANE, title: tabAt(from)?.name ?? from, focus: true, placement: 'full', closeOnEscape: true }
 }
 
-/** Opens a seat, from the docked tab `from`. The seat is kept only once the engine placed the pane, so a pane that was not placed leaves the seat where it was; the answer says why not. */
+/** Closes the Reader that the engine did not place, which it keeps open and undrawn and would draw once the terminal widens; a close that fails is added to the reason rather than replacing it. */
+async function withdrawn($: EngineInterface, reason: string): Promise<UiOpenResult> {
+  const failure = await $.ui.close({ id: READER_PANE }).then(
+    () => '',
+    (error: unknown) => ` (it could not be closed either: ${messageOf(error)})`,
+  )
+
+  return { isPlaced: false, reason: `${reason}${failure}` }
+}
+
+/** Opens a seat, from the docked tab `from`. The seat is kept only once the engine placed the pane, so a pane that was not placed leaves the seat where it was and, for the Reader, is closed; the answer says why not. */
 export async function openSeat($: EngineInterface, to: Seat, from: string): Promise<UiOpenResult> {
   const opened = await $.ui.open(await askFor($, to, from))
 
-  if (opened.isPlaced) await orTell($, 'The seat could not be remembered', remember($, to, from))
+  if (!opened.isPlaced) return to === 'reader' ? withdrawn($, opened.reason) : opened
+
+  await orTell($, 'The seat could not be remembered', remember($, to, from))
 
   return opened
 }

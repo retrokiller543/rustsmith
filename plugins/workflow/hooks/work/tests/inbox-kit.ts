@@ -37,7 +37,7 @@ export async function shownText(ui: InboxUi): Promise<string> {
   return [...(await texts(ui)), ...(await markdown(ui))].join('\n')
 }
 
-/** How a test draws the tab: how many columns the pane has, and whether it has the keyboard. */
+/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, and which pane it is when not the Needs you tab. */
 export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string }
 
 /** The Needs you tab, or the pane `requestId` names, as a pane `columns` wide, with the keyboard or without. */

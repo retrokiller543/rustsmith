@@ -53,7 +53,7 @@ test('the Reader draws the cards of the docked tab, with the same item open', as
 })
 
 test('Escape leaves the Reader for the docked tab, and the seat is the dock again, with the focus left as it was', async () => {
-  const { $, closedBy, handed, opens, writes } = seatSession({ focus: SECOND })
+  const { $, closedBy, handed, opens, writes } = seatSession({ stored: { focus: SECOND } })
 
   await closedBy('person')
   expect(handed).toHaveLength(1)
@@ -73,7 +73,7 @@ for (const kind of ['plugin', 'unload']) {
 }
 
 test('the tab the person closed stays closed when the Reader is left', async () => {
-  const { closedBy, opens, writes } = seatSession({}, [])
+  const { closedBy, opens, writes } = seatSession({ listed: [] })
 
   await closedBy('person')
   expect(opens).toEqual([])
@@ -81,7 +81,7 @@ test('the tab the person closed stays closed when the Reader is left', async () 
 })
 
 test('a Reader left with a tab that is not one of ours stored goes back to Needs you', async () => {
-  const { closedBy, opens } = seatSession({ seat: 'reader', seatFrom: 'workflow-elsewhere' })
+  const { closedBy, opens } = seatSession({ stored: { seat: 'reader', seatFrom: 'workflow-elsewhere' } })
 
   await closedBy('person')
   expect(opens).toEqual([{ id: INBOX, title: 'Needs you', focus: true }])
@@ -98,12 +98,29 @@ test('a Reader whose tab cannot be shown tells the person, and is closed all the
 
 test('a seat is remembered only once the engine placed it', async () => {
   const placed = seatSession()
-  const unplaced = seatSession({}, [], 'no window')
+  const unplaced = seatSession({ unplaced: 'no window' })
 
   expect(await openSeat(placed.$, 'reader', INBOX)).toEqual({ isPlaced: true })
   expect(placed.writes).toEqual([{ key: 'seat', value: 'reader' }, { key: 'seatFrom', value: INBOX }])
   expect(await openSeat(unplaced.$, 'reader', INBOX)).toEqual({ isPlaced: false, reason: 'no window' })
   expect(unplaced.writes).toEqual([])
+})
+
+test('a Reader that was not placed is closed, so it does not appear later on its own', async () => {
+  const unplaced = seatSession({ unplaced: 'no window' })
+  const placed = seatSession()
+
+  await openSeat(unplaced.$, 'reader', INBOX)
+  await openSeat(placed.$, 'reader', INBOX)
+  expect(unplaced.closes).toEqual([READER])
+  expect(placed.closes).toEqual([])
+  expect(unplaced.opens).toHaveLength(1)
+})
+
+test('a Reader that was not placed and cannot be closed says both, with the engine\'s reason first', async () => {
+  const { $ } = seatSession({ unplaced: 'no window', brokenClose: 'pane is held' })
+
+  expect(await openSeat($, 'reader', INBOX)).toEqual({ isPlaced: false, reason: 'no window (it could not be closed either: pane is held)' })
 })
 
 test('a Reader that was not placed says why, and the docked tab takes its place', async ($, on) => {
@@ -114,6 +131,7 @@ test('a Reader that was not placed says why, and the docked tab takes its place'
   const text = await runWork($, 'inbox full')
 
   expect(text).toBe('Needs you was not opened as a full seat: no window to seat it in. Work sidebar opened on Needs you.')
+  expect(trace.panes.has(READER)).toBe(false)
   expect(trace.opens.at(-1)).toEqual({ id: INBOX, title: 'Needs you 2', focus: true })
   trace.opens.length = 0
   await runWork($, '')
