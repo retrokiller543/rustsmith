@@ -1,7 +1,7 @@
 import { reviewKey } from '../decisions'
 import { findingText } from '../gate/model'
 import { slug } from '../view/inbox'
-import { BRANCH, fakeHost, NO_FORGE, PANE, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, PANE, REQUEST, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
 import { runWork, startSession, texts } from './session-kit'
 
 /** A mounted Needs you tab. */
@@ -10,6 +10,11 @@ export type InboxUi = Awaited<ReturnType<typeof openInbox>>
 /** The watch request of one pull request of the test worktree, as the lead writes it: what was done and what is held back. */
 export function request(done: unknown[], pending: unknown[] = []): string {
   return JSON.stringify({ version: 1, pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending, done })
+}
+
+/** A host with that watch request. */
+export function requestHost(done: unknown[], pending: unknown[] = []): Host {
+  return { commands: NO_FORGE, files: { [REQUEST]: request(done, pending) } }
 }
 
 /** Asks a question through the tool; what the tool answers. */
@@ -101,6 +106,11 @@ export async function openCard(ui: InboxUi): Promise<string | undefined> {
 /** The key of each text field on the tab, in order. */
 export async function fields(ui: InboxUi): Promise<(string | undefined)[]> {
   return (await ui.findAll({ type: 'Input' })).map(input => input.key)
+}
+
+/** The buttons that have a hotkey, as `key: label`. */
+export async function hotkeys(ui: InboxUi): Promise<string[]> {
+  return (await ui.findAll({ type: 'Button' })).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
 }
 
 /** The headings of the tab's sections, in order, without their rules. */

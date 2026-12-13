@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
-import { type Host, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
-import { askedTab, openItem, pick, request, shownText, shownTitles } from './inbox-kit'
+import { type Host, ROOT, type TestEngine, type TestOn } from './fixtures'
+import { askedTab, openItem, pick, requestHost, shownText, shownTitles } from './inbox-kit'
 
 const Q1 = `q:${ROOT}:Q1`
 const Q2 = `q:${ROOT}:Q2`
@@ -16,7 +16,7 @@ function unwritable(on: TestOn, key: 'focus' | 'drafts' | 'seen', isFull = () =>
 
 /** The tab open on two questions and a notice of the watcher, the host it runs on, and what that kept. */
 async function twoAsked($: TestEngine, on: TestOn, extra: Partial<Host> = {}) {
-  const host: Host = { commands: NO_FORGE, files: { [REQUEST]: request([DONE]) }, ...extra }
+  const host: Host = { ...requestHost([DONE]), ...extra }
   const { trace, ui } = await askedTab($, on, [['Which flag?', { options: ['--tz', '--zone'] }], ['Which port?']], { host })
 
   trace.toasts.length = 0

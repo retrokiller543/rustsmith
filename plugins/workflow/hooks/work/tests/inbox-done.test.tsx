@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { fakeHost, NO_FORGE, REQUEST, TREE } from './fixtures'
 import { seenStore, stateHolds } from './inbox-cards-kit'
-import { ask, askedTab, type InboxUi, listed, openInbox, openItem, request, shownText, titles } from './inbox-kit'
+import { ask, askedTab, type InboxUi, listed, openInbox, openItem, request, requestHost, shownText, titles } from './inbox-kit'
 import { labels, links, mountBand, openSidebar, startSession, texts } from './session-kit'
 
 const REPLY = { number: 12, kind: 'reply', summary: 'rename to parse_offset', url: 'https://github.com/acme/app/pull/12#r9', at: '2026-12-12T10:00:00Z' }
@@ -10,10 +10,6 @@ const FIX = { number: 12, kind: 'fix', summary: 'rename to parse_offset', at: '2
 const TITLE = '#12 reply: rename to parse_offset'
 const BROKEN = '{ "pulls": [{ "number": 12, '
 const NEWER = { version: 2, keys: ['d:1'], extra: true }
-
-function host(done: unknown[], pending: unknown[] = []) {
-  return { commands: NO_FORGE, files: { [REQUEST]: request(done, pending) } }
-}
 
 /** The key the mod keeps for an entry that was seen. */
 function keyOf({ kind, at, url, summary }: { kind: string; at: string; url?: string; summary: string }): string {
@@ -29,7 +25,7 @@ async function pressSeen(ui: InboxUi) {
 }
 
 test('a done entry sits under Notifications with its address as a link, and as its line once it is folded', async ($, on) => {
-  fakeHost(on, host([REPLY]))
+  fakeHost(on, requestHost([REPLY]))
   await startSession($)
 
   const ui = await openInbox($)
@@ -49,7 +45,7 @@ test('a done entry sits under Notifications with its address as a link, and as i
 
 test('a done entry arrives once as a notification, and Seen takes it away without a message to the lead', async ($, on) => {
   const entry = { ...REPLY, at: '2026-12-12T11:00:00Z' }
-  const trace = fakeHost(on, host([]))
+  const trace = fakeHost(on, requestHost([]))
   const store = seenStore(on)
 
   await startSession($)
@@ -73,7 +69,7 @@ test('a done entry arrives once as a notification, and Seen takes it away withou
 for (const [age, stored] of [['this version', (keys: string[]) => ({ version: 1, keys })], ['a version before versions', (keys: string[]) => keys]] as const) {
   test(`a done entry seen in ${age} stays away after a reload, and one no longer listed is forgotten`, async ($, on) => {
     const entry = { ...REPLY, at: `seen in ${age}` }
-    const trace = fakeHost(on, host([entry]))
+    const trace = fakeHost(on, requestHost([entry]))
     const store = stateHolds(on, 'seen', stored([keyOf(entry), 'd:gone']))
 
     await startSession($)
@@ -90,7 +86,7 @@ for (const [age, stored] of [['this version', (keys: string[]) => ({ version: 1,
 test('a handoff that was seen stays seen while a watch, which does not list it, forgets its own old notices', async ($, on) => {
   const key = 'h:plan:2026-12-12-export:2026-12-12T10:00:00.000Z'
 
-  fakeHost(on, host([]))
+  fakeHost(on, requestHost([]))
 
   const store = stateHolds(on, 'seen', { version: 1, keys: [key, 'd:gone'] })
 
@@ -100,7 +96,7 @@ test('a handoff that was seen stays seen while a watch, which does not list it, 
 })
 
 test('a list of seen notices of a newer version is left as it is, and the band says to update', async ($, on) => {
-  fakeHost(on, host([{ ...REPLY, at: 'newer' }]))
+  fakeHost(on, requestHost([{ ...REPLY, at: 'newer' }]))
 
   const store = stateHolds(on, 'seen', NEWER)
 
@@ -124,7 +120,7 @@ test('a list of seen notices of a newer version is left as it is, and the band s
 })
 
 test('a done entry is not part of an answer or of Let the agent decide', async ($, on) => {
-  const trace = fakeHost(on, host([{ ...REPLY, at: '2026-12-12T12:00:00Z' }]))
+  const trace = fakeHost(on, requestHost([{ ...REPLY, at: '2026-12-12T12:00:00Z' }]))
 
   await startSession($)
   await ask($, 'Name the flag?', { worktree: TREE, options: ['--tz'] })
@@ -142,7 +138,7 @@ test('a done entry is not part of an answer or of Let the agent decide', async (
 test('two entries with one summary are two items, and one without a number or summary is left out', async ($, on) => {
   const entries = [{ ...REPLY, at: '2026-12-12T13:00:00Z' }, { ...REPLY, at: '2026-12-12T13:05:00Z' }, FIX, { number: 'x', kind: 'fix', summary: 's' }, { number: 12, kind: 'fix', summary: ' ' }, 5]
 
-  fakeHost(on, host(entries))
+  fakeHost(on, requestHost(entries))
   await startSession($)
 
   const ui = await openInbox($)
@@ -152,7 +148,7 @@ test('two entries with one summary are two items, and one without a number or su
 })
 
 test('an entry of an unknown kind or without a time is shown, since the list tells what was done unasked', async ($, on) => {
-  fakeHost(on, host([{ number: 12, kind: 'merge', summary: 'merged it', at: 'a' }, { number: 12, kind: 'fix', summary: 'no time' }, { number: 12, summary: 'no kind' }]))
+  fakeHost(on, requestHost([{ number: 12, kind: 'merge', summary: 'merged it', at: 'a' }, { number: 12, kind: 'fix', summary: 'no time' }, { number: 12, summary: 'no kind' }]))
   await startSession($)
 
   const ui = await openInbox($)
@@ -162,7 +158,7 @@ test('an entry of an unknown kind or without a time is shown, since the list tel
 })
 
 test('Seen takes a notice off the count in the title of the tab', async ($, on) => {
-  const { trace, ui } = await askedTab($, on, [], { host: host([REPLY, FIX]) })
+  const { trace, ui } = await askedTab($, on, [], { host: requestHost([REPLY, FIX]) })
 
   expect(trace.panes.get('workflow-inbox')).toBe('Needs you 2')
   await pressSeen(ui)
@@ -175,7 +171,7 @@ test('Seen takes a notice off the count in the title of the tab', async ($, on) 
 test('Seen on one of two entries of the same time leaves the other', async ($, on) => {
   const at = '2026-12-12T16:00:00Z'
 
-  fakeHost(on, host([{ ...FIX, at, summary: 'first' }, { ...FIX, at, summary: 'second' }]))
+  fakeHost(on, requestHost([{ ...FIX, at, summary: 'first' }, { ...FIX, at, summary: 'second' }]))
   await startSession($)
 
   const ui = await openInbox($)
@@ -186,7 +182,7 @@ test('Seen on one of two entries of the same time leaves the other', async ($, o
 })
 
 test('a seen key is forgotten once its entry is no longer in the request', async ($, on) => {
-  const trace = fakeHost(on, host([{ ...REPLY, at: '2026-12-12T15:00:00Z' }]))
+  const trace = fakeHost(on, requestHost([{ ...REPLY, at: '2026-12-12T15:00:00Z' }]))
   const store = seenStore(on)
 
   await startSession($)
@@ -203,7 +199,7 @@ test('a seen key is forgotten once its entry is no longer in the request', async
 
 test('a request that is half written does not forget what was seen', async ($, on) => {
   const entry = { ...REPLY, at: '2026-12-12T17:00:00Z' }
-  const trace = fakeHost(on, host([entry]))
+  const trace = fakeHost(on, requestHost([entry]))
   const store = seenStore(on)
 
   await startSession($)
@@ -219,7 +215,7 @@ test('a request that is half written does not forget what was seen', async ($, o
 
 test('control and turning characters of an entry do not reach the tab or the notification, nor does a link that is no web address', async ($, on) => {
   const dirty = { number: 12, kind: 'reply\x1b', summary: 'see\x1b[2J \u{202e}this\nnow', url: 'javascript:alert(1)', at: 'x\x1b' }
-  const trace = fakeHost(on, host([]))
+  const trace = fakeHost(on, requestHost([]))
 
   await startSession($)
   await (await openInbox($)).unmount()
@@ -238,7 +234,7 @@ test('control and turning characters of an entry do not reach the tab or the not
 test('what waits for the person is drawn without them too, and only its draft keeps its lines', async ($, on) => {
   const pending = { number: 12, kind: 're\x1bply', summary: 'answer\nana\u{202e}', draft: 'Hi\x1b[0m ana,\r\nyes.\u{202e}', files: ['a\x1b.ts'] }
 
-  fakeHost(on, host([], [pending, { ...pending, draft: undefined, summary: 'files' }]))
+  fakeHost(on, requestHost([], [pending, { ...pending, draft: undefined, summary: 'files' }]))
   await startSession($)
 
   const ui = await openInbox($)

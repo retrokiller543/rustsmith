@@ -3,18 +3,13 @@ import { expect, test } from 'claude-code/testing'
 import { cellsOf } from '../view/cells'
 import { slug } from '../view/inbox'
 import { seededGate, WAITING } from './gate-kit'
-import { type Host, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
+import { NO_FORGE, ROOT, type TestEngine, type TestOn } from './fixtures'
 import { everyKind, stateHolds } from './inbox-cards-kit'
-import { askedTab, fields, headings, listed, markdown, openCard, openItem, request, shownText, titles } from './inbox-kit'
+import { askedTab, fields, headings, listed, markdown, openCard, openItem, requestHost, shownText, titles } from './inbox-kit'
 
 /** Characters a pane is refused over, or that draw as nothing: an escape, a turn of the text and an image cell. */
 const ODD = '\u001B[8m\u202E\u{10EEEE}'
 const Q1 = `q:${ROOT}:Q1`
-
-/** A host whose watch request holds these back for the person. */
-function holding(pending: unknown[]): Host {
-  return { commands: NO_FORGE, files: { [REQUEST]: request([], pending) } }
-}
 
 test('a tab with nothing on it says so, and has no buttons', async ($, on) => {
   const { ui } = await askedTab($, on, [], { isFocused: true })
@@ -69,7 +64,7 @@ test('characters the engine refuses in a title, an option, a context, a draft or
   stateHolds(on, 'drafts', [{ key: Q1, choice: null, note: `note${ODD}` }])
 
   const question = { context: `context${ODD}`, options: [{ label: `label${ODD}`, detail: `detail${ODD}` }] }
-  const { ui } = await askedTab($, on, [[`title${ODD}`, question]], { host: holding(pending) })
+  const { ui } = await askedTab($, on, [[`title${ODD}`, question]], { host: requestHost([], pending) })
 
   await openItem(ui, Q1)
 
@@ -150,7 +145,7 @@ for (const { what, draft, start } of [{ what: 'a held fix', draft: null, start: 
   test(`${what} names each of its many files in the open card at 48 columns, and one line of them once it is folded`, async ($, on) => {
     const files = Array.from({ length: 12 }, (_, at) => `src/parser/module_${at}.rs`)
     const pending = [{ number: 12, id: 'a', kind: 'fix', summary: 'split the parser', draft, files }]
-    const { ui } = await askedTab($, on, [['Which port?']], { host: holding(pending), columns: 48 })
+    const { ui } = await askedTab($, on, [['Which port?']], { host: requestHost([], pending), columns: 48 })
     const line = async () => await ui.find({ type: 'Text', text: /files: / })
 
     expect((await line())?.text).toContain(`${start}files: ${files.join(', ')}`)

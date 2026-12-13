@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { labels, sha256, startSession } from './session-kit'
+import { sha256, startSession } from './session-kit'
 import { FAILING, gate, GATE, host, REVIEW, review } from './gate-flow-kit'
 import { ask, headings, openInbox, shownText, titles } from './inbox-kit'
 import { sealGate } from './gate-kit'
@@ -90,7 +90,7 @@ test('Let the agent decide leaves a blocked gate alone', async ($, on) => {
 
   const ui = await openInbox($)
 
-  expect(await labels(ui)).not.toContain('Let the agent decide all 1')
+  expect(await ui.find({ type: 'Button', text: /Let the agent decide/ })).toBeUndefined()
   await ui.unmount()
   expect(trace.prompts).toEqual([])
 })
