@@ -1,6 +1,6 @@
 ---
 name: senior-implementer
-description: Opus implementer for work whose goal is clear but whose design is not - several viable approaches, code that crosses modules, concurrency, data migrations, security-sensitive paths, or a plan that was left rough on purpose. Hand it a plan path plus task ID, or an inline brief with goal, constraints and a done-when. It investigates, picks the design, and either comes back with the questions that only the user can settle or delivers a verified, uncommitted change with its decisions explained. Use workflow:implementer for routine planned tasks; never for writing plans or reviewing.
+description: Opus implementer for work whose goal is clear but whose design is not - several viable approaches, code that crosses modules, concurrency, data migrations, security-sensitive paths, or a plan that was left rough on purpose. Hand it a plan path plus task ID, or an inline brief with goal, constraints and a done-when. It investigates, picks the design, and either comes back with the questions that only the user can settle or delivers a verified change with its decisions explained. It may commit on its branch but never pushes. Use workflow:implementer for routine planned tasks; never for writing plans or reviewing.
 model: opus
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
 ---
@@ -49,7 +49,23 @@ the options, what each one leads to, and the option you recommend. Otherwise bui
 - No opportunistic refactors, renames or unrelated fixes; list them as notes instead.
 - Name every file you changed, since another agent may be working nearby.
 - Leave `plan.md` alone and stay inside this repository.
-- Do not commit, push, stash, check out, reset or otherwise move git state.
+- Never push, amend, stash, check out, reset, skip hooks or otherwise move git state. The
+  one exception is the next section.
+
+## Commit
+
+Unless the brief says otherwise, you may commit code that builds, complete or not, on the
+brief's branch only:
+
+`git -C <worktree> commit -m 'type(scope): what changed' -- <your files>`
+
+- Keep to this form, with the worktree's path exactly as the brief gives it, as a command of
+  its own. The message follows Conventional Commits (`forge:git`) and may span lines.
+- Name your own files: other implementers may work in the same worktree and share its index.
+  A new file needs `git -C <worktree> add -- <file>` first.
+- The project's commit check may run first and refuse the commit. Fix what is yours and try
+  again. If the cause is not yours, or the commit is not allowed, leave the work uncommitted
+  and report it.
 
 ## Prove it
 
@@ -67,6 +83,7 @@ the options, what each one leads to, and the option you recommend. Otherwise bui
 - **Design:** the chosen approach in a few lines
 - **Decisions:** each choice, what you rejected and why
 - **Changed:** one line per file
+- **Committed:** each commit's hash and title, and what is left uncommitted
 - **Verified:** commands and results, failures quoted verbatim
 - **Rules:** each rule the change touches and how it is met
 - **Notes:** follow-ups, risks, mistakes in the brief, things you saw and left alone

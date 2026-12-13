@@ -12,9 +12,11 @@ import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from 
 import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
+import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
-import { checkoutIn, forgetFinishedRuns, isImplementer, runEnded, runStarted, runUsedTool, tierOf } from './runs'
+import { checkoutIn, forgetFinishedRuns, isImplementer, namesUnknown, runEnded, runStarted, runUsedTool, tierOf } from './runs'
+import { commitVerdict, leftTo, registerCommitHooks } from './tasks/commit-check'
 import { forgetAgent } from './tasks/started'
 import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
@@ -120,6 +122,9 @@ export const register: Register = on => {
     const reviewed = isReviewer(e.subagentType) ? checkoutIn(e.prompt) : null
     const rules = reviewed === null ? null : await projectRulesFor($, reviewed, e.subagentType, e.prompt)
     const decided = reviewed === null ? null : decidedNote(checkoutAt(reviewed)?.records.decisions ?? [])
+
+    if (tier !== null && namesUnknown(e.prompt)) await refreshLocal($).catch(ignore)
+
     const result = await next(rules === null && decided === null ? e : { ...e, prompt: [e.prompt, rules, decided].filter(note => note !== null).join('\n\n') })
 
     if (tier !== null && result.agentId !== undefined) {
@@ -167,19 +172,27 @@ export const register: Register = on => {
 
   on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
     const verdict = await next(e)
+    const command = commandOf(e.input)
 
-    if (verdict.decision !== 'allow' || e.agentId === undefined) return verdict
+    if (e.agentId === undefined || command === null) return verdict
+
+    const call = { agentId: e.agentId, id: e.tool_use_id, command }
+
+    if (verdict.decision !== 'allow') return leftTo(call, verdict)
 
     try {
-      return (await isImplementer($, e.agentId)) ? limitVerdict(verdict, commandOf(e.input)) : verdict
+      const limited = (await isImplementer($, call.agentId)) ? limitVerdict(verdict, command) : verdict
+
+      return limited === verdict ? leftTo(call, verdict) : await commitVerdict($, call, verdict, limited)
     } catch (error) {
-      return { decision: 'ask', reason: `The implementer limits could not be checked: ${messageOf(error)}` }
+      return leftTo(call, { decision: 'ask', reason: safeLine(`The implementer limits could not be checked: ${messageOf(error)}`) })
     }
   })
 
   registerInboxHooks(on)
   registerWorkHooks(on)
   registerTaskHooks(on)
+  registerCommitHooks(on)
   registerGateHooks(on)
   registerShipHooks(on)
   registerConfigHooks(on)

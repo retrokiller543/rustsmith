@@ -1,7 +1,7 @@
 import type { ResultOf } from 'claude-code'
 
 import { forgeAction, type ForgeTool } from './limits-forge'
-import { readOptions, type OptionSpec } from './limits-options'
+import { NO_SWITCHES, readOptions, type OptionSpec } from './limits-options'
 import { couldName, patternWords, shellWords } from './shell'
 
 /** The verdict a `tool.check` hook answers with. */
@@ -21,6 +21,9 @@ type Tool = 'git' | ForgeTool
 /** A word read as a program: the tool and the words it gets. */
 type Call = { tool: Tool; args: readonly string[] }
 
+/** A commit command that was read whole: the folder its `git -C` names, or null when it runs where the shell starts. */
+export type PlainCommit = { folder: string | null }
+
 const TOOLS: readonly Tool[] = ['git', 'gh', 'tea', 'fj']
 const MENTIONS_TOOL = /(?:^|[^\w.-])(?:git(?:-[a-z][a-z-]*)?|gh|tea|fj)(?![\w./-])/
 const QUOTING = /['"\\]/g
@@ -30,6 +33,10 @@ const BLANK = /\s/
 const SHORT_OPTIONS = /^-[^-]/
 const GIT_PROGRAM = /^git-([a-z][a-z-]*)$/
 const GIT_ENV = /^(?:GIT_\w*|PAGER|EDITOR|VISUAL)(?:=|$)/
+const PLAIN_WORD = /(?:[\w@%+=:,./-]|'[^']*'|"[^"$`\\]*")+/.source
+const PLAIN_LINE = new RegExp(`^[ \\t]*${PLAIN_WORD}(?:[ \\t]+${PLAIN_WORD})*\\s*$`)
+const COMMIT_OPTIONS: OptionSpec = { values: new Set(['-m', '--message']), switches: NO_SWITCHES }
+const PATHS_MARK = '--'
 
 const GIT_OPTIONS: OptionSpec = {
   values: new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--attr-source']),
@@ -149,6 +156,23 @@ export function limitedAction(command: string): LimitedAction | null {
   if (parsed === null) return mayHideTool(command) ? 'unreadable' : null
 
   return actions.find(action => action !== null) ?? null
+}
+
+/**
+ * A command that is one `git [-C <folder>] commit` with a message and nothing else but paths after `--`;
+ * null for any other. The line must be a single command of plain and quoted words, so that nothing in
+ * it is expanded, chained or redirected, and every option that is not `-m` or `--message` in full,
+ * before or after `commit`, makes it another command.
+ */
+export function plainCommit(command: string): PlainCommit | null {
+  const words = PLAIN_LINE.test(command) ? (shellWords(command)?.commands[0] ?? []) : []
+  const folder = words[1] === '-C' ? (words[2] ?? null) : null
+  const [verb, ...args] = words.slice(folder === null ? 1 : 3)
+  const { options, verb: end } = readOptions(COMMIT_OPTIONS, args)
+  const [mark, ...paths] = args.slice(end)
+  const isWhole = mark === undefined || (mark === PATHS_MARK && paths.length > 0)
+
+  return words[0] === 'git' && verb === 'commit' && options.length > 0 && isWhole ? { folder } : null
 }
 
 /** Turns an allow into an ask when an implementer runs a limited action that no forge grant covers. */

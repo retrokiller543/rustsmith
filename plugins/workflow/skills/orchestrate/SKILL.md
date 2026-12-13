@@ -12,11 +12,18 @@ their questions and the final verification. Where the work came from, and what h
 before and after it, is the business of `workflow:plan-first` and `workflow:act-first`;
 both call into this skill.
 
-**Hard limits.** You and every implementer stay away from commit, push, stash, reset and
-pull requests. For you, the exception is what the user asked for or approved in the flow you
-are in, or what a forge grant (`forge:grant`) covers. The `/work` mod enforces this for
-implementers: every git or forge command of an implementer that is not a read-only one
-(status, diff, log, issue view and the like) goes to the user unless a grant covers it.
+**Hard limits.** You stay away from commit, push, stash, reset and pull requests, except for
+what the user asked for or approved in the flow you are in, or what a forge grant
+(`forge:grant`) covers. An implementer may commit code that builds, complete or not, on its
+branch only, with Conventional Commits messages that cover its own files by name, since other
+implementers may share the worktree and its index. It never pushes, amends or skips hooks.
+
+The `/work` mod enforces this for implementers: every git or forge command of an implementer
+that is not a read-only one (status, diff, log, issue view and the like) goes to the user
+unless a grant covers it. It lets one commit through: `git -C <worktree> commit -m '…'`, with
+paths after `--`, in the worktree the `**Worktree:**` line of the brief names, on an
+unprotected branch. If `.claude/workflow.toml` sets `[checks] commit`, that command runs in the
+worktree first, for at most 5 minutes, and a failure refuses the commit.
 
 ## Where rules come from
 
@@ -50,8 +57,9 @@ This is the one place that says how to ask. Every other skill points here.
   out, or ways to build something shown side by side.
 - **Never ask what a mod already asks or checks.** The workflow mod puts manual review findings
   and plan approval in Needs you, `open_pr` asks for the pull request with its title and body in
-  view, and the forge mod asks for a commit or push that no grant covers. The one exception is a
-  gate row the person asks to answer right here (`workflow:review-gate`, "Decide").
+  view, and for a commit or push the permission mode or the mod's limits on implementers ask; a
+  forge grant answers for the person. The one exception is a gate row the person asks to answer
+  right here (`workflow:review-gate`, "Decide").
 
 **How**
 - One `ask_user` call per question. Put the recommended option first, and write the context so it
@@ -140,6 +148,13 @@ Juniors get every identifier and value spelled out; seniors get the goal and the
 fences, not a design. The worktree path is always absolute, because the `/work` sidebar
 uses it to place each running implementer under its checkout.
 
+The `**Worktree:**` line also decides where the implementer may commit without asking. Start a
+line with it, give the worktree's own path and no folder in it, and quote other briefs or issues
+with `>`, since two such lines with different paths take the permission away.
+
+When the work has to stop before the commit, or wait for someone's approval, the brief says
+"Do not commit". Nothing else keeps an implementer from committing on its branch.
+
 ## Dispatch in waves
 
 The units of work are the steps of a plan (`T1.2`) and every task without steps, or, without
@@ -173,7 +188,7 @@ Move on only when the whole wave is done and verified.
 
 | Report | What you do |
 |---|---|
-| `done` | Verify independently: read the diff of every listed and extra file (`git diff`, untracked files), run the done-when yourself, run the project's checks for the touched area, and compare the diff against the cited rules. |
+| `done` | Verify independently: read the diff of every listed and extra file, committed or not (`git diff <commit the unit started from>`, untracked files), run the done-when yourself, run the project's checks for the touched area, and compare the diff against the cited rules. |
 | `blocked` | If the plan, the code or the rules hold the answer, relaunch the same tier with it. If the task is too open for that tier, tighten the brief or step up one tier. If only the user can answer, ask as "Ask the user" says. |
 | `questions` | Answer what the code and plan can; ask the rest as "Ask the user" says; relaunch a senior with the brief plus all answers. |
 | decisions listed | Tell the user. Where the work has a plan, the flow records them. |
@@ -181,8 +196,12 @@ Move on only when the whole wave is done and verified.
 
 ## Commit and open the pull request
 
-With the review passed, commit exactly the reviewed files as `forge:git` describes (named
-files only; any other change needs the gate again), then call `mcp__workflow__open_pr`
+The review covers the whole branch against its base, so name the branch and its base in the
+review's scope: implementers may have committed part of the work, and a commit of theirs is no
+proof that the work is complete.
+
+With the review passed, commit what is left of exactly the reviewed files as `forge:git`
+describes (named files only; any other change needs the gate again), then call `mcp__workflow__open_pr`
 (without the `/work` mod, `pulls:create-pr`) with the worktree, a Conventional Commits title,
 what and why, one line per change, and the base. A branch that already has an open pull
 request is pushed, and no second one is opened.

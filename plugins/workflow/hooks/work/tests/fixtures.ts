@@ -81,6 +81,12 @@ export type Host = {
   isSpawnWithoutId?: boolean
   /** Whether the session keeps its agents in the foreground, so `$.agent.limits()` says background agents are off. */
   isBackgroundOff?: boolean
+  /** Whether a Bash call goes on to its permission check and its run, which the test then answers; without it the call is answered at once. */
+  isBashRun?: boolean
+  /** Sees each command with its options before its reply goes back: it may change what the host answers next, and a text it returns fails the command, as the engine does for one it stopped. */
+  afterCommand?: (line: string, init: { cwd?: string; timeoutMs?: number }) => string | undefined
+  /** Worktrees the engine lists besides the primary one and `TREE`, without a branch for a detached HEAD; a test may add to them. */
+  moreTrees?: { path: string; branch?: string }[]
   /** Names of tools whose registration the engine refuses, as nothing beneath the test answers it. */
   unregistrable?: string[]
   /** Values the store holds before the test, by key. */
@@ -249,12 +255,13 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   })
   on('agent.limits', () => ({ value: { concurrent: 20, depth: 3, isBackgroundEnabled: host.isBackgroundOff !== true } }))
   on('agent.report', (_, e) => ({ text: e.text }))
-  on('tool.call', (_, e, next) => (e.tool.startsWith('mcp__workflow__') ? next(e) : { result: {} }))
+  on('tool.call', (_, e, next) => (e.tool.startsWith('mcp__workflow__') || (e.tool === 'Bash' && host.isBashRun === true) ? next(e) : { result: {} }))
   on('vcs.list', (_, e) =>
     isUnder(e.path, engineRepo)
       ? [
           { path: ROOT, vcs: 'git', branch: host.detachedRoot === true ? undefined : 'main' },
           { path: TREE, vcs: 'git', branch: BRANCH },
+          ...(host.moreTrees ?? []).map(tree => ({ ...tree, vcs: 'git' as const })),
         ]
       : [],
   )
@@ -299,6 +306,10 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     const held = Object.keys(host.holds ?? {}).find(prefix => line.startsWith(prefix))
 
     if (held !== undefined) await host.holds?.[held]
+
+    const stopped = host.afterCommand?.(line, e.init ?? {})
+
+    if (stopped !== undefined) return { deny: stopped }
 
     if (added !== undefined && (reply.exitCode ?? 0) === 0) host.dirs = { ...host.dirs, [added]: [] }
 

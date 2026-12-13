@@ -127,16 +127,18 @@ each unit:
 
 ## Gate the result
 
-Run `workflow:review-gate` with kind `code`, the worktree of each branch as scope, the plan's
-issue if any, and implementers as the ones who fix (plan path, the unit that owns the file, and
-the finding verbatim). On pass, tick **Review**. On blocked, stop and report.
+Run `workflow:review-gate` for each branch with kind `code`, the whole branch against its base as
+scope, the plan's issue if any, and implementers as the ones who fix (plan path, the unit that
+owns the file, and the finding verbatim). Name the branch, its base and its worktree in the scope:
+implementers may have committed part of the work. On pass, tick **Review**. On blocked, stop and
+report.
 
 Then walk the acceptance criteria one by one: met (and how) or not met (and why).
 
 ## Report
 
 - **Plan:** path, tasks ticked, deviations
-- **Changed:** `git -C <worktree> status --short`
+- **Changed:** per branch, `git -C <worktree> diff --stat --merge-base <base>`, and `status --short` for new files
 - **Verified:** per task, the commands and outcomes
 - **Acceptance criteria:** status of each
 - **Review:** pass or blocked; fixed · deferred · rejected; ledger path

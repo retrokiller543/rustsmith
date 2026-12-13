@@ -123,6 +123,13 @@ export function isBranchName(name: string): boolean {
   return BASE.test(name) && !name.includes('..') && !name.includes('//') && !BAD_BASE_END.test(name)
 }
 
+/** A branch or ref as a sentence of the mod may name it: an agent can write any name into a worktree's HEAD, and one with spaces or hidden characters would read as the mod's own words. Null is a detached HEAD. */
+export function shownBranch(name: string | null): string {
+  if (name === null) return 'a detached HEAD'
+
+  return isBranchName(name) ? name : 'a branch whose name is not a plain one'
+}
+
 /** The first closing keyword followed by an issue reference in a text, as written; null for none. Only `issues.closes` may close an issue. */
 export function closingReference(text: string): string | null {
   return CLOSING_REFERENCE.exec(text)?.[0] ?? null

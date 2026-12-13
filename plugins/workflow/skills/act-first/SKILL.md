@@ -37,14 +37,16 @@ before you start, or what is there is shown to the user.
 
 A one- or two-line local edit you make yourself. Anything larger goes to an implementer with an
 inline brief, as `workflow:orchestrate` ("Choose a tier", "Brief the agent", "Dispatch in
-waves", "Act on what comes back") says, and you verify it yourself.
+waves", "Act on what comes back") says, and you verify it yourself. When the work has to stop before
+the commit or wait for approval (as `pulls:debug-ci` does), every brief says "Do not commit".
 
 ## Gate the result
 
-Run `workflow:review-gate` with kind `code`, the branch's worktree as scope, the issue if any,
-and implementers as the ones who fix. On pass, walk the done-when and report: what changed
-(`git -C <worktree> status --short`), what you ran to verify and the outcome, the review result
-and deferred findings.
+Run `workflow:review-gate` with kind `code`, the whole branch against its base as scope, the issue
+if any, and implementers as the ones who fix. Name the branch, its base and its worktree in the
+scope: implementers may have committed part of the work. On pass, walk the done-when and report:
+what changed (`git -C <worktree> diff --stat --merge-base <base>`, and `status --short` for new
+files), what you ran to verify and the outcome, the review result and deferred findings.
 
 ## Pull request
 

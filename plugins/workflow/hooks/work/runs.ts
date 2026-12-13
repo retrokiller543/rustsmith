@@ -1,7 +1,7 @@
 import type { AgentInfo, EngineInterface } from 'claude-code'
 
 import { TASK_ID_SOURCE } from './plan'
-import type { RunStatus, Tier } from './state'
+import type { Home, Run, RunStatus, Tier } from './state'
 import { board, checkoutAt, repaint } from './state'
 
 const TIER_BY_AGENT: Record<string, Tier> = {
@@ -11,7 +11,10 @@ const TIER_BY_AGENT: Record<string, Tier> = {
 }
 const TASK_ID = new RegExp(`\\b${TASK_ID_SOURCE}\\b`)
 const WORKTREE_LINE = /\*\*Worktree:\*\*\s*(\S+)/
+const HOME_LINE = /^\*\*Worktree:\*\*[ \t]*(\S.*?)[ \t]*$/gm
+const FRAMED = /^(?:`([^`]+)`|"([^"]+)"|'([^']+)'|<([^>]+)>|\(([^)]+)\)|\[([^\]]+)\])/
 const PATH_FRAME = /^[`'"<([]+|[`'">)\],.;:]+$/g
+const END_SLASHES = /\/+$/
 const PATH_FIELDS = ['file_path', 'path', 'notebook_path', 'cwd'] as const
 const FORGET_AFTER_MS = 10 * 60_000
 
@@ -19,7 +22,7 @@ const FORGET_AFTER_MS = 10 * 60_000
 type Spawn = { description: string; prompt: string; resume?: { agentId: string } }
 
 /** What a resumed agent keeps of its earlier run, once the board forgot the run. */
-type Kept = { label: string; checkout: string | null; isNamed: boolean }
+type Kept = Pick<Run, 'label' | 'checkout' | 'isNamed' | 'home'>
 
 const forgotten = new Map<string, Kept>()
 
@@ -64,6 +67,35 @@ function namedPath(prompt: string): string | null {
   return named === undefined || named === '' ? null : named
 }
 
+/**
+ * What each `**Worktree:**` line of a brief can be read as, the longest reading last: the path inside quotes,
+ * backticks or brackets, else every start of the line that ends before a space, since a path may hold spaces and
+ * other words may follow it. Only lines that start with the label count, not text quoted from elsewhere.
+ */
+function homeReadings(prompt: string): string[][] {
+  return [...prompt.matchAll(HOME_LINE)].map(([, line = '']) => {
+    const framed = FRAMED.exec(line)?.slice(1).find(path => path !== undefined)
+    const starts = framed === undefined ? [...line.matchAll(/\s+|$/g)].map(space => line.slice(0, space.index)) : [framed]
+
+    return starts.map(path => path.replace(PATH_FRAME, '').replace(END_SLASHES, ''))
+  })
+}
+
+/** Where a brief lets its agent commit, with the repository and branch the board knows for it. Read strictly, since it is a permission: every line must fit exactly one checkout, and all the same one; null otherwise. */
+function homeIn(prompt: string): Home | null {
+  const fitting = homeReadings(prompt).map(readings => board.checkouts.filter(checkout => readings.includes(checkout.path)))
+  const checkout = fitting[0]?.[0]
+
+  if (checkout === undefined || fitting.some(found => found.length !== 1 || found[0] !== checkout)) return null
+
+  return { worktree: checkout.path, repo: checkout.repo, branch: checkout.branch }
+}
+
+/** Whether a `**Worktree:**` line of a brief, read whole, is no checkout the board knows, such as one made since its last refresh. */
+export function namesUnknown(prompt: string): boolean {
+  return homeReadings(prompt).some(readings => !board.checkouts.some(checkout => checkout.path === readings.at(-1)))
+}
+
 /** Whether a prompt's `**Worktree:**` line names a known checkout: only such a run is pinned to it. */
 function isNamedKnown(prompt: string): boolean {
   const named = namedPath(prompt)
@@ -96,6 +128,7 @@ export function runStarted($: EngineInterface, agentId: string, tier: Tier, spaw
     lastTool: null,
     checkout: kept === undefined ? checkoutIn(spawn.prompt) : kept.checkout,
     isNamed: kept === undefined ? isNamedKnown(spawn.prompt) : kept.isNamed,
+    home: kept === undefined ? homeIn(spawn.prompt) : kept.home,
   })
   forgotten.delete(agentId)
   repaint($)
@@ -132,7 +165,7 @@ export function forgetFinishedRuns() {
   for (const [agentId, run] of board.runs) {
     if (run.endedAt === null || run.endedAt >= cutoff) continue
 
-    forgotten.set(agentId, { label: run.label, checkout: run.checkout, isNamed: run.isNamed })
+    forgotten.set(agentId, { label: run.label, checkout: run.checkout, isNamed: run.isNamed, home: run.home })
     board.runs.delete(agentId)
   }
 }

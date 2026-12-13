@@ -258,7 +258,7 @@ test('a setup that cannot be opened by the skill is told to the person in a toas
   expect(toasts.some(text => text.includes('The setup could not be opened'))).toBe(true)
 })
 
-test('with the sandbox on the check runs inside it, with it off or unset it does not', async ($, on) => {
+test('with the sandbox on the check runs inside it', async ($, on) => {
   const run = await start($, on, { settings: { sandbox: { enabled: true } }, commands: { [RUN]: {} } })
 
   await loadSkill($)

@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-project-config
+**Branch:** feat/workflow/42-implementer-commits
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -523,7 +523,7 @@ test file that proves it.
     section; tests: called outside the flow → refused; check fails → refused with its output, nothing
     written; written → flow over; an agent's Write to the file → refused; done when: `config-setup`
     passes
-- [ ] **T7 — Implementer commits in its own worktree** (GENERAL-7) — tier: senior (it loosens a
+- [x] **T7 — Implementer commits in its own worktree** (GENERAL-7) — tier: senior (it loosens a
   security limit, and how long a hook may wait for a build has to be found out first); depends on:
   T5, T6; files: `limits.ts`, new `tasks/commit-check.ts`, `register.tsx`,
   `skills/orchestrate/SKILL.md`, `plugins/workflow/agents/`, `tests/commit-check.test.tsx`,
@@ -682,6 +682,28 @@ test file that proves it.
   Bash rules allow it: the lead can open the setup by itself, and the saved command later runs before
   every implementer commit. The tool joins only at the turn after the setup opened, so the mod wakes
   the lead once when the skill opened it. `parseToml` also answers the line of each key and table.
+- **T6.2:** strict refusal of an unknown table, key or version is the compatibility policy: an ignored
+  setting could silently drop the check. A new key raises the version.
+- **T6.3:** a config reached through a link is refused for reading and writing, since the Write guard would
+  not know the file it leads to. With the person's sandbox on, the check runs inside it, in T7 as well.
+- **T7:** only `git [-C <worktree>] commit -m … [-- <paths>]` passes, with `-C` in practice, because an
+  agent's shell starts in the base checkout. The worktree must be the one its brief names, on an
+  unprotected branch; whatever cannot be told stays limited as before.
+- **T7** after its first review: an agent can rewrite its worktree's `.git` file or HEAD, so the facts come
+  from the repository the board knew when the agent started, and the branch must still be the one it had
+  then. Only an agent the lead started itself may commit. `tasks/commit-place.ts` is new and answers where a
+  commit lands; `tasks/commit-check.ts` keeps the check and the refusals.
+- **T7** after its second review: a commit the mod has no record of is held to what one let through must
+  meet. Where the repository is kept apart from its checkout (a submodule, `--separate-git-dir`), an
+  implementer's commit is refused even when approved, since there is no config to read the check from.
+- **T7** also touches `plugins/forge/skills/grant/SKILL.md`, whose text on the limits would be wrong.
+- **T7:** the check runs when the commit is about to run, not while its permission is judged, so once for
+  each commit, and for at most 5 minutes. A hook's own 10 seconds do not count the time of a command.
+  It checks the files in the worktree, which can be more than the commit holds; the review is the proof.
+- **T7:** no grant of the forge mod covers this form of commit yet, so a permission mode that asks about
+  Bash still asks for each one. That is a change of the forge plugin, left to a follow-up issue.
+- **T7:** implementers may have committed part of the work, so `act-first` and `plan-first` name the
+  branch and its base in the scope of the review.
 - **T10** also checks `/work setup` and a setup asked for in plain text, since no test can raise
   `tool.list`.
 - **T5** also corrects what T4's gate deferred (F15, the text on how `decisions.json` replaces an

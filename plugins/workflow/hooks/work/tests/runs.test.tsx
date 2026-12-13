@@ -9,6 +9,7 @@ import { openSidebar, spawnImplementer, startSession } from './session-kit'
 const A = '/w/a'
 const B = '/w/b'
 const BASE = '/w/base'
+const SPACED = '/work/My Projects/app-worktrees/feat+c'
 
 /** A session with an implementer of T1.2 started in the worktree and reported done. */
 async function afterFirstRun($: TestEngine, on: TestOn) {
@@ -69,10 +70,10 @@ test('an agent that is not resumed takes its label from its own prompt', async (
   expect((await shownRuns($)).lines.map(line => line.slice(0, 20))).toEqual(['junior · T1.2 Parse ', 'junior · T3 Show · s'])
 })
 
-/** A board of three checkouts, and an engine that only repaints. */
-function threeCheckouts(): EngineInterface {
+/** A board of three checkouts and those in `more`, and an engine that only repaints. */
+function threeCheckouts(more: readonly string[] = []): EngineInterface {
   board.runs.clear()
-  board.checkouts = [A, B, BASE].map(path => ({ path })) as unknown as typeof board.checkouts
+  board.checkouts = [A, B, BASE, ...more].map(path => ({ path, repo: BASE, branch: `feat${path}` })) as unknown as typeof board.checkouts
 
   return { ui: { invalidate: () => undefined } } as unknown as EngineInterface
 }
@@ -137,6 +138,47 @@ test('a worktree named in backticks, quotes or brackets, or with a full stop aft
     expect(board.runs.get(`f${at}`)?.checkout).toBe(A)
     expect(afterRead($, `f${at}`, B)).toBe(A)
   })
+})
+
+const HOMES: [string, string, string | null][] = [
+  ['one line that names a checkout', `**Branch:** x\n**Worktree:** ${A}\nBuild T1`, A],
+  ['two lines that name the same one, once in backticks', `**Worktree:** ${A}\n**Worktree:** \`${A}\``, A],
+  ['a quoted line of another worktree before its own', `> **Worktree:** ${B}\n**Worktree:** ${A}`, A],
+  ['a quoted line alone', `The issue says:\n> **Worktree:** ${A}`, null],
+  ['a line inside a sentence', `Work in **Worktree:** ${A}`, null],
+  ['two lines that name different ones', `**Worktree:** ${A}\n**Worktree:** ${B}`, null],
+  ['a folder inside a checkout', `**Worktree:** ${A}/gone`, null],
+  ['a folder no checkout holds', '**Worktree:** /nowhere/else', null],
+  ['a label with its path on the next line', `**Worktree:**\n${A}`, null],
+  ['a slash at the end of its path', `**Worktree:** ${A}/`, A],
+  ['more words after its path', `**Worktree:** ${A} (branch feat/x)\nBuild T1`, A],
+  ['more words after its path in backticks', `**Worktree:** \`${A}\` (branch feat/x)`, A],
+  ['a path with a space', `**Worktree:** ${SPACED}`, SPACED],
+  ['a path with a space in quotes, and more words', `**Worktree:** "${SPACED}" (branch feat/x)`, SPACED],
+  ['a path with a space whose start is a checkout too', `**Worktree:** ${A} b`, null],
+  ['that path in backticks', `**Worktree:** \`${A} b\``, `${A} b`],
+  ['no worktree', `Build T1 in ${A}`, null],
+]
+
+for (const [label, prompt, worktree] of HOMES) {
+  test(`a brief with ${label} lets its agent commit in ${worktree ?? 'no worktree'}`, () => {
+    const $ = threeCheckouts([SPACED, `${A} b`])
+
+    runStarted($, 'h1', 'junior', { description: 'Fix', prompt }, 'm')
+    expect(board.runs.get('h1')?.home ?? null).toEqual(worktree === null ? null : { worktree, repo: BASE, branch: `feat${worktree}` })
+  })
+}
+
+test('where an agent may commit is settled by its first brief: a message to it later changes nothing, also once the board forgot its run', () => {
+  const $ = threeCheckouts()
+
+  runStarted($, 'h2', 'junior', { description: 'Fix', prompt: `**Worktree:** ${A}\nBuild T1` }, 'm')
+  runEnded($, 'h2', 'completed')
+  ;(board.runs.get('h2') as { endedAt: number }).endedAt = 0
+  forgetFinishedRuns()
+  runStarted($, 'h2', 'junior', { description: 'Fix', prompt: `**Worktree:** ${B}\nAlso mind T9`, resume: { agentId: 'h2' } }, 'm')
+
+  expect(board.runs.get('h2')?.home?.worktree).toBe(A)
 })
 
 test('a worktree the prompt names but no checkout is, pins nothing: the run follows the files it touches', () => {

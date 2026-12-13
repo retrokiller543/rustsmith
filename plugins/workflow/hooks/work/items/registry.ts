@@ -158,6 +158,16 @@ export async function requireReadable($: EngineInterface, repo: string) {
   entriesOf(await $.store.get(itemsKey(repo)), 'items', repo)
 }
 
+/** Every work item of a repository, for a decision about who holds what: rejects with an `ItemsUnreadableError` when the stored value or any entry in it does not read, since that entry may hold the branch or worktree in question. */
+export async function everyItem($: EngineInterface, repo: string): Promise<WorkItem[]> {
+  const held = await $.store.get(itemsKey(repo))
+  const items = parseItems(held)
+
+  if (items.length !== entriesOf(held, 'items', repo).length) throw new ItemsUnreadableError(repo, 'items')
+
+  return items
+}
+
 /**
  * Changes one item of a repository, found by `itemId`: `change` gets the item held now, or null
  * when there is none, and every item held now, and answers the item to keep, which must have the same id. The item keeps its
