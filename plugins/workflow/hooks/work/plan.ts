@@ -13,14 +13,16 @@ const ID_AND_TITLE = new RegExp(`^(${TASK_ID_SOURCE})\\s*[—–-]\\s*(.+)$`)
 const TIER = /\btier:\s*(junior|standard|senior)\b/
 const DEPENDS = /\bdepends on:\s*([T\d.,\s]+)/
 const TASK_ID = new RegExp(TASK_ID_SOURCE, 'g')
-const QUESTIONS = /^## Open questions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m
 const BULLET = /^(\s*)(?:[-*]|\d+\.)\s+(.+)$/
 const SETTLED = /^none\.?$|answered:|^~~/i
 const BOLD_LEAD = /^(\*\*|__)(?=\S)(.+?)(?<=\S)\1/
 const FIRST_QUESTION = /^[\s\S]*?\?(?=\s|$)/
 const SEPARATORS = /^[\s.:,;—–-]+/
 const OWNER = /^\s*\(([^)]*)\)/
-const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\S\n]*$|(?![\s\S]))/gm
+/** A `**Branch:**` line and the name on it, without the punctuation of a text that goes on after it. Global: use it with `matchAll`. */
+const BRANCH_LINES = /^\*\*Branch:\*\*\s*(\S+?)[,;:.]*(?!\S)/gm
+/** A fenced code block: it closes on a fence of the same character at least as long as the one that opened it, or at the end of the text. Global: use it with `replace`. */
+const FENCED = /^ {0,3}((`|~)\2{2,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1\2*[^\S\n]*$|(?![\s\S]))/gm
 
 /** The ID and title of a task line's bold text: `T1.2 — Panel` is T1.2 and Panel; any other text (`Review`) is its own ID, with no title. */
 export function idOf(head: string): { id: string; title: string } {
@@ -41,9 +43,29 @@ function readTask(mark: string, head: string, rest: string, parent: string | nul
   }
 }
 
-/** The plan without its fenced code blocks, whose examples are neither questions nor tasks. */
+/** The plan without its fenced code blocks, whose examples are neither questions nor tasks, and with Windows line ends made plain ones. */
 export function prose(text: string): string {
-  return text.replace(FENCED, '')
+  return text.replaceAll('\r\n', '\n').replace(FENCED, '')
+}
+
+/** The text with its fenced code blocks overwritten by spaces, so every line and position stays where it is. */
+export function maskFences(text: string): string {
+  return text.replace(FENCED, block => block.replace(/./g, ' '))
+}
+
+/** The branch of each `**Branch:**` line outside code fences, in order. */
+export function branchNames(text: string): string[] {
+  return [...prose(text).matchAll(BRANCH_LINES)].flatMap(line => line[1] ?? [])
+}
+
+/** The branch a plan is for, named by its first `**Branch:**` line outside code fences, or null. */
+export function branchOf(text: string): string | null {
+  return branchNames(text)[0] ?? null
+}
+
+/** The text under the first `## <heading>`, without fenced code blocks; null when the plan has no such heading. */
+export function sectionOf(text: string, heading: string): string | null {
+  return new RegExp(`^## ${heading}\\s*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(prose(text))?.[1] ?? null
 }
 
 /** Each bullet of a section as one line, with the indented lines below it (wrapped text, nested lists) joined on. */
@@ -72,7 +94,7 @@ export function bullets(section: string): string[] {
 
 /** The text under `## Open questions`, without fenced code blocks; empty when the heading is missing. */
 export function questionSection(text: string): string {
-  return QUESTIONS.exec(prose(text))?.[1] ?? ''
+  return sectionOf(text, 'Open questions') ?? ''
 }
 
 /** Every bullet under `## Open questions`, answered or not, each as one line. */
@@ -164,10 +186,9 @@ export function plansDir(root: string): string {
 /** Reads one candidate plan.md for `findPlan`: its text, or null to pass over it. */
 export type PlanReader = (path: string) => Promise<string | null>
 
-/** The newest plan under `docs/plans/` whose `**Branch:**` line names the branch, each candidate read with `read`; by default a plan that cannot be read is passed over. */
+/** The newest plan under `docs/plans/` that is for the branch (`branchOf`), each candidate read with `read`; by default a plan that cannot be read is passed over. */
 export async function findPlan($: EngineInterface, root: string, branch: string | null, read: PlanReader = path => $.fs.read(path).catch(() => null)): Promise<PlanProgress | null> {
   const dir = plansDir(root)
-  const marker = `**Branch:** ${branch}`
   const entries = branch === null ? [] : await $.fs.list(dir).catch(() => [])
   const slugs = entries
     .filter(entry => entry.kind === 'dir')
@@ -178,7 +199,7 @@ export async function findPlan($: EngineInterface, root: string, branch: string 
   for (const slug of slugs) {
     const text = await read(`${dir}/${slug}/plan.md`)
 
-    if (text !== null && text.includes(marker)) return parsePlan(slug, text)
+    if (text !== null && branchOf(text) === branch) return parsePlan(slug, text)
   }
 
   return null

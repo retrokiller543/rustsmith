@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { PlanTask } from '../state'
 import type { BriefInput } from '../tasks/brief'
-import { agentFor, branchOf, briefFor, descriptionFor } from '../tasks/brief'
+import { agentFor, briefFor, descriptionFor } from '../tasks/brief'
 
 const PLAN = '/w/docs/plans/p/plan.md'
 
@@ -35,12 +35,6 @@ test('a description is the title, the ID without a title, and a long title cut s
   expect(descriptionFor(task('T3', 'Parse the plan'))).toEqual('Parse the plan')
   expect(descriptionFor(task('T3', ''))).toEqual('T3')
   expect(descriptionFor(task('T3', 'a'.repeat(60)))).toEqual('a'.repeat(49) + '…')
-})
-
-test('the branch is read from the Branch line outside code fences', () => {
-  expect(branchOf('# P\n\n**Branch:** feat/20/24-task-waves\n')).toEqual('feat/20/24-task-waves')
-  expect(branchOf('# P')).toBeNull()
-  expect(branchOf('```\n**Branch:** x\n```')).toBeNull()
 })
 
 test("a task's brief names the plan, the worktree and the task", () => {

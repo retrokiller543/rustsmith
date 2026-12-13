@@ -159,23 +159,27 @@ function firstBreak(cases: [Ledger[], GateFinding[][]], check: (one: Run) => str
   return null
 }
 
-/** The ledgers and reviews to try: every small one, and every few of the larger ones, so that a run stays near two seconds. */
-const CASES: [Ledger[], GateFinding[][]][] = [
-  [ledgers(1).filter(one => one.rows.length < 2), reviews(24)],
-  [ledgers(150), reviews(1).filter(list => list.length < 2)],
-  [ledgers(1000), reviews(300)],
+/** The ledgers and reviews to try, by name: every small one, and every few of the larger ones. Each set is a test of its own, so that a busy machine does not run one past its time limit. */
+const CASES: [string, [Ledger[], GateFinding[][]]][] = [
+  ['single rows', [ledgers(1).filter(one => one.rows.length < 2), reviews(24)]],
+  ['single findings', [ledgers(150), reviews(1).filter(list => list.length < 2)]],
+  ['pairs', [ledgers(1000), reviews(300)]],
 ]
 
 /** More pairs of rows against pairs of findings, for the rules that must hold without exception. */
 const PAIRS: [Ledger[], GateFinding[][]] = [ledgers(101), reviews(23)]
 
-test('verify loses no finding (a manual one too), never changes a put-aside row, and never resolves a row a not-checked finding covers', () => {
-  for (const cases of [...CASES, PAIRS]) expect(firstBreak(cases, broken)).toBeNull()
-})
+for (const [name, cases] of [...CASES, ['more pairs', PAIRS] as const]) {
+  test(`verify loses no finding (a manual one too), never changes a put-aside row, and never resolves a row a not-checked finding covers: ${name}`, () => {
+    expect(firstBreak(cases, broken)).toBeNull()
+  })
+}
 
 /**
  * Holds for a single row, and for nearly every pair: two rows of one rule and file with the same text can trade findings on the second run, which adds a row or resolves one while its finding keeps another. The cases where a new finding is still paired with the wrong row, which `broken` accepts, are #50.
  */
-test('verify is stable on the sampled cases: a second run on its own result opens no row and changes no state', () => {
-  for (const cases of CASES) expect(firstBreak(cases, unstable)).toBeNull()
-})
+for (const [name, cases] of CASES) {
+  test(`verify is stable on the sampled cases: a second run on its own result opens no row and changes no state: ${name}`, () => {
+    expect(firstBreak(cases, unstable)).toBeNull()
+  })
+}

@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { messageOf } from './errors'
 import type { PullRequest } from './state'
 
 const TIMEOUT_MS = 20_000
@@ -17,14 +18,15 @@ export class CliError extends Error {
 /** A pull request together with the branch it was opened from. */
 export type BranchPullRequest = { branch: string; pullRequest: PullRequest }
 
-async function runChecked($: EngineInterface, argv: readonly string[], cwd?: string): Promise<string> {
+/** A command's output; rejects with a CliError carrying its first stderr line when it fails or prints too much, and the error's own message when it cannot start or is stopped at its timeout, `timeoutMs` (20 seconds unless given). */
+export async function runChecked($: EngineInterface, argv: readonly string[], cwd?: string, timeoutMs = TIMEOUT_MS): Promise<string> {
   const command = argv.slice(0, 2).join(' ')
   let result
 
   try {
-    result = await $.process.run(argv, { cwd, timeoutMs: TIMEOUT_MS })
-  } catch {
-    throw new CliError(command, 'could not start')
+    result = await $.process.run(argv, { cwd, timeoutMs })
+  } catch (error) {
+    throw new CliError(command, messageOf(error))
   }
 
   if (result.exitCode !== 0 || result.isStdoutTruncated) {

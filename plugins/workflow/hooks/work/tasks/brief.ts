@@ -1,4 +1,3 @@
-import { prose } from '../plan'
 import type { PlanTask, Tier } from '../state'
 
 const AGENTS: Record<Tier, string> = {
@@ -6,7 +5,6 @@ const AGENTS: Record<Tier, string> = {
   standard: 'workflow:implementer',
   senior: 'workflow:senior-implementer',
 }
-const BRANCH = /^\*\*Branch:\*\*\s*(\S+)/m
 const LONG_TITLE = 50
 
 /** What a brief is built from: the plan, its worktree and branch, the unit to build, the task a step belongs to, and notes from earlier units. */
@@ -27,11 +25,6 @@ export function descriptionFor(unit: PlanTask): string {
 /** A task as a brief names it: `T2 — Parse`, or its ID alone when untitled. */
 function headOf(task: PlanTask): string {
   return task.title === '' ? task.id : `${task.id} — ${task.title}`
-}
-
-/** The branch named by the plan's Branch line outside code fences, or null. */
-export function branchOf(text: string): string | null {
-  return BRANCH.exec(prose(text))?.[1] ?? null
 }
 
 /** The prompt an implementer subagent gets for a unit: the plan, the worktree, the task or step, and any notes from earlier units. */
