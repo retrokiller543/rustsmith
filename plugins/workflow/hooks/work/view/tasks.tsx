@@ -1,196 +1,197 @@
-import { waitingInReview } from '../inbox/collect'
-import { branchesOf, REVIEW_TASK } from '../items/checks'
-import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, stepsOf, unmetDependencies } from '../items/facts'
-import type { PlanItem, WorkBranch } from '../items/model'
-import { taskStatus } from '../items/status'
-import type { BoardItem, Checkout, PlanProgress, PlanTask } from '../state'
-import { board, checkoutAt } from '../state'
-import { waitsFor } from '../tasks/waves'
-import { type Row, type ReviewLine, drawReview, drawRow, runFor } from './task-row'
-import { type Elements, OTHER_SESSIONS, runsIn } from './shared'
+import { sectionRule } from './card'
+import { cellsOf, fitted } from './cells'
+import { shownLine } from './plan-text'
+import { type Elements, OTHER_SESSIONS } from './shared'
+import { LOOK, barWidth, drawLegend, drawRow, progressLine } from './task-row'
+import { type BranchBlock, type PlanBlock, type ReviewLine, type TasksPlan, type WaveLine, LIMITS } from './tasks-plan'
 
-const NO_BRANCH = 'No branch'
-const NO_COPY = 'No copy of its plan.md was found.'
+/** What the tab is drawn from: the plans, the keys of the finished branches that are unfolded, and the columns of the pane. */
+export type TasksView = { plan: TasksPlan; unfolded: ReadonlySet<string>; columns: number }
+
+/** What the tab's controls do: fold a finished branch, or unfold it. */
+export type TasksActions = { toggle: (key: string) => void }
+
+/** The prefix of the keys of branches in the state of what is unfolded, which the Needs you cards share. */
+export const FOLD_PREFIX = 'tasks-fold:'
+
 const EMPTY = 'No worktree has a plan. Write one with workflow:plan-first.'
+const NO_TASKS = 'This plan has no tasks.'
+const FOOTER = 'Status is read from ticks, agents and the gate.'
+const NO_BRANCHES = 'no branches yet'
+const NOTE_CELLS = 500
 
-/** A registered plan as the board holds it: the item, its tasks and whether this session owns it. */
-type Registered = { entry: BoardItem; plan: PlanItem; tasks: readonly PlanTask[]; isDim: boolean }
-
-/** The unit's agent: the last run under its ID in the worktree of its branch. */
-function runIn(worktree: string | null, task: PlanTask) {
-  return worktree === null ? null : runFor(task, runsIn(checkoutAt(worktree)?.path ?? worktree))
+/** The key a branch is kept under in the state of what is unfolded. */
+export function foldKey(branch: Pick<BranchBlock, 'key'>): string {
+  return `${FOLD_PREFIX}${branch.key}`
 }
 
-/** The rows of a task of a registered plan and of its steps. */
-function registeredRows({ entry, plan, tasks, isDim }: Registered, task: PlanTask, indent: string): Row[] {
-  const worktree = branchOwning(plan, task)?.worktree ?? null
-  const row = (unit: PlanTask, at: string): Row => ({
-    task: unit,
-    status: taskStatus(factsFor(entry, unit)),
-    waits: unmetDependencies(entry, plan, unit),
-    steps: stepsOf(unit, tasks),
-    run: runIn(worktree, unit),
-    key: `task-${plan.slug}-${unit.id}`,
-    indent: at,
-    isDim,
-  })
-
-  return [row(task, indent), ...stepsOf(task, tasks).map(step => row(step, `${indent}  `))]
+/** A text as one drawn line of at most `columns` cells. */
+function fit(text: string, columns: number): string {
+  return fitted(shownLine(text), Math.max(1, columns))
 }
 
-/** The Review line of a registered plan: the branches through their review, and the findings that wait on the person in any of their worktrees. */
-function registeredReview({ entry, plan, isDim }: Registered, review: PlanTask): ReviewLine {
-  const branches = branchesOf(plan.stacks)
-  const checkouts = new Set(branches.flatMap(branch => checkoutOfBranch(branch) ?? []))
-
-  return {
-    isTicked: review.done,
-    passed: branches.filter(branch => isBranchPassed(entry, branch)).length,
-    total: branches.length,
-    onYou: [...checkouts].reduce((sum, checkout) => sum + waitingInReview(checkout), 0),
-    key: `review-${plan.slug}`,
-    indent: '  ',
-    isDim,
-  }
-}
-
-/** The branch line and the rows of its tasks. */
-function branchLines(elements: Elements, registered: Registered, branch: WorkBranch, indent: string) {
-  const { Text } = elements
-  const tasks = registered.tasks.filter(task => task.parent === null && branch.tasks.includes(task.id))
-
-  return [
-    <Text key={`branch-${registered.plan.slug}-${branch.name}`} bold={!registered.isDim} dimColor={registered.isDim}>{`${indent}${branch.name}`}</Text>,
-    ...tasks.flatMap(task => registeredRows(registered, task, `${indent}  `).map(row => drawRow(elements, row))),
-  ]
-}
-
-/** A line for each copy of a plan that was left out, with the reason. */
-function refusalLines({ Text }: Elements, { refusals }: BoardItem, slug: string) {
-  return refusals.map(reason => (
-    <Text key={`refused-${slug}-${reason}`} dimColor>{`  ${reason}`}</Text>
-  ))
-}
-
-/** A registered plan no copy of which could be read: its slug, a line saying so, and why each copy was left out. */
-function missingBlock(elements: Elements, entry: BoardItem, plan: PlanItem) {
-  const { Box, Text } = elements
+/** The plan's issue, name and detail, on one line that fits. */
+function planHead({ Box, Text }: Elements, block: PlanBlock, columns: number) {
+  const issue = block.issue === null ? '' : `${fit(block.issue, 12)} `
+  const name = fit(block.name, columns - cellsOf(issue))
+  const detail = block.detail === '' ? '' : ` · ${fit(block.detail, columns)}`
+  const hasDetail = detail !== '' && cellsOf(issue) + cellsOf(name) + cellsOf(detail) <= columns
 
   return (
-    <Box key={`plan-${plan.slug}`} flexDirection="column" marginBottom={1}>
-      <Text bold dimColor={!entry.isMine}>{plan.slug}</Text>
-      <Text dimColor>{`  ${NO_COPY}`}</Text>
-      {refusalLines(elements, entry, plan.slug)}
+    <Box key={`head-${block.key}`}>
+      {issue !== '' && (
+        <Text color={block.isDim ? undefined : 'claude'} dimColor={block.isDim} bold>
+          {issue}
+        </Text>
+      )}
+      <Text bold dimColor={block.isDim}>{name}</Text>
+      {hasDetail && <Text dimColor>{detail}</Text>}
     </Box>
   )
 }
 
-/** One registered plan: its slug and count of complete tasks, each stack's branches with their tasks, the tasks no branch holds, and the Review line. */
-function registeredBlock(elements: Elements, entry: BoardItem) {
+/** The bar and the count of tasks complete. A narrow pane drops the word, and then the bar. */
+function planCount(elements: Elements, block: PlanBlock, columns: number) {
   const { Box, Text } = elements
-  const { item, progress } = entry
 
-  if (item.kind !== 'plan') return null
+  if (block.progress === null) return null
 
-  if (progress === null) return missingBlock(elements, entry, item)
-
-  const registered: Registered = { entry, plan: item, tasks: progress.tasks, isDim: !entry.isMine }
-  const tops = progress.tasks.filter(task => task.parent === null && task.id !== REVIEW_TASK)
-  const review = progress.tasks.find(task => task.id === REVIEW_TASK)
-  const complete = tops.filter(task => taskStatus(factsFor(entry, task)) === 'complete').length
-  const isStacked = item.stacks.length > 1
-  const orphans = tops.filter(task => branchOwning(item, task) === null)
-  const indent = isStacked ? '    ' : '  '
+  const { done, total } = block.progress
+  const long = ` ${done}/${total} complete`
+  const label = barWidth(columns, long) > 0 ? long : ` ${done}/${total}`
+  const width = barWidth(columns, label)
 
   return (
-    <Box key={`plan-${item.slug}`} flexDirection="column" marginBottom={1}>
+    <Box key={`count-${block.key}`}>
+      {width > 0 && progressLine(elements, done, total, width, block.isDim)}
+      <Text dimColor>{width > 0 ? label : label.trim()}</Text>
+    </Box>
+  )
+}
+
+/** The branch line: an arrow, its name and, at the right, how many of its rows are complete. A branch whose rows are all complete is a button that folds and unfolds it. */
+function branchHead(elements: Elements, branch: BranchBlock, state: { isOpen: boolean; isDim: boolean }, columns: number, actions: TasksActions) {
+  const { isOpen, isDim } = state
+  const { Box, Text, Button } = elements
+  const count = branch.isFoldable ? `✓ ${branch.done}/${branch.total}` : `${branch.done}/${branch.total}`
+  const hasCount = columns - cellsOf(count) - 1 >= 10
+  const title = fit(branch.title ?? '', columns - 2 - (hasCount ? cellsOf(count) + 1 : 0))
+  const line = (
+    <Box justifyContent="space-between">
       <Box>
-        <Text bold dimColor={registered.isDim}>{item.slug}</Text>
-        <Text dimColor>{` · ${complete}/${tops.length} complete${item.approved === null ? ' · draft' : ''}`}</Text>
+        <Text dimColor>{isOpen ? '▾ ' : '▸ '}</Text>
+        <Text bold dimColor={isDim}>{title}</Text>
       </Box>
-      {refusalLines(elements, entry, item.slug)}
-      {item.stacks.map(stack => (
-        <Box key={`stack-${item.slug}-${stack.name}`} flexDirection="column">
-          {isStacked && <Text dimColor>{`  ${stack.name} · on ${stack.base}`}</Text>}
-          {stack.branches.flatMap(branch => branchLines(elements, registered, branch, indent))}
+      {hasCount && <Text color={branch.isFoldable && !isDim ? 'success' : undefined} dimColor={!branch.isFoldable || isDim}>{count}</Text>}
+    </Box>
+  )
+
+  if (!branch.isFoldable) return <Box key={`branch-${branch.key}`}>{line}</Box>
+
+  return (
+    <Button key={`fold-${branch.key}`} plain label={`${isOpen ? 'Fold' : 'Unfold'} ${title}`} onPress={() => actions.toggle(foldKey(branch))}>
+      {line}
+    </Button>
+  )
+}
+
+/** A branch: its line, and its rows unless it is finished and folded. */
+function branchLines(elements: Elements, branch: BranchBlock, isDim: boolean, view: TasksView, actions: TasksActions) {
+  const { Box } = elements
+  const isOpen = !branch.isFoldable || view.unfolded.has(foldKey(branch))
+
+  return (
+    <Box key={`block-${branch.key}`} flexDirection="column">
+      {branch.title !== null && branchHead(elements, branch, { isOpen, isDim }, view.columns, actions)}
+      {isOpen && branch.rows.map(row => drawRow(elements, row, view.columns))}
+    </Box>
+  )
+}
+
+/** One wave: its number, the mark that stands for it, its task IDs and how many are complete. */
+function waveLine({ Box, Text }: Elements, wave: WaveLine, columns: number, isDim: boolean) {
+  const { mark, tone } = LOOK[wave.status]
+  const word = wave.done === wave.total ? 'all complete' : `${wave.done}/${wave.total} complete`
+  const lead = `${wave.number} ${mark} `
+  const ids = `${wave.ids.join(' ')}${wave.more > 0 ? ` +${wave.more}` : ''}`
+  const hasWord = columns - cellsOf(lead) - cellsOf(word) - 3 >= 8
+  const shown = fit(ids, columns - cellsOf(lead) - (hasWord ? cellsOf(word) + 3 : 0))
+
+  return (
+    <Box key={wave.key}>
+      <Text dimColor>{`${wave.number} `}</Text>
+      <Text color={isDim ? undefined : tone} dimColor={isDim}>{`${mark} `}</Text>
+      <Text bold={!isDim && (wave.status === 'working' || wave.status === 'fixing')} dimColor={isDim || wave.status === 'complete' || wave.status === 'not-started'}>{shown}</Text>
+      {hasWord && <Text dimColor>{`   ${word}`}</Text>}
+    </Box>
+  )
+}
+
+/** The Review line: the branches that passed their gate, and at the right the findings that wait on the person. */
+function reviewLine({ Box, Text }: Elements, line: ReviewLine, columns: number, isDim: boolean) {
+  const { isTicked, passed, total, onYou } = line
+  const mark = isTicked ? '✓' : passed > 0 ? '◎' : '○'
+  const text = total === 0 ? NO_BRANCHES : `${passed} of ${total} ${total === 1 ? 'branch' : 'branches'} passed`
+  const waiting = onYou > 0 ? `◆ ${onYou} on you` : ''
+  const hasWaiting = waiting !== '' && columns - cellsOf(waiting) - 3 >= 10
+
+  return (
+    <Box justifyContent="space-between">
+      <Box>
+        <Text color={isTicked && !isDim ? 'success' : undefined} dimColor={!isTicked || isDim}>{`${mark} `}</Text>
+        <Text dimColor={isDim}>{fit(text, columns - 2 - (hasWaiting ? cellsOf(waiting) + 1 : 0))}</Text>
+      </Box>
+      {hasWaiting && <Text color={isDim ? undefined : 'warning'} dimColor={isDim}>{waiting}</Text>}
+    </Box>
+  )
+}
+
+/** One plan: its head and count, the notes, its stacks with their branches, the waves and the Review line. */
+function planBlock(elements: Elements, block: PlanBlock, view: TasksView, actions: TasksActions) {
+  const { Box, Text } = elements
+  const { columns } = view
+
+  return (
+    <Box key={block.key} flexDirection="column" marginBottom={1}>
+      {planHead(elements, block, columns)}
+      {planCount(elements, block, columns)}
+      {block.notes.map((note, at) => (
+        <Text key={`note-${block.key}-${at}`} dimColor>{fit(note, NOTE_CELLS)}</Text>
+      ))}
+      {block.progress?.total === 0 && <Text dimColor>{NO_TASKS}</Text>}
+      {block.sections.map(section => (
+        <Box key={`section-${section.key}`} flexDirection="column">
+          {section.heading !== null && <Text dimColor>{fit(section.heading, columns)}</Text>}
+          {section.branches.map(branch => branchLines(elements, branch, block.isDim, view, actions))}
         </Box>
       ))}
-      {orphans.length > 0 && item.stacks.length > 0 && <Text dimColor>{`  ${NO_BRANCH}`}</Text>}
-      {orphans.flatMap(task => registeredRows(registered, task, '  ').map(row => drawRow(elements, row)))}
-      {review !== undefined && drawReview(elements, registeredReview(registered, review))}
+      {block.leftOut > 0 && <Text dimColor>{`${block.leftOut} more ${block.leftOut === 1 ? 'task' : 'tasks'} not shown, ${LIMITS.rows} are drawn in all`}</Text>}
+      {block.waves.length > 0 && sectionRule(elements, 'WAVES', columns)}
+      {block.waves.map(wave => waveLine(elements, wave, columns, block.isDim))}
+      {block.wavesLeftOut > 0 && <Text dimColor>{`${block.wavesLeftOut} more waves not shown`}</Text>}
+      {block.review !== null && sectionRule(elements, 'REVIEW', columns)}
+      {block.review !== null && reviewLine(elements, block.review, columns, block.isDim)}
     </Box>
   )
 }
 
-/** The rows of a task of a plan that is not registered, and of its steps, read from the checkout the plan is in. */
-function checkoutRows(checkout: Checkout, task: PlanTask, { tasks, files }: PlanProgress): Row[] {
-  const runs = runsIn(checkout.path)
-  const row = (unit: PlanTask, indent: string): Row => {
-    const steps = stepsOf(unit, tasks)
-    const ids = [unit.id, ...steps.map(step => step.id)]
-
-    return {
-      task: unit,
-      status: taskStatus(factsIn(checkout.path, checkout, { isTicked: unit.done, ids, files: ids.flatMap(id => files.get(id) ?? []) })),
-      waits: waitsFor(unit, tasks).filter(id => tasks.find(other => other.id === id)?.done === false),
-      steps,
-      run: runFor(unit, runs),
-      key: `task-${checkout.path}-${unit.id}`,
-      indent,
-      isDim: false,
-    }
-  }
-
-  return [row(task, '  '), ...stepsOf(task, tasks).map(step => row(step, '    '))]
-}
-
-/** A plan that is not registered, drawn from the worktree it is in. */
-function checkoutBlock(elements: Elements, checkout: Checkout) {
+/** The Tasks tab: the six marks, then the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions, each with its branches, its waves and its Review line. A branch whose tasks are all complete is one line until it is unfolded. Drawn from `view` alone, at the width it gives. */
+export function drawTasks(elements: Elements, view: TasksView, actions: TasksActions) {
   const { Box, Text } = elements
-  const plan = checkout.plan
+  const { own, loose, others, leftOut } = view.plan
 
-  if (plan === null) return null
-
-  const review = plan.tasks.find(task => task.id === REVIEW_TASK)
-  const tops = plan.tasks.filter(task => task.parent === null && task.id !== REVIEW_TASK)
-  const line: ReviewLine = {
-    isTicked: review?.done === true,
-    passed: hasPassed(checkout) ? 1 : 0,
-    total: 1,
-    onYou: waitingInReview(checkout),
-    key: `review-${checkout.path}`,
-    indent: '  ',
-    isDim: false,
-  }
-
-  return (
-    <Box key={`plan-${checkout.path}`} flexDirection="column" marginBottom={1}>
-      <Box>
-        <Text bold={checkout.isCurrent}>{checkout.branch ?? '(detached HEAD)'}</Text>
-        <Text dimColor>{`  ${plan.slug} · ${plan.done}/${plan.total}`}</Text>
-      </Box>
-      {tops.flatMap(task => checkoutRows(checkout, task, plan).map(row => drawRow(elements, row)))}
-      {review !== undefined && drawReview(elements, line)}
-    </Box>
-  )
-}
-
-/** The Tasks tab: the plans this session registered, then the plans of worktrees that are not registered, then the plans of other sessions. */
-export function drawTasks(elements: Elements) {
-  const { Box, Text } = elements
-  const plans = board.items.filter(entry => entry.item.kind === 'plan')
-  const held = new Set(board.items.flatMap(({ item }) => (item.kind === 'plan' ? branchesOf(item.stacks).flatMap(branch => (branch.worktree === null ? [] : [`${branch.worktree}\n${item.slug}`])) : [])))
-  const loose = board.checkouts.filter(checkout => checkout.plan !== null && !held.has(`${checkout.path}\n${checkout.plan.slug}`))
-  const others = plans.filter(entry => !entry.isMine)
-  const own = plans.filter(entry => entry.isMine)
+  if (own.length + loose.length + others.length === 0) return <Text dimColor>{EMPTY}</Text>
 
   return (
     <Box flexDirection="column">
-      {own.length + loose.length + others.length === 0 && <Text dimColor>{EMPTY}</Text>}
-      {own.map(entry => registeredBlock(elements, entry))}
-      {loose.map(checkout => checkoutBlock(elements, checkout))}
+      {drawLegend(elements)}
+      <Text> </Text>
+      {own.map(block => planBlock(elements, block, view, actions))}
+      {loose.map(block => planBlock(elements, block, view, actions))}
       {others.length > 0 && <Text bold dimColor>{OTHER_SESSIONS}</Text>}
-      {others.map(entry => registeredBlock(elements, entry))}
+      {others.map(block => planBlock(elements, block, view, actions))}
+      {leftOut > 0 && <Text dimColor>{`${leftOut} more ${leftOut === 1 ? 'plan' : 'plans'} not shown`}</Text>}
+      <Text dimColor>{fit(FOOTER, view.columns)}</Text>
     </Box>
   )
 }

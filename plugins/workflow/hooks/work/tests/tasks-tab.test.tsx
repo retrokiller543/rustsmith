@@ -9,6 +9,7 @@ import { COPY, DRAFT, FOLDER, BOTTOM, SLUG, UPPER, keptItems } from './items-kit
 import { DOCS, gate as seed, withBottomWorktree, REGISTERED, registeredPlan, start, tick, UPPER_COPY, UPPER_FOLDER } from './registered-kit'
 import { ROOT } from './fixtures'
 import { openTab, spawnImplementer, texts } from './session-kit'
+import { row } from './tasks-tab-kit'
 
 const STEPPED = REGISTERED.replace(
   '- [ ] **T1 — Writer** — tier: junior; files: `a.ts`; done when: x',
@@ -29,22 +30,13 @@ const DOCS_DIRS = { [`${FOLDER}/docs/plans`]: [SLUG], [`${UPPER_FOLDER}/docs/pla
 const BASE_COPY = `${ROOT}/docs/plans/${SLUG}/plan.md`
 const GHOST = { ...registeredPlan(), slug: 'ghost', draft: `${ROOT}/.tasks/drafts/ghost/plan.md` }
 const STATUS_CASES: { status: TaskStatus; ticked: boolean; gate: GateState | null; isRunning: boolean; row: string }[] = [
-  { status: 'not-started', ticked: false, gate: null, isRunning: false, row: '○ T1 Writer · not started · junior' },
-  { status: 'working', ticked: false, gate: null, isRunning: true, row: '● T1 Writer · working · junior' },
-  { status: 'work-complete', ticked: true, gate: null, isRunning: false, row: '◐ T1 Writer · work complete · junior' },
-  { status: 'reviewing', ticked: true, gate: 'ledger', isRunning: false, row: '◎ T1 Writer · reviewing · junior' },
-  { status: 'fixing', ticked: true, gate: 'ledger', isRunning: true, row: '● T1 Writer · fixing · junior' },
-  { status: 'complete', ticked: true, gate: 'pass', isRunning: false, row: '✓ T1 Writer · complete · junior' },
+  { status: 'not-started', ticked: false, gate: null, isRunning: false, row: '○ T1 Writer not started' },
+  { status: 'working', ticked: false, gate: null, isRunning: true, row: '● T1 Writer working' },
+  { status: 'work-complete', ticked: true, gate: null, isRunning: false, row: '◑ T1 Writer built' },
+  { status: 'reviewing', ticked: true, gate: 'ledger', isRunning: false, row: '◎ T1 Writer reviewing' },
+  { status: 'fixing', ticked: true, gate: 'ledger', isRunning: true, row: '↻ T1 Writer fixing' },
+  { status: 'complete', ticked: true, gate: 'pass', isRunning: false, row: '✓ T1 Writer complete' },
 ]
-
-/** A row as drawn: its mark, title and details, found by the unit's ID, after the text `after` when one is given. */
-async function row(ui: Awaited<ReturnType<typeof openTab>>, id: string, after = ''): Promise<string> {
-  const drawn = await texts(ui)
-  const from = after === '' ? 0 : drawn.indexOf(after)
-  const at = drawn.findIndex((text, place) => place > from && (text === id || text.startsWith(`${id} `)))
-
-  return at < 0 ? '' : drawn.slice(at - 1, at + 2).join('').trim()
-}
 
 for (const { status, ticked, gate, isRunning, row: expected } of STATUS_CASES) {
   test(`a registered unit that is ${status} is drawn with its mark and status`, async ($, on) => {
@@ -66,7 +58,7 @@ test('a plan counts its complete tasks without Review and says when it is a draf
 
   const ui = await openTab($, 'tasks')
 
-  expect(await texts(ui)).toContain(' · 2/5 complete · draft')
+  expect(await texts(ui)).toEqual(expect.arrayContaining([' 2/5 complete', ' · draft']))
   await ui.unmount()
 })
 
@@ -75,9 +67,9 @@ test('each branch of each stack is drawn in order with its tasks, then the tasks
 
   const ui = await openTab($, 'tasks')
   const drawn = (await texts(ui)).map(text => text.trim())
-  const order = ['Stack 1 · on main', BOTTOM, 'T1 Writer', 'T3 Escape', UPPER, 'T2 Button', 'Stack 2 · on main', DOCS, 'T5 Docs', 'No branch', 'T4 Probe', 'Review']
+  const order = ['Stack 1 · on main', BOTTOM, 'T1 Writer', 'T3 Escape', UPPER, 'T2 Button', 'Stack 2 · on main', DOCS, 'T5 Docs', 'No branch', 'T4 Probe', 'WAVES', 'REVIEW']
 
-  const places = order.map(text => drawn.indexOf(text))
+  const places = order.map(text => drawn.findIndex(drawnText => drawnText === text || (text.length < 8 && text === text.toUpperCase() && drawnText.startsWith(`${text} `))))
 
   expect(places.every(place => place >= 0)).toBe(true)
   expect(places).toEqual([...places].sort((a, b) => a - b))
@@ -89,8 +81,8 @@ test('a unit that waits for a review on another branch says which review', async
 
   const ui = await openTab($, 'tasks')
 
-  expect(await row(ui, 'T2')).toBe(`○ T2 Button · not started · junior · after T1 until the review of ${BOTTOM} passed`)
-  expect(await row(ui, 'T3')).toBe('○ T3 Escape · not started · junior')
+  expect(await row(ui, 'T2')).toBe(`○ T2 Button after T1 until the review of ${BOTTOM} passed`)
+  expect(await row(ui, 'T3')).toBe('○ T3 Escape not started')
   await ui.unmount()
 })
 
@@ -101,8 +93,8 @@ test('a ticked step whose agent runs shows the agent line under it', async ($, o
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
 
-  expect(await row(ui, 'T1.1')).toBe('● T1.1 Core · fixing · junior')
-  expect(drawn[drawn.findIndex(text => text.startsWith('T1.1 ')) + 2]).toMatch(/^ {12}junior · starting$/)
+  expect(await row(ui, 'T1.1')).toBe('↻ T1.1 Core fixing')
+  expect(drawn[drawn.findIndex(text => text.startsWith('T1.1 ')) + 2]).toMatch(/^ {6}⚙ junior · starting · now$/)
   await ui.unmount()
 })
 
@@ -113,7 +105,7 @@ test('the Review line counts the branches whose last gate passed and the finding
 
   const ui = await openTab($, 'tasks')
 
-  expect(await row(ui, 'Review')).toBe('◆ Review · 1/3 branches passed · waiting on you (1)')
+  expect(await texts(ui)).toEqual(expect.arrayContaining(['1 of 3 branches passed', '◆ 1 on you']))
   await ui.unmount()
 })
 
@@ -145,10 +137,10 @@ test('a plan that is not registered is still drawn from its checkout, and a regi
   const drawn = await texts(ui)
 
   expect(drawn.filter(text => text === SLUG)).toHaveLength(1)
-  expect(drawn.filter(text => text === BOTTOM || text.includes(`  ${SLUG} · `))).toEqual([`  ${SLUG} · 0/6`])
-  expect(drawn).toContain(UPPER)
-  expect(await row(ui, 'T2', UPPER)).toBe('● T2 Button · working · junior')
-  expect(drawn.indexOf(SLUG)).toBeLessThan(drawn.indexOf(UPPER))
+  expect(drawn.filter(text => text === ` · ${SLUG}`)).toHaveLength(1)
+  expect(drawn.filter(text => text === UPPER)).toHaveLength(2)
+  expect(await row(ui, 'T2', UPPER)).toBe('● T2 Button working')
+  expect(drawn.indexOf(SLUG)).toBeLessThan(drawn.lastIndexOf(UPPER))
   await ui.unmount()
 })
 
@@ -168,7 +160,7 @@ test('a ticked task whose worktree is gone is complete when the plan on origin/m
 
   const ui = await openTab($, 'tasks')
 
-  expect(await row(ui, 'T1')).toBe('✓ T1 Writer · complete · junior')
+  expect(await row(ui, 'T1')).toBe('✓ T1 Writer complete')
   await ui.unmount()
 })
 
@@ -177,7 +169,7 @@ test('a tick written in the base checkout is no merge: only what origin/main hol
 
   const ui = await openTab($, 'tasks')
 
-  expect(await row(ui, 'T1')).toBe('◐ T1 Writer · work complete · junior')
+  expect(await row(ui, 'T1')).toBe('◑ T1 Writer built')
   await ui.unmount()
 })
 
@@ -186,7 +178,7 @@ test('a branch whose tasks are all merged counts as passed once its worktree is 
 
   const ui = await openTab($, 'tasks')
 
-  expect(await row(ui, 'Review')).toBe('○ Review · 1/3 branches passed')
+  expect(await texts(ui)).toContain('1 of 3 branches passed')
   await ui.unmount()
 })
 
@@ -215,6 +207,6 @@ test('a worktree a registered plan holds still shows another plan its checkout h
   const drawn = await texts(ui)
 
   expect(drawn).toContain(BOTTOM)
-  expect(drawn.some(text => text.includes(`  ${SLUG} · `))).toBe(true)
+  expect(drawn).toContain(` · ${SLUG}`)
   await ui.unmount()
 })

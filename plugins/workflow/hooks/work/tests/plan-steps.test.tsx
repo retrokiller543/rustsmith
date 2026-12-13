@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { parsePlan } from '../plan'
 import { BRANCH, fakeHost, NO_FORGE } from './fixtures'
 import { openTab, spawnImplementer, startSession } from './session-kit'
+import { row } from './tasks-tab-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -19,14 +20,6 @@ const PLAN = [
   '  - [ ] **T2.1 — parse the flag** — tier: junior; files: `src/cli.rs`',
   '- [ ] **Review** — workflow:review passes',
 ].join('\n')
-
-/** The mark before a task row and the details after its title, found by the row's ID. */
-async function row(ui: Awaited<ReturnType<typeof openTab>>, id: string) {
-  const texts = await ui.findAll({ type: 'Text' })
-  const at = texts.findIndex(text => text.text.startsWith(`${id} `))
-
-  return { mark: texts[at - 1]?.text, details: texts[at + 1]?.text }
-}
 
 test('steps under a task are read with their parent, and only work units are counted', () => {
   const plan = parsePlan('2026-12-05-tz', PLAN)
@@ -53,11 +46,12 @@ test('the tasks tab nests steps, counts a task by its steps, and holds a step ba
 
   const ui = await openTab($, 'tasks')
 
-  expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe('  2026-12-05-tz · 1/5')
-  expect(await row(ui, 'T1')).toEqual({ mark: '  ○ ', details: ' · not started · 1/3 steps' })
-  expect(await row(ui, 'T1.1')).toEqual({ mark: '    ◐ ', details: ' · work complete · junior' })
-  expect(await row(ui, 'T1.2')).toEqual({ mark: '    ○ ', details: ' · not started · junior' })
-  expect(await row(ui, 'T2.1')).toEqual({ mark: '    ○ ', details: ' · not started · junior · after T1' })
+  expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe(' · 2026-12-05-tz')
+  expect((await ui.find({ type: 'Text', text: /^ \d+\/\d+ complete$/ }))?.text).toBe(' 0/2 complete')
+  expect(await row(ui, 'T1')).toBe('○ T1 offsets not started')
+  expect(await row(ui, 'T1.1')).toBe('◑ T1.1 OffsetError built')
+  expect(await row(ui, 'T1.2')).toBe('○ T1.2 parse_offset not started')
+  expect(await row(ui, 'T2.1')).toBe('○ T2.1 parse the flag after T1')
   await ui.unmount()
 })
 
@@ -105,9 +99,9 @@ test('an implementer spawned for a step shows the step and its task as running',
 
   const ui = await openTab($, 'tasks')
 
-  expect((await row(ui, 'T1.2')).mark).toBe('    ● ')
-  expect((await row(ui, 'T1')).mark).toBe('  ● ')
-  expect((await row(ui, 'T1.3')).mark).toBe('    ○ ')
-  expect((await row(ui, 'T2')).mark).toBe('  ○ ')
+  expect(await row(ui, 'T1.2')).toMatch(/^● /)
+  expect(await row(ui, 'T1')).toMatch(/^● /)
+  expect(await row(ui, 'T1.3')).toMatch(/^○ /)
+  expect(await row(ui, 'T2')).toMatch(/^○ /)
   await ui.unmount()
 })

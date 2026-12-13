@@ -1,7 +1,7 @@
 import { isReviewingIn } from '../findings/report'
 import { writtenGate } from '../gate/digest'
 import { isSettled } from '../gate/model'
-import type { GateState } from '../records'
+import type { GateRow, GateState } from '../records'
 import { runningIn } from '../runs'
 import type { BoardItem, Checkout, PlanTask } from '../state'
 import { board, checkoutAt } from '../state'
@@ -106,17 +106,23 @@ export function itemStage(entry: BoardItem): Stage {
   return planStage(branchesIn(entry.item).map(branch => branchStage(branchFacts(entry, branch))))
 }
 
+/** The rows of a checkout's gate that are not settled and name a file that one of `files` can be: the open rows in a unit's files. A checkout that is none, or has no gate the gate tool wrote, has none. */
+export function openRowsIn(checkout: Checkout | null, files: readonly string[]): GateRow[] {
+  const rows = (checkout === null ? null : writtenGate(checkout))?.rows ?? []
+
+  return rows.filter(row => !isSettled(row) && row.file !== null && files.some(path => overlaps(path, row.file ?? '')))
+}
+
 /** What a worktree and its checkout know of a unit: the unit's tick, whether the agents named `ids` run in the worktree, and the review gate, reviewers and pull request of the checkout. `files` are the files of the unit and its steps; a null checkout has no gate and no pull request. */
 export function factsIn(worktree: string | null, checkout: Checkout | null, unit: { isTicked: boolean; ids: readonly string[]; files: readonly string[]; isMerged?: boolean }): TaskFacts {
   const running = worktree === null ? new Set<string>() : runningIn(worktree)
-  const rows = (checkout === null ? null : writtenGate(checkout))?.rows ?? []
 
   return {
     isTicked: unit.isTicked,
     isBuilding: unit.ids.some(id => running.has(id)),
     isReviewing: worktree !== null && checkout !== null && isReviewingIn(worktree),
     gate: gateStateOf(checkout),
-    hasOpenRow: rows.some(row => !isSettled(row) && row.file !== null && unit.files.some(path => overlaps(path, row.file ?? ''))),
+    hasOpenRow: openRowsIn(checkout, unit.files).length > 0,
     isMerged: unit.isMerged === true || isPullMerged(checkout, null),
   }
 }
