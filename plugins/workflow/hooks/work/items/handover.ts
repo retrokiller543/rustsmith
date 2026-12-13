@@ -46,7 +46,7 @@ export async function ownItem($: EngineInterface, place: Place, named: Named): P
 function leftOf(item: WorkItem): string[] {
   const branches = branchesIn(item).map(({ name, worktree, pull }) => `- ${codeSpan(name)}${worktree === null ? ', without a worktree' : ` in ${codeSpan(worktree)}`}${pull === null ? '' : `, #${pull}`}`)
 
-  return [...branches, ...(item.kind === 'plan' ? [`- the draft ${codeSpan(item.draft)}`] : [])].map(safeLine)
+  return [...branches, ...(item.kind === 'plan' ? [`- the draft ${codeSpan(item.draft)}`] : [])]
 }
 
 /** Puts a question in Needs you, or reads the answer the person gave it there: null once they approved it, else what the agent is told after asking. Refuses while it waits, and once after any other answer, which is then forgotten so that it can be asked again. */
@@ -100,7 +100,7 @@ export async function takeOver($: EngineInterface, place: Place, item: WorkItem,
 
   await makeRoom()
 
-  const intro = `The session that held it (${codeSpan(safeLine(item.session))}) does not run any more. The work becomes this session's; nothing on disk changes:`
+  const intro = `The session that held it (${codeSpan(item.session)}) does not run any more. The work becomes this session's; nothing on disk changes:`
   const reply = await askedFirst($, aboutOf('take-over', place, item, `Take over "${name}" in this session?`, intro))
 
   if (reply !== null) return reply

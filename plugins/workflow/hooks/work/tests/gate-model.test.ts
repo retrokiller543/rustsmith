@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import { findingText, newRow, rowText } from '../gate/model'
+import { findingText, newRow } from '../gate/model'
 import { parseGate, parseReview } from '../records'
-import { finding, row } from './gate-kit'
+import { finding } from './gate-kit'
 
 test('a finding reads as its rule, location and text, with empty parts left out', () => {
   expect(findingText(finding({ rule: 'GENERAL-2', file: 'src/tz.rs', line: 88, text: 'error discarded' }))).toBe(
@@ -84,13 +84,4 @@ test('a row left open and a result that does not apply read back as written', ()
 
   expect(gate?.rows[0]).toMatchObject({ id: 'F1', status: 'fail', disposition: 'open' })
   expect(review?.results[0]).toMatchObject({ id: 'GENERAL-2', status: 'not-applicable' })
-})
-
-test('a row as Markdown has the location its finding opens with as code, and any other finding as it stands', () => {
-  const located = { id: 'F2', rule: 'GENERAL-2', file: 'src/__init__.py', line: 8 }
-
-  expect(rowText(row({ ...located, finding: 'GENERAL-2 src/__init__.py:8 error lost' }))).toBe('F2 GENERAL-2 `src/__init__.py:8` error lost')
-  expect(rowText(row({ ...located, rule: null, line: null, finding: 'src/__init__.py error lost' }))).toBe('F2 `src/__init__.py` error lost')
-  expect(rowText(row({ ...located, finding: 'error in `src/__init__.py:8`' }))).toBe('F2 error in `src/__init__.py:8`')
-  expect(rowText(row({ id: 'F3', finding: 'error lost' }))).toBe('F3 error lost')
 })

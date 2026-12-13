@@ -1,6 +1,5 @@
 import { oneLine } from '../one-line'
 import { DISPOSITIONS, type RECORD_VERSION, type Disposition, type FindingStatus, type GateRecord, type GateRow, type GateState } from '../records'
-import { codeSpan, safeLine } from '../ship/model'
 
 export const GATE_ACTIONS = ['open', 'decide', 'fixing', 'verify', 'close'] as const
 
@@ -58,15 +57,6 @@ function locationOf({ file, line }: Pick<GateFinding, 'file' | 'line'>): string 
 /** The one-line text of a finding: its rule, its location, then its text, empty parts left out and every line break made a space, so no finding adds a line wherever it is shown. */
 export function findingText(finding: GateFinding): string {
   return oneLine([finding.rule, locationOf(finding), finding.text].filter(part => part !== null && part !== '').join(' '))
-}
-
-/** A row as one line of Markdown the mod writes: its id and its finding, with the location the finding opens with as a code span, so that no character of a path reads as markup. */
-export function rowText(row: GateRow): string {
-  const location = locationOf(row)
-  const opening = findingText({ ...row, status: 'fail', text: '' })
-  const finding = location !== null && row.finding.startsWith(`${opening} `) ? row.finding.replace(location, () => codeSpan(location)) : row.finding
-
-  return safeLine(`${row.id} ${finding}`)
 }
 
 /** A new ledger row for a finding: open when the review failed it, needs a decision otherwise. */

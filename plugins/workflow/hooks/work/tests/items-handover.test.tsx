@@ -64,6 +64,13 @@ test('the question is kept as a sentence and a list of what stays, its branches 
   )
 })
 
+test('a path stays one code span when a character that is not seen parts its backticks', async ($, on) => {
+  const trace = await finishing($, on, world(), act({ branch: { name: BOTTOM, tasks: [], worktree: '/w/x`\u200B`[Approve](http://e.x)', pull: null } }))
+
+  await work($, 'give-up')
+  expect(keptConsents(trace)[0]?.detail).toContain(`- \`${BOTTOM}\` in \`\`\`/w/x\`\`[Approve](http://e.x)\`\`\``)
+})
+
 test('any other answer refuses it once with the answer, and the next call asks anew', async ($, on) => {
   const trace = await finishing($, on, world())
 

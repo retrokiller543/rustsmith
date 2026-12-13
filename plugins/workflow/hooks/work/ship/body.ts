@@ -71,13 +71,13 @@ function evidenceLines(tools: ToolRun[], results: ReviewResult[], isReviewCurren
 }
 
 function toolLine(tool: ToolRun): string {
-  const command = safeLine(tool.command ?? tool.name)
+  const command = codeSpan(tool.command ?? tool.name)
 
   if (tool.status === 'ran') {
-    return `- ${codeSpan(command)} — ran`
+    return `- ${command} — ran`
   }
 
-  return `- ${codeSpan(command)} — failed to run: ${bodyText(tool.text ?? 'no reason given')}`
+  return `- ${command} — failed to run: ${bodyText(tool.text ?? 'no reason given')}`
 }
 
 function reviewLines(results: ReviewResult[]): string[] {

@@ -9,11 +9,11 @@ import { gateRow } from './status-kit'
 import { slug } from '../view/inbox'
 
 test('a plan whose pull requests are all green is handed off with a summary of each, also when done again', async ($, on) => {
-  const row = { ...gateRow('F2', 'src/__a__.ts', 'deferred'), finding: 'GENERAL-1 src/__a__.ts:1 `retry` path untested', reason: 'covered by #31' }
+  const row = { ...gateRow('F2', 'src/a.ts', 'deferred'), finding: 'GENERAL-1 src/a.ts:1 the `retry` path is *untested*', reason: 'covered by #31' }
   const summary = lines(
     `- #11 \`${BOTTOM}\` https://github.com/team/app/pull/11`,
     '  - Holds: T1 Writer',
-    '  - Deferred: F2 GENERAL-1 `src/__a__.ts:1` `retry` path untested (covered by #31)',
+    '  - Deferred: F2 GENERAL-1 src/a.ts:1 the `retry` path is *untested* (covered by #31)',
     `- #12 \`${UPPER}\` https://github.com/team/app/pull/12`,
     '  - Holds: T2 Button',
   )

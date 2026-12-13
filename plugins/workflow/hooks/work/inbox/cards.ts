@@ -1,13 +1,14 @@
 import type { Option, Question } from '../../../types'
 import type { RememberedDecision } from '../decisions'
 import { sameAsBefore } from '../findings/similar'
-import { isSettled, rowText } from '../gate/model'
+import { isSettled } from '../gate/model'
 import { REVIEW_TASK } from '../items/checks'
 import type { Consent, ReadyPlan, WorkItem } from '../items/model'
 import { itemName } from '../items/model'
 import { oneLine, plain } from '../one-line'
 import { parsePlan, splitQuestion } from '../plan'
 import type { GateRecord, GateRow, ReviewResult } from '../records'
+import { safeLine } from '../ship/model'
 import type { Checkout } from '../state'
 import { briefOf, plural } from '../view/shared'
 import { cut } from '../watch/clean'
@@ -118,7 +119,7 @@ export function blockedCard(gate: GateRecord, branch: string): CardText {
     ...BARE,
     title: oneLine(`Gate blocked on ${branch}`),
     meta: open.length === 0 ? 'no row is left open' : `${plural(open.length, 'row')} left open`,
-    body: open.map(row => `- ${rowText(row)}`).join('\n'),
+    body: open.map(row => `- ${safeLine(`${row.id} ${row.finding}`)}`).join('\n'),
   }
 }
 

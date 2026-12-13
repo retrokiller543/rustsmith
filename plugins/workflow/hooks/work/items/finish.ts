@@ -3,7 +3,6 @@ import type { EngineInterface } from 'claude-code'
 import { messageOf } from '../errors'
 import { isReviewingIn } from '../findings/report'
 import { writtenGate } from '../gate/digest'
-import { rowText } from '../gate/model'
 import { refreshLocal } from '../local'
 import { runningIn } from '../runs'
 import { defaultBranchOf } from '../ship/facts'
@@ -103,7 +102,7 @@ function summaryOf(entry: BoardItem, { branch, pull }: Handed): string[] {
     pull?.facts.isConflicted === null && pull.facts.state !== 'merged' ? 'The forge does not say whether it conflicts with its base.' : null,
   ].filter(note => note !== null)
 
-  const rows = [`Holds: ${holds(entry, branch)}`, ...deferred.map(row => `Deferred: ${rowText(row)}${row.reason === '' ? '' : ` (${row.reason})`}`), ...notes]
+  const rows = [`Holds: ${holds(entry, branch)}`, ...deferred.map(row => `Deferred: ${row.id} ${row.finding}${row.reason === '' ? '' : ` (${row.reason})`}`), ...notes]
 
   return [`- ${safeLine(heading.filter(part => part !== '').join(' '))}`, ...rows.map(row => `  - ${safeLine(row)}`)]
 }

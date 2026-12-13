@@ -48,7 +48,7 @@ test('a gate that closes blocked puts one item under Notifications and notifies 
 
   expect(tab.titles).toEqual([BLOCKED])
   expect(tab.text).toContain('NOTIFICATIONS · 1')
-  expect(tab.text).toContain('- F1 GENERAL-2 `src/tz.rs:88` error from flush() discarded')
+  expect(tab.text).toContain('- F1 GENERAL-2 src/tz.rs:88 error from flush() discarded')
   expect(trace.notifications).toEqual([NOTICE])
 })
 
