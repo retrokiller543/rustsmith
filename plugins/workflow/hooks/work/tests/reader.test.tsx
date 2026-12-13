@@ -4,8 +4,8 @@ import { partsOf } from '../view/plan-text'
 import { slug } from '../view/inbox'
 import { ROOT } from './fixtures'
 import { everyKind, QUESTION_KEY, stateHolds } from './inbox-cards-kit'
-import { askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, mountReader, openInbox, requestHost, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
-import { PLAN } from './items-kit'
+import { askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, mountInbox, mountReader, openInbox, requestHost, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
+import { PLAN, readyKey } from './items-kit'
 import { planReader, sourceShown, tamper } from './reader-kit'
 import { sha256 } from './session-kit'
 
@@ -99,6 +99,7 @@ test('a plan is shown unfolded with its answers, its outline and what is known o
 test('a stored text that changed under the digest of the plan is not called the approved one', async ($, on) => {
   const { trace, ui } = await planReader($, on, PLAN)
 
+  expect(await shownText(ui)).toContain('exact text kept')
   tamper(trace, `${PLAN}more\n`)
   await ui.unmount()
   await (await openInbox($)).unmount()
@@ -109,8 +110,32 @@ test('a stored text that changed under the digest of the plan is not called the 
   expect(await shownText(reader)).toContain(`an approval is for another text, sha ${(await sha256(PLAN)).slice(0, 7)}`)
   expect(await shownText(reader)).toContain('This is not the text you would approve')
   expect(await shownText(reader)).not.toContain('approved = stored')
+  expect((await reader.find({ key: 'item' }))?.text).not.toContain('exact text kept')
   await reader.unmount()
 })
+
+for (const [name, size] of [['the docked tab', {}], ['a Reader in the dock', { requestId: 'workflow-reader' }], ['an inline Reader', { requestId: 'workflow-reader', placement: 'inline' }]] as const) {
+  test(`the card of ${name} does not call a stored text that changed the one to approve either`, async ($, on) => {
+    const planKey = await readyKey(PLAN)
+
+    stateHolds(on, 'expanded', [planKey])
+
+    const { trace, ui } = await planReader($, on, PLAN, { placement: 'dock', requestId: 'workflow-inbox', ...size })
+
+    expect(await shownText(ui)).toContain('This is the exact text you approve')
+    expect(await shownText(ui)).toContain('exact text kept')
+    tamper(trace, `${PLAN}more\n`)
+    await ui.unmount()
+    await (await openInbox($)).unmount()
+
+    const card = await mountInbox($, size)
+
+    expect(await markdown(card)).toEqual([`${PLAN}more\n`])
+    expect(await shownText(card)).toContain('This is not the text you would approve')
+    expect(await shownText(card)).not.toContain('exact text')
+    await card.unmount()
+  })
+}
 
 test('v shows the open item as it is stored and back, with the invisible characters named only there', async ($, on) => {
   const { ui: reader } = await askedTab($, on, [['Which zone?', { context: 'It **names**\u202e it.' }]], FULL)
@@ -205,6 +230,12 @@ test('an answer given in the Reader is the draft of the tab, and is sent from th
   await reader.press({ key: `choice-${first?.id}-1` })
   await reader.input({ key: `answer-${first?.id}`, text: 'shorter' })
   expect(await shownText(reader)).toContain('1/2')
+
+  const docked = await mountInbox($)
+
+  expect(await docked.find({ key: `undo-${first?.id}` })).toBeDefined()
+  expect(await shownText(docked)).toContain('1/2')
+  await docked.unmount()
   await reader.press({ key: 'send' })
   expect(trace.prompts).toHaveLength(1)
   expect(trace.prompts[0]).toContain('--zone')

@@ -2,11 +2,10 @@ import { expect, test } from 'claude-code/testing'
 
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { actionsOn } from '../inbox/pane'
-import type { ReadyPlan } from '../items/model'
 import { shownItems, slug } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
 import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
-import { focusSession, open as question, settled } from './focus-kit'
+import { focusSession, open as question, READY, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, moveRing, openCard, pick, requestHost, shownPart, shownText, THREE_PARTS } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
@@ -76,8 +75,7 @@ test('the ring goes to the title on j and k, to the field on n, and to the first
 
 test('opening a plan puts the ring on its Read button', async () => {
   const { $, rings } = focusSession()
-  const plan: ReadyPlan = { repo: ROOT, slug: 'csv', digest: 'abc', title: 'CSV export', detail: '', text: '# CSV' }
-  const [one] = shownItems([itemOf('Q1', { approves: plan })], [])
+  const [one] = shownItems([itemOf('Q1', { approves: READY })], [])
 
   actionsOn($, 'workflow-inbox', [one as Shown], one).open(one as Shown)
   await settled()

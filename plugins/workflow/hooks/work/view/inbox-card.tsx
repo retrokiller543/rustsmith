@@ -6,6 +6,7 @@ import { CHIP } from '../inbox/cards'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Unfolded } from '../inbox/expanded'
 import { type CardTone, card, chip, choiceButtons, placeLink, pullLink, shownLabel } from './card'
+import type { DrawnText } from './markdown'
 import { partsOf, revealed, shownLine } from './plan-text'
 import type { Elements } from './shared'
 
@@ -24,17 +25,14 @@ export type CardActions = {
 /** One item as it is drawn: its element id, the key of its card, which no other card has even when two items share theirs, and the answer drafted for it. */
 export type Shown = { item: InboxItem; id: string; card: string; draft: Draft | undefined }
 
-/** What the open item needs besides: what is unfolded, its texts as they are drawn, by id, the columns it has for them, and whether the pane is the Reader, which always shows the text of a plan. */
-export type Opened = { unfolded: Unfolded; texts: ReadonlyMap<string, RenderElement>; columns: number; isReading: boolean }
-
-/** A text to draw: the id its drawing is kept under, the text and the columns it is drawn in. */
-export type ItemText = { id: string; text: string; columns: number }
+/** What the open item needs besides: what is unfolded, its texts as they are drawn, by id, the columns it has for them, whether the pane is the Reader, which always shows the text of a plan, and whether an approval is for the stored text of a plan, which is false only once that was checked. */
+export type Opened = { unfolded: Unfolded; texts: ReadonlyMap<string, RenderElement>; columns: number; isReading: boolean; isExact: boolean }
 
 /** The part of a body that is shown: its text, where that starts in the body, its index and how many parts there are. */
 export type Part = { text: string; start: number; at: number; count: number }
 
-/** What the top of an item says besides: which of the items it is, empty when the pane does not say, and whether a list beside it holds the button that opens it. */
-export type HeadLook = { position: string; isListed: boolean }
+/** What the top of an item says besides: which of the items it is, empty when the pane does not say, whether a list beside it holds the button that opens it, and whether an approval is for the stored text. */
+export type HeadLook = { position: string; isListed: boolean; isExact: boolean }
 
 const CARD_CHROME = 4
 const BLANK_TITLE = '–'
@@ -87,12 +85,12 @@ export function partOf({ item, card: key }: Shown, { unfolded: { open, parts }, 
 }
 
 /** The details of an item's options that say something, as texts to draw. */
-export function detailTexts({ item, id }: Shown, columns: number): ItemText[] {
+export function detailTexts({ item, id }: Shown, columns: number): DrawnText[] {
   return item.options.map((option, index) => ({ id: `detail-${id}-${index}`, text: option.detail, columns })).filter(({ text }) => text !== '')
 }
 
 /** The texts of an open card to draw as Markdown: the shown part of its body, and the detail of each option. */
-export function textsOf(shown: Shown, opened: Omit<Opened, 'texts'>): ItemText[] {
+export function textsOf(shown: Shown, opened: Pick<Opened, 'unfolded' | 'columns' | 'isReading'>): DrawnText[] {
   const part = partOf(shown, opened)
   const body = part === null ? [] : [{ id: `body-${shown.id}`, text: part.text, columns: opened.columns }]
 
@@ -246,10 +244,10 @@ function closing({ Box, Button, Input }: Elements, shown: Shown, actions: CardAc
 }
 
 /** The top of an open item: its chip, place and position, its title, what it says of itself and its address. */
-export function itemHead(elements: Elements, shown: Shown, { position, isListed }: HeadLook, actions: CardActions) {
+export function itemHead(elements: Elements, shown: Shown, { position, isListed, isExact }: HeadLook, actions: CardActions) {
   const { Box, Text, Button } = elements
   const { item, id } = shown
-  const about = dimLine(item, true)
+  const about = dimLine({ ...item, isExact: item.isExact && isExact }, true)
   const hasChip = CHIP[item.kind] !== null
   const title = (
     <Box columnGap={1}>
@@ -304,8 +302,8 @@ export function openCard(elements: Elements, shown: Shown, opened: Opened, actio
     elements,
     { id, tone: TONE[item.kind], isFocused: true },
     <Box flexDirection="column">
-      {itemHead(elements, shown, { position: '', isListed: false }, actions)}
-      {part !== null && bodyBlock(elements, shown, part, opened.texts.get(`body-${id}`), true)}
+      {itemHead(elements, shown, { position: '', isListed: false, isExact: opened.isExact }, actions)}
+      {part !== null && bodyBlock(elements, shown, part, opened.texts.get(`body-${id}`), opened.isExact)}
       {itemAnswer(elements, shown, opened, actions)}
     </Box>,
   )

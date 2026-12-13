@@ -1,6 +1,7 @@
 import type { RenderElement } from 'claude-code'
 
-import type { ItemText, Shown } from './inbox-card'
+import type { Shown } from './inbox-card'
+import type { DrawnText } from './markdown'
 import { revealed } from './plan-text'
 import type { Elements } from './shared'
 
@@ -8,7 +9,7 @@ import type { Elements } from './shared'
 export type SourceActions = { source: (shown: Shown) => void }
 
 /** Each text as it is stored, in plain text and kept by its id: the counterpart of `prepareTexts`, and the one place where the characters that draw as nothing are named. */
-export function sourceTexts({ Text }: Elements, texts: readonly ItemText[]): ReadonlyMap<string, RenderElement> {
+export function sourceTexts({ Text }: Elements, texts: readonly DrawnText[]): ReadonlyMap<string, RenderElement> {
   return new Map(texts.map(({ id, text }) => [id, <Text key={`stored-${id}`}>{revealed(text)}</Text>]))
 }
 

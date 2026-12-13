@@ -1,26 +1,26 @@
 import { expect, test } from 'claude-code/testing'
 
-import { actionsOn } from '../inbox/pane'
-import type { ReadyPlan } from '../items/model'
+import { actionsOn, drawInboxPane } from '../inbox/pane'
+import type { NeedsYouPane } from '../panes'
 import { collectInbox } from '../inbox/collect'
 import { shownItems } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
 import { storedText } from '../view/reading'
-import { NO_FORGE, ROOT } from './fixtures'
-import { focusHooks, focusSession, idOf, keyOf, open as question, type Refusals, settled } from './focus-kit'
+import { type EngineSetup, failedNext } from './engine-kit'
+import { NO_FORGE, PANE, ROOT } from './fixtures'
+import { focusHooks, focusSession, idOf, keyOf, open as question, READY, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, FULL, hotkeys, listed, markdown, mountInbox, mountReader, moveRing, shownText } from './inbox-kit'
 
 const READER = 'workflow-reader'
 const INBOX = 'workflow-inbox'
 const START = { in: READER, to: 'start' }
-const PLAN: ReadyPlan = { repo: ROOT, slug: 'csv', digest: 'abc', title: 'CSV export', detail: '', text: '# CSV\n' }
 
 /** The controls of a pane on a question that is open and on a plan, over an engine that refuses what `refusals` says. */
-function controls(pane: string, refusals: Refusals = {}) {
+function controls(pane: NeedsYouPane, refusals: EngineSetup = {}) {
   const session = focusSession(['Q1', 'Q2'], { focus: keyOf('Q1') }, refusals)
   const [first, second] = collectInbox({ next: 3, open: [question('Q1'), question('Q2')] })
-  const shown = shownItems([first, { ...second, approves: PLAN, body: PLAN.text }] as Parameters<typeof shownItems>[0], [])
+  const shown = shownItems([first, { ...second, approves: READY, body: READY.text }] as Parameters<typeof shownItems>[0], [])
   const [asked, plan] = shown as [Shown, Shown]
 
   return { ...session, actions: actionsOn(session.$, pane, shown, asked), asked, plan }
@@ -31,7 +31,7 @@ test('Read opens the Reader as a full seat on the item, at its start', async () 
 
   actions.read(plan)
   await settled()
-  expect(opens).toEqual([READER])
+  expect(opens).toEqual([{ id: READER, title: 'Needs you', focus: true, placement: 'full', closeOnEscape: true }])
   expect(scrolls).toEqual([START])
   expect(held.focus).toBe(plan.card)
   expect(held.expanded).toBeUndefined()
@@ -51,7 +51,7 @@ test('a Reader that does not open says why, and the text of the plan unfolds in 
   actions.read(asked)
   await settled()
   expect(held.expanded).toEqual([plan.card])
-  expect(opens).toEqual([READER, READER, READER])
+  expect(opens.map(({ id }) => id)).toEqual([READER, READER, READER])
   expect(scrolls).toEqual([])
 })
 
@@ -61,7 +61,7 @@ test('a Reader in another seat that gets no full one gives way to the docked tab
   actions.read(plan)
   await settled()
   expect(toasts).toEqual(['The Reader was not opened: no window'])
-  expect(opens).toEqual([READER, INBOX])
+  expect(opens.map(({ id }) => id)).toEqual([READER, INBOX])
 })
 
 test('in the Reader another item, part or view is read from its start, with the ring on the title', async () => {
@@ -77,6 +77,14 @@ test('in the Reader another item, part or view is read from its start, with the 
   actions.choose(asked, '--tz')
   await settled()
   expect(scrolls).toEqual([])
+})
+
+test('n in the Reader puts the ring on the note of the open item', async () => {
+  const { actions, asked, rings } = controls(READER)
+
+  actions.write()
+  await settled()
+  expect(rings).toEqual([`answer-${asked.id}`])
 })
 
 test('the docked tab stays where it is when an item is opened or turned', async () => {
@@ -105,15 +113,15 @@ test('a heading is gone to in its part, and one the window does not reach says w
 })
 
 test('the ring opens the item it moves to in the Reader too, which starts at the top of it once', async () => {
-  const { moveTo, scrolls, writes } = focusSession()
+  const { focused, moveTo, scrolls } = focusSession()
 
   await moveTo(`open-${idOf('Q2')}`, READER)
   await moveTo(`jump-${idOf('Q2')}-3`, READER)
   await moveTo(`source-${idOf('Q2')}`, READER)
-  expect(writes).toEqual([keyOf('Q2')])
+  expect(focused()).toEqual([keyOf('Q2')])
   expect(scrolls).toEqual([START])
   await moveTo(`rendered-${idOf('Q1')}`, INBOX)
-  expect(writes).toEqual([keyOf('Q2'), keyOf('Q1')])
+  expect(focused()).toEqual([keyOf('Q2'), keyOf('Q1')])
   expect(scrolls).toEqual([START])
 })
 
@@ -130,16 +138,26 @@ for (const [what, message, told] of [['that failed', 'worker ended', 'worker end
     const { $, toasts } = focusSession()
     const { failed } = focusHooks()
     const handed: unknown[] = []
-    const next = (called: boolean) => Object.assign(async (e: unknown) => void handed.push(e), { error: { kind: 'throw', message, budget: 1 }, called })
 
-    await failed($, 'move', next(false))
-    await failed($, 'move', next(true))
+    await failed($, 'move', failedNext(handed, message, false))
+    await failed($, 'move', failedNext(handed, message, true))
     expect(toasts).toEqual([`The card could not be opened: ${told}`])
     expect(handed).toEqual(['move', 'move'])
   })
 }
 
-test('a Reader whose item is gone opens the first one left, from its start', async ($, on) => {
+for (const [what, focus, scrolled] of [['is gone goes to the start of the first one left', 'q:gone', [START]], ['is still there stays where it is', keyOf('Q1'), []]] as const) {
+  test(`a Reader whose item ${what}`, async () => {
+    const { $, held, scrolls } = focusSession(['Q1', 'Q2'], { focus })
+
+    await drawInboxPane($, { ...PANE, requestId: READER, props: { ...PANE.props, placement: 'full' } } as Parameters<typeof drawInboxPane>[1])
+    await settled()
+    expect(held.focus).toBe(keyOf('Q1'))
+    expect(scrolls).toEqual(scrolled)
+  })
+}
+
+test('a Reader whose item is gone opens the first one left', async ($, on) => {
   const store = stateHolds(on, 'focus', 'q:gone')
   const { ui: reader } = await askedFlags($, on, 2, FULL)
 
@@ -160,7 +178,7 @@ test('f opens the Reader from the docked tab, and where it does not open the tab
   await ui.unmount()
 })
 
-test('j, k and the note work in the Reader, whose hints are its own', async ($, on) => {
+test('j and k work in the Reader, whose hints are its own', async ($, on) => {
   const { ui: reader } = await askedFlags($, on, 2, FULL)
   const open = async () => (await reader.findAll({ type: 'Button' })).find(({ text }) => text.startsWith('▸ '))?.props.label
 
@@ -201,6 +219,6 @@ test('the item opened in the Reader is the one open on the tab', async ($, on) =
 })
 
 test('a stored text is called approved only while its digest is the one an approval is kept under', () => {
-  expect(storedText(PLAN, 'abc')).toEqual({ line: 'stored text · sha abc · 1 line · approved = stored', isApproved: true })
-  expect(storedText(PLAN, 'def')).toEqual({ line: 'stored text · sha def · 1 line · an approval is for another text, sha abc', isApproved: false })
+  expect(storedText(READY, 'abc')).toEqual({ line: 'stored text · sha abc · 1 line · approved = stored', isApproved: true })
+  expect(storedText(READY, 'def')).toEqual({ line: 'stored text · sha def · 1 line · an approval is for another text, sha abc', isApproved: false })
 })

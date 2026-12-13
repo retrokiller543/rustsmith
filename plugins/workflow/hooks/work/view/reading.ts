@@ -1,5 +1,6 @@
 import type { ReadyPlan } from '../items/model'
-import { type ItemText, type Part, type Shown, detailTexts } from './inbox-card'
+import { type Part, type Shown, detailTexts } from './inbox-card'
+import type { DrawnText } from './markdown'
 import { headingsOf, lineCount, sectionsOf } from './plan-text'
 import { plural } from './shared'
 
@@ -27,7 +28,7 @@ export function storedText({ text, digest: approved }: ReadyPlan, digest: string
 }
 
 /** The open item as the Reader shows it, with the texts to draw for it: a plan's part in a box from each heading of its outline on, any other text in one, and the details of the options. As Source a box leaves the line break out that the next box makes. */
-export function readingOf(shown: Shown, part: Part | null, { columns, isSource, stored }: { columns: number; isSource: boolean; stored: Stored | null }): { reading: Reading; texts: ItemText[] } {
+export function readingOf(shown: Shown, part: Part | null, { columns, isSource, stored }: { columns: number; isSource: boolean; stored: Stored | null }): { reading: Reading; texts: DrawnText[] } {
   const { item, id } = shown
   const headings = item.approves === undefined ? [] : headingsOf(item.body)
   const listed = headings.slice(0, MAX_HEADINGS)

@@ -1,11 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
+import { register } from '../register'
 import { openSeat } from '../seats'
 import { slug } from '../view/inbox'
+import { captured, failedNext } from './engine-kit'
 import { fakeHost, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { ask, mountInbox, openCard, openItem, titles } from './inbox-kit'
-import { seatSession } from './seats-kit'
+import { closeHooks, seatSession } from './seats-kit'
 import { runWork, startSession } from './session-kit'
 
 const READER = 'workflow-reader'
@@ -95,6 +97,24 @@ test('a Reader whose tab cannot be shown tells the person, and is closed all the
   expect(handed).toHaveLength(1)
   expect(toasts).toEqual(['The tab you came from could not be shown: no panes here'])
 })
+
+for (const [what, message, told] of [['that failed', 'worker ended', 'worker ended'], ['the engine stopped', undefined, 'it took too long']] as const) {
+  test(`a close hook ${what} tells the person, and the close goes on`, async () => {
+    const { $, toasts } = seatSession()
+    const { failed } = closeHooks()
+    const handed: unknown[] = []
+
+    await failed($, 'close', failedNext(handed, message, true))
+    expect(toasts).toEqual([`The tab you came from could not be shown: ${told}`])
+    expect(handed).toEqual(['close'])
+  })
+
+  test(`a \`/work\` ${what} says so`, async () => {
+    const { failed } = captured(on => register(on, undefined as never), 'command.run')
+
+    expect(await failed(seatSession().$, 'run', failedNext([], message, false))).toEqual({ text: `/work failed: ${told}` })
+  })
+}
 
 test('a seat is remembered only once the engine placed it', async () => {
   const placed = seatSession()

@@ -3,7 +3,7 @@ import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 import { messageOf, orTell } from '../errors'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
-import { INBOX_PANE, READER_PANE } from '../panes'
+import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
 import { sha256Hex } from '../records'
 import { openSeat } from '../seats'
 import { repaint } from '../state'
@@ -46,18 +46,18 @@ async function putAway($: EngineInterface, { item }: Shown) {
 }
 
 /** Moves the focus ring of a pane. It only follows what the person did, which stands without it, so a ring the engine does not move is no failure. */
-async function ringTo($: EngineInterface, pane: string, key: string) {
+async function ringTo($: EngineInterface, pane: NeedsYouPane, key: string) {
   await $.ui.focus({ requestId: pane, key }).catch(() => undefined)
 }
 
 /** Opens an item in a pane and puts the ring on an element of it. */
-async function openAt($: EngineInterface, pane: string, { card }: Shown, element: string) {
+async function openAt($: EngineInterface, pane: NeedsYouPane, { card }: Shown, element: string) {
   await orTell($, OPEN_FAILED, openIn($, pane, card))
   await ringTo($, pane, element)
 }
 
 /** Opens the Reader on an item, from the pane `pane`. When it does not open, the person is told why and is on the tab, which takes the place of a Reader that was open already, and the text of a plan unfolds in its card there, so that it can be read all the same. */
-async function readIn($: EngineInterface, pane: string, { item, card }: Shown) {
+async function readIn($: EngineInterface, pane: NeedsYouPane, { item, card }: Shown) {
   await orTell($, OPEN_FAILED, focusOn($, card))
 
   const refusal = await openSeat($, 'reader', INBOX_PANE).then(opened => (opened.isPlaced ? null : opened.reason), messageOf)
@@ -72,7 +72,7 @@ async function readIn($: EngineInterface, pane: string, { item, card }: Shown) {
 }
 
 /** Goes to a heading of the open item, in the part it is in; the window gets there once that part is drawn. Rejects with the engine's reason when it does not move. */
-async function jumpTo($: EngineInterface, pane: string, { card }: Shown, { part, key }: Goal) {
+async function jumpTo($: EngineInterface, pane: NeedsYouPane, { card }: Shown, { part, key }: Goal) {
   await turnTo($, card, part)
 
   const { deny } = await $.ui.scroll({ in: pane, to: { key }, block: 'start' })
@@ -94,7 +94,7 @@ function waitingFirst(shown: readonly Shown[]): string[] {
 }
 
 /** What the controls of a pane that draws Needs you do. Nothing waits for them, so each tells the person itself when it fails. In the Reader an item is opened to be read, so the ring stays on its title, and another text of it is read from its start. */
-export function actionsOn($: EngineInterface, pane: string, shown: readonly Shown[], opened: Shown | undefined): ReaderActions {
+export function actionsOn($: EngineInterface, pane: NeedsYouPane, shown: readonly Shown[], opened: Shown | undefined): ReaderActions {
   const onItem = (one: Shown, change: () => Promise<void>) => void changeItem($, one, change)
   const onText = (one: Shown, change: () => Promise<void>) => onItem(one, () => change().then(() => toStart($, pane)))
 
@@ -128,16 +128,17 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
   return item.approves === undefined ? null : storedText(item.approves, await sha256Hex(item.body))
 }
 
-/** What a pane that draws Needs you shows: the view of the tab but for its texts, and its items with the one that is open. */
-type Scene = { view: Omit<InboxView, 'texts'>; shown: readonly Shown[]; opened: Shown }
+/** What a pane that draws Needs you shows: the view of the tab but for the texts of the open item, and its items with the one that is open. */
+type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown }
 
-/** Draws the cards of the tab, with the texts of the open one. */
+/** Draws the cards of the tab, with the texts of the open one. The stored text of a plan is checked only while it is shown. */
 async function drawCards($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, actions: ReaderActions): Promise<RenderElement> {
   const elements = $.ui.resolve(e)
   const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
   const texts = await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const stored = partOf(opened, view) === null ? null : await storedOf(opened)
 
-  return drawInbox(elements, { ...view, texts }, actions)
+  return drawInbox(elements, { ...view, texts, isExact: stored?.isApproved ?? true }, actions)
 }
 
 /** Draws the Reader in a full seat, with the texts of the open item as Markdown or as they are stored. */
@@ -154,7 +155,8 @@ async function drawFull($: EngineInterface, e: RenderInput<'Pane'>, { view, show
 /** Draws Needs you in the docked pane or in the Reader: reads what waits and what is drafted, unfolded and in focus, and has the texts of the open item drawn, and only of that one. A Reader in another seat than the full one draws the cards of the tab. One whose item is gone goes to the start of the item that took its place. */
 export async function drawInboxPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const { bodyColumns: columns, isFocused: hasKeyboard, placement } = e.props
-  const isReading = e.requestId === READER_PANE
+  const pane = needsYouPane(e.requestId)
+  const isReading = pane === READER_PANE
   const book = await readQuestions($)
   const drafts = await readDrafts($)
 
@@ -166,12 +168,12 @@ export async function drawInboxPane($: EngineInterface, e: RenderInput<'Pane'>):
   const keys = waitingFirst(shown)
   const focus = await readFocus($, keys)
   const opened = openedItem(shown, focus)
-  const actions = actionsOn($, e.requestId, shown, opened)
+  const actions = actionsOn($, pane, shown, opened)
   const view = { items, drafts, focus, unfolded, columns, hasKeyboard, isReading, canSeatFull: !isReading || placement === 'dock' }
 
-  if (opened === undefined) return drawInbox($.ui.resolve(e), { ...view, texts: new Map() }, actions)
+  if (opened === undefined) return drawInbox($.ui.resolve(e), { ...view, texts: new Map(), isExact: true }, actions)
 
-  if (isReading && (await isFocusGone($, keys))) void orTell($, OPEN_FAILED, openIn($, e.requestId, opened.card))
+  if (isReading && (await isFocusGone($, keys))) void orTell($, OPEN_FAILED, openIn($, pane, opened.card))
 
   return isReading && placement === 'full' ? drawFull($, e, { view, shown, opened }, actions) : drawCards($, e, { view, shown, opened }, actions)
 }

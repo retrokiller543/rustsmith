@@ -18,7 +18,7 @@ export type InboxActions = CardActions & {
   discard: () => void
 }
 
-/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as they are drawn, the pane's columns, whether the pane has the keyboard, whether it is the Reader, and whether a full seat can be asked for from it. */
+/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as they are drawn, the pane's columns, whether the pane has the keyboard, whether it is the Reader, whether a full seat can be asked for from it, and whether an approval is for the stored text of the open plan. */
 export type InboxView = {
   items: readonly InboxItem[]
   drafts: readonly Draft[]
@@ -29,6 +29,7 @@ export type InboxView = {
   hasKeyboard: boolean
   isReading: boolean
   canSeatFull: boolean
+  isExact: boolean
 }
 
 /** A short FNV-1a hash, so keys that read the same once cut still differ. */
@@ -112,11 +113,11 @@ export function hintLine({ Box, Text, Button }: Elements, open: InboxItem, actio
  * answered one by one and sent as one message. The cards scroll; the bar that sends the answers
  * and the hint line stay below.
  */
-export function drawInbox(elements: Elements, { items, drafts, focus, unfolded, texts, columns, hasKeyboard, isReading, canSeatFull }: InboxView, actions: InboxActions) {
+export function drawInbox(elements: Elements, { items, drafts, focus, unfolded, texts, columns, hasKeyboard, isReading, canSeatFull, isExact }: InboxView, actions: InboxActions) {
   const { Box, Text, Button } = elements
   const shown = shownItems(items, drafts)
   const opened = openedItem(shown, focus)
-  const look = { unfolded, texts, columns: innerColumns(columns), isReading }
+  const look = { unfolded, texts, columns: innerColumns(columns), isReading, isExact }
 
   if (items.length === 0) return <Text dimColor>Nothing needs you right now.</Text>
 

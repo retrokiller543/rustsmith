@@ -16,7 +16,7 @@ type Drawer = Pick<EngineInterface, 'prismantis'>
 type Drawing = { surface: RenderSurface; elements: Elements }
 
 /** A text to draw: the id its drawing is kept under, the text and the columns it is drawn in. */
-type Text = { id: string; text: string; columns: number }
+export type DrawnText = { id: string; text: string; columns: number }
 
 const REFUSED = /(?![\t\n\r])[\p{Cc}\u{10EEEE}]/gu
 
@@ -31,7 +31,7 @@ async function drawnBy($: Drawer, surface: RenderSurface, text: string, columns:
 }
 
 /** Each text drawn as Markdown and kept by its id: by prismantis when it answers a tree, else by the engine's own `Markdown`. Prismantis gets the text as it is stored; the engine too, but for the characters it refuses. */
-export async function prepareTexts($: Drawer, { surface, elements }: Drawing, texts: readonly Text[]): Promise<ReadonlyMap<string, RenderElement>> {
+export async function prepareTexts($: Drawer, { surface, elements }: Drawing, texts: readonly DrawnText[]): Promise<ReadonlyMap<string, RenderElement>> {
   const drawn = await Promise.all(
     texts.map(async ({ id, text, columns }) => {
       const tree = await drawnBy($, surface, text, columns)

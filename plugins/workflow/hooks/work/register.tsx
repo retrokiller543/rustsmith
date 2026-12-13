@@ -1,7 +1,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { registerConfigHooks, registerConfigTool, startSetup, wakeSetup } from './config/register'
-import { messageOf } from './errors'
+import { messageOf, TOO_LONG } from './errors'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
@@ -106,7 +106,7 @@ export const register: Register = on => {
     for (const { id } of Object.values(TABS)) await $.ui.open({ id, title: titles[id] })
 
     return { text: await showSeat($, asked) }
-  }).catch(($, e, next) => next(e))
+  }).catch(($, e, next) => ({ text: `/${COMMAND} failed: ${next.error.message ?? TOO_LONG}` }))
 
   on('agent.spawn', async ($, e, next) => {
     const tier = tierOf(e.subagentType)

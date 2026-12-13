@@ -2,9 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, PaneCloseOrigin, PaneOpenArgs, UiOpenResult } from 'claude-code'
 
 import type { Seat } from '../../types'
-import { messageOf, orTell } from './errors'
-import { openingTitles, TABS, type Tab } from './pane-titles'
-import { INBOX_PANE, READER_PANE } from './panes'
+import { messageOf, orTell, TOO_LONG } from './errors'
+import { openingTitles, TAB_NAMES, TABS, type Tab } from './pane-titles'
+import { type DockedPane, INBOX_PANE, READER_PANE } from './panes'
 
 /** The word after the tab name that asks for a full seat. */
 const FULL = 'full'
@@ -27,11 +27,14 @@ export const COMMAND = 'work'
 /** The arguments of `/work` that name a seat, as the command's usage lists them. */
 export const SEAT_ARGUMENTS = `${FULL_TAB} ${FULL}`
 
+/** What the person is told when leaving the Reader did not bring them back to their tab. */
+const LEAVE_FAILED = 'The tab you came from could not be shown'
+
 /** What the person types to open the Reader. */
 export const READER_COMMAND = `/${COMMAND} ${SEAT_ARGUMENTS}`
 
 const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
-const seatFrom = atom({ plugin: 'workflow', key: 'seatFrom' } as const, INBOX_PANE)
+const seatFrom = atom({ plugin: 'workflow', key: 'seatFrom' } as const, INBOX_PANE as DockedPane)
 
 /** The seat a stored value names; the dock for one that is missing or that a later or earlier version of the mod wrote. */
 function seatOf(held: unknown): Seat {
@@ -54,22 +57,22 @@ async function readSeat($: EngineInterface): Promise<Seat> {
 }
 
 /** The docked tab a full seat goes back to; the Needs you tab for a stored value that names none. */
-async function readFrom($: EngineInterface): Promise<string> {
+async function readFrom($: EngineInterface): Promise<DockedPane> {
   return tabAt(await read($, seatFrom))?.id ?? INBOX_PANE
 }
 
 /** Keeps the seat the person is in, and for a full seat the docked tab it goes back to. */
-async function remember($: EngineInterface, now: Seat, from: string) {
+async function remember($: EngineInterface, now: Seat, from: DockedPane) {
   await update($, seat, () => now)
 
   if (now !== 'dock') await update($, seatFrom, () => from)
 }
 
 /** What to ask the engine to open for a seat: the docked tab with the keyboard, or the Reader as a full seat that Escape leaves. */
-async function askFor($: EngineInterface, to: Seat, from: string): Promise<PaneOpenArgs> {
+async function askFor($: EngineInterface, to: Seat, from: DockedPane): Promise<PaneOpenArgs> {
   if (to === 'dock') return { id: from, title: (await openingTitles($))[from], focus: true }
 
-  return { id: READER_PANE, title: tabAt(from)?.name ?? from, focus: true, placement: 'full', closeOnEscape: true }
+  return { id: READER_PANE, title: TAB_NAMES[from], focus: true, placement: 'full', closeOnEscape: true }
 }
 
 /** Closes the Reader that the engine did not place, which it keeps open and undrawn and would draw once the terminal widens; a close that fails is added to the reason rather than replacing it. */
@@ -83,7 +86,7 @@ async function withdrawn($: EngineInterface, reason: string): Promise<UiOpenResu
 }
 
 /** Opens a seat, from the docked tab `from`. The seat is kept only once the engine placed the pane, so a pane that was not placed leaves the seat where it was and, for the Reader, is closed; the answer says why not. */
-export async function openSeat($: EngineInterface, to: Seat, from: string): Promise<UiOpenResult> {
+export async function openSeat($: EngineInterface, to: Seat, from: DockedPane): Promise<UiOpenResult> {
   const opened = await $.ui.open(await askFor($, to, from))
 
   if (!opened.isPlaced) return to === 'reader' ? withdrawn($, opened.reason) : opened
@@ -136,13 +139,17 @@ async function leave($: EngineInterface, closedBy: PaneCloseOrigin['kind']) {
   if (closedBy === 'person' && (await $.ui.panes()).some(pane => pane.id === back)) await $.ui.open(await askFor($, 'dock', back))
 }
 
-/** When the Reader closes, the person goes back to the tab they came from. */
+/** When the Reader closes, the person goes back to the tab they came from. The pane is closed before that starts, so a failure is told whether or not the close went on, and the close stands. */
 export function registerSeatHooks(on: On) {
   on('ui.close', { id: READER_PANE }, async ($, e, next) => {
     const result = await next(e)
 
-    await orTell($, 'The tab you came from could not be shown', leave($, e.origin.kind))
+    await orTell($, LEAVE_FAILED, leave($, e.origin.kind))
 
     return result
-  }).catch(($, e, next) => next(e))
+  }).catch(($, e, next) => {
+    $.ui.toast(`${LEAVE_FAILED}: ${next.error.message ?? TOO_LONG}`)
+
+    return next(e)
+  })
 }

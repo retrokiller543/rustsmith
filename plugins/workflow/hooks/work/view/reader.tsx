@@ -146,7 +146,7 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
         {stored !== null && <Text dimColor={stored.isApproved} color={stored.isApproved ? undefined : 'error'}>{stored.line}</Text>}
       </Box>
       {outlineOf(elements, opened, reading, actions)}
-      {part !== null && bodyBlock(elements, opened, part, text, stored?.isApproved ?? true)}
+      {part !== null && bodyBlock(elements, opened, part, text, look.isExact)}
       {isSource && hasNoText && <Text dimColor>There is no text besides the title.</Text>}
       {itemAnswer(elements, opened, look, actions)}
     </Box>
@@ -162,7 +162,7 @@ export function drawReader(elements: Elements, { shown, opened, unfolded, texts,
   const { Box, Text } = elements
   const hasList = columns >= LIST_FROM
   const at = shown.indexOf(opened)
-  const look = { unfolded, texts, columns: itemColumns(columns), isReading: true }
+  const look = { unfolded, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }
 
   return (
     <Box flexDirection="column">
@@ -170,7 +170,7 @@ export function drawReader(elements: Elements, { shown, opened, unfolded, texts,
       <Box key="items" flexDirection="column" overflowY="scroll">
         <Box>
           {hasList && itemList(elements, shown, opened, scroll, actions)}
-          {openItem(elements, opened, look, reading, { position: hasList ? `${at + 1} of ${shown.length}` : '', isListed: hasList }, actions)}
+          {openItem(elements, opened, look, reading, { position: hasList ? `${at + 1} of ${shown.length}` : '', isListed: hasList, isExact: look.isExact }, actions)}
         </Box>
       </Box>
       {sendBar(elements, shown, actions)}

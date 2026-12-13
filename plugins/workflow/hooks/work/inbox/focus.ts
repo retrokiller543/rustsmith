@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { orTell, TOO_LONG } from '../errors'
-import { INBOX_PANE, READER_PANE } from '../panes'
+import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
 import { cardKeys, elementIds } from '../view/inbox'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
@@ -47,12 +47,12 @@ export async function focusOn($: EngineInterface, key: string): Promise<boolean>
 }
 
 /** Goes to the start of what the Reader scrolls; the docked tab, which scrolls all its cards as one, stays where it is. The window only follows what was opened, which stands without it, so one that does not move is no failure. */
-export async function toStart($: EngineInterface, pane: string) {
+export async function toStart($: EngineInterface, pane: NeedsYouPane) {
   if (pane === READER_PANE) await $.ui.scroll({ in: pane, to: 'start' }).catch(() => undefined)
 }
 
 /** Opens the card with this key in a pane: the focus moves there, and a Reader that showed another item goes to the start of this one. */
-export async function openIn($: EngineInterface, pane: string, key: string) {
+export async function openIn($: EngineInterface, pane: NeedsYouPane, key: string) {
   if (await focusOn($, key)) await toStart($, pane)
 }
 
@@ -88,7 +88,7 @@ export function itemOfElement(element: string, ids: readonly string[]): string |
 }
 
 /** Opens the card of the item an element of a pane belongs to; an element of none leaves the focus where it is. */
-async function follow($: EngineInterface, pane: string, element: string) {
+async function follow($: EngineInterface, pane: NeedsYouPane, element: string) {
   const items = collectInbox(await readQuestions($))
   const ids = elementIds(items)
   const id = itemOfElement(element, ids)
@@ -100,7 +100,7 @@ async function follow($: EngineInterface, pane: string, element: string) {
 /** Follows the focus ring of the panes that draw Needs you: the item an element belongs to gets the focus, by the key of its card. The ring moves whatever becomes of that, and a failure is told to the person. */
 export function registerFocusHooks(on: On) {
   on('ui.focus', { requestId: [INBOX_PANE, READER_PANE] }, async ($, e, next) => {
-    if (e.element !== undefined) await orTell($, OPEN_FAILED, follow($, e.requestId, e.element))
+    if (e.element !== undefined) await orTell($, OPEN_FAILED, follow($, needsYouPane(e.requestId), e.element))
 
     return next(e)
   }).catch(($, e, next) => {
