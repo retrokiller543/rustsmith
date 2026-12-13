@@ -35,7 +35,9 @@ export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Su
  * when there is none. `options` are the answers offered, the agent's or the mod's own, of which the
  * label is what is sent and recorded. `isExact` says the answer is about exactly the words of
  * `body`, as an approval is. `place` is the place in a file and `url` the web address it is about,
- * each null when there is none.
+ * each null when there is none. `fix` is the unified-diff hunk a review gave for the finding, as
+ * stored, empty when there is none, and `isStale` says the review it comes from is stale, so
+ * the lines it names may have moved.
  */
 export type InboxItem = {
   key: string
@@ -48,6 +50,8 @@ export type InboxItem = {
   isExact: boolean
   place: Place | null
   url: string | null
+  fix: string
+  isStale: boolean
   isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string

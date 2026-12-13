@@ -1,7 +1,7 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
-import { findingText, where } from '../gate/model'
-import type { ResultStatus, ReviewResult } from '../records'
+import { findingText, sameFinding, where } from '../gate/model'
+import type { GateRow, ResultStatus, ReviewResult } from '../records'
 import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
 
 /** How a verification tool fared: it ran, it could not run, or the project has none. */
@@ -10,8 +10,11 @@ export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
 /** One verification tool of a review, as `review.json` lists it. */
 export type ToolRun = { name: string; command: string | null; status: ToolStatus; text: string | null }
 
-/** One call of `report_findings`: the lines it reports, the tools it ran, and which worktree it is about. */
-export type Report = { results: ReviewResult[]; tools: ToolRun[]; worktree: string | null; scope: string | null }
+/**
+ * One call of `report_findings`: the lines it reports, the tools it ran, and which worktree it is
+ * about. `longFixes` names the findings whose fix was left out for its length.
+ */
+export type Report = { results: ReviewResult[]; tools: ToolRun[]; worktree: string | null; scope: string | null; longFixes: string[] }
 
 /** `review.json` as the mod writes it. */
 export type ReviewFile = {
@@ -28,6 +31,10 @@ export type ReviewFile = {
 
 const TOOL_STATUSES: readonly ToolStatus[] = ['ran', 'failed-to-run', 'absent']
 const DEFAULT_SCOPE = 'working tree'
+
+/** The most lines a fix may have; a longer one is left out, as is one over `MAX_FIX_CHARACTERS`. */
+export const MAX_FIX_LINES = 20
+const MAX_FIX_CHARACTERS = 4000
 
 /** What the `report_findings` tool takes. */
 export const REPORT_SCHEMA = {
@@ -48,6 +55,7 @@ export const REPORT_SCHEMA = {
             description: 'One line, at most 60 characters: the problem alone, no fix and no reasoning, e.g. "question text written to the file unescaped"',
           },
           text: { type: 'string', description: 'For fail: what is wrong and the concrete fix. For manual: the question a person must decide' },
+          fix: { type: 'string', description: `Optional: the fix as one unified-diff hunk of at most ${MAX_FIX_LINES} lines; a longer one is left out` },
           by: { type: 'string', description: 'Only for tool findings: tool:<name>' },
         },
         required: ['id', 'status'],
@@ -87,20 +95,32 @@ function readTool(raw: unknown): ToolRun | null {
   }
 }
 
-/** Reads the tool's input; each finding without its own `by` is credited to `by`. */
+/** Whether a fix is longer than a card shows: over `MAX_FIX_LINES` lines or `MAX_FIX_CHARACTERS` characters. */
+function isTooLong({ fix }: Pick<ReviewResult, 'fix'>): boolean {
+  return fix.length > MAX_FIX_CHARACTERS || fix.replace(/\n$/, '').split('\n').length > MAX_FIX_LINES
+}
+
+/** Reads the tool's input; each finding without its own `by` is credited to `by`, and a fix that is too long is left out and named in `longFixes`. */
 export function readReport(input: Record<string, unknown>, by: string): Report {
   const findings = Array.isArray(input.findings) ? input.findings : []
-  const results = findings
+  const read = findings
     .map(readResult)
     .filter(result => result !== null)
     .map(result => (result.by === '' ? { ...result, by } : result))
+  const results = read.map(result => (isTooLong(result) ? { ...result, fix: '' } : result))
 
   return {
     results,
+    longFixes: read.filter(isTooLong).map(result => `${result.id}${where(result)}`),
     tools: Array.isArray(input.tools) ? input.tools.map(readTool).filter(tool => tool !== null) : [],
     worktree: typeof input.worktree === 'string' && input.worktree !== '' ? input.worktree : null,
     scope: typeof input.scope === 'string' && input.scope !== '' ? input.scope : null,
   }
+}
+
+/** The fix a review gave for a gate row's finding, found through `sameFinding`; empty when none did. */
+export function fixFor(row: Pick<GateRow, 'rule' | 'file'>, results: readonly ReviewResult[]): string {
+  return row.rule === null ? '' : (results.find(result => sameFinding(row, result.id, result.file) && result.fix !== '')?.fix ?? '')
 }
 
 /** Whether the person answered this manual finding: a decision of its rule and file whose question is the finding's text or its whole one-line finding. */

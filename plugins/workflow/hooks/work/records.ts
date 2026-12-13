@@ -8,7 +8,7 @@ import { untrackedFreshness } from './untracked'
 /** How one rule or tool finding of a review came out. */
 export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked' | 'not-applicable'
 
-/** One line of a review: a rule or tool finding and where it points. */
+/** One line of a review: a rule or tool finding and where it points. `fix` is the unified-diff hunk that mends it, empty when there is none; a `review.json` written before it existed reads as empty. */
 export type ReviewResult = {
   id: string
   by: string
@@ -17,6 +17,7 @@ export type ReviewResult = {
   line: number | null
   summary: string
   text: string
+  fix: string
 }
 
 /** The last `workflow:review` of a worktree, as `review.json` records it. */
@@ -124,6 +125,7 @@ export function readResult(raw: unknown): ReviewResult | null {
     line: Number.isInteger(raw.line) ? (raw.line as number) : null,
     summary: text(raw.summary),
     text: text(raw.text),
+    fix: text(raw.fix),
   }
 }
 

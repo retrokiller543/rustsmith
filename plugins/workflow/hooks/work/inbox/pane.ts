@@ -1,12 +1,15 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import { messageOf, orTell } from '../errors'
+import { excerptOf } from '../findings/excerpt'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
 import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
 import { sha256Hex } from '../records'
 import { openSeat, placed } from '../seats'
 import { repaint } from '../state'
+import { codeId, findingCode } from '../view/finding-code'
+import type { Elements } from '../view/shared'
 import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox'
 import { type Shown, firstControl, innerColumns, partOf, textsOf } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
@@ -131,11 +134,20 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
 /** What a pane that draws Needs you shows: the view of the tab but for the texts of the open item, and its items with the one that is open. */
 type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown }
 
+/** The texts of the open item, with its finding's code when it has one: its fix, or else the lines around its place, read now from the worktree. */
+async function withCode($: EngineInterface, elements: Elements, { item, id }: Shown, texts: ReadonlyMap<string, RenderElement>): Promise<ReadonlyMap<string, RenderElement>> {
+  const { place } = item
+  const excerpt = item.fix === '' && place !== null && place.line !== null ? await excerptOf($, place.worktree, place.file, place.line) : null
+  const code = findingCode(elements, item, excerpt)
+
+  return code === null ? texts : new Map([...texts, [codeId(id), code]])
+}
+
 /** Draws the cards of the tab, with the texts of the open one. The stored text of an open plan is checked while it is folded too, since the card offers the approval of it all the same. */
 async function drawCards($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, actions: ReaderActions): Promise<RenderElement> {
   const elements = $.ui.resolve(e)
   const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
-  const texts = await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const texts = await withCode($, elements, opened, await prepareTexts($, { surface: e.surface, elements }, wanted))
   const stored = await storedOf(opened)
 
   return drawInbox(elements, { ...view, texts, isExact: stored?.isApproved ?? true }, actions)
@@ -147,7 +159,8 @@ async function drawFull($: EngineInterface, e: RenderInput<'Pane'>, { view, show
   const isSource = (await readSource($)).includes(opened.card)
   const look = { columns: itemColumns(view.columns), isSource, stored: await storedOf(opened) }
   const { reading, texts: wanted } = readingOf(opened, partOf(opened, view), look)
-  const texts = isSource ? sourceTexts(elements, wanted) : await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const drawn = isSource ? sourceTexts(elements, wanted) : await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const texts = await withCode($, elements, opened, drawn)
 
   return drawReader(elements, { ...view, shown, opened, texts, reading, scroll: e.props.scroll }, actions)
 }

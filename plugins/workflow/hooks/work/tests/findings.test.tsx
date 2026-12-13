@@ -257,7 +257,7 @@ test('a recorded report is answered as done, with a note, when the board cannot 
 
 test('a review of version 1 is read, and merging into it writes version 2', () => {
   const old = { version: 1, branch: 'b', head: 'h', fingerprint: 'f', at: 'then', scope: 'working tree', verdict: 'clear', results: [], tools: [] }
-  const merged = mergeReview(readReviewFile(old), { results: [], tools: [], worktree: null, scope: null }, { head: 'h', fingerprint: 'f', branch: 'b', at: 'now' }, [])
+  const merged = mergeReview(readReviewFile(old), { results: [], tools: [], worktree: null, scope: null, longFixes: [] }, { head: 'h', fingerprint: 'f', branch: 'b', at: 'now' }, [])
 
   expect(readReviewFile(old)).not.toBeNull()
   expect(readReviewFile({ ...old, version: 3 })).toBeNull()
@@ -275,4 +275,47 @@ test('an answer to one finding of a rule and file does not clear another finding
 
   expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').verdict).toBe('failing')
   expect(reported.result).toContain('admin delete route has no role check')
+})
+
+const HUNK = '@@ -88 +88 @@\n-flush()\n+flush()?'
+
+test('a fix is kept in review.json beside its finding, and one without a fix reads as empty', async ($, on) => {
+  const trace = host(on)
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  await report($, { findings: [{ id: 'GENERAL-2', status: 'fail', file: 'src/tz.rs', line: 88, text: 'dropped', fix: HUNK }, { id: 'GENERAL-13', status: 'pass' }] })
+
+  const stored = JSON.parse(trace.files.get(REVIEW) ?? '{}')
+
+  expect(stored.version).toBe(2)
+  expect(stored.results.map((result: { fix: string }) => result.fix)).toEqual([HUNK, ''])
+  expect(readReviewFile({ ...stored, results: [{ id: 'GENERAL-2', status: 'fail', text: 'old' }] })?.results[0]?.fix).toBe('')
+})
+
+test('a fix of more than 20 lines is left out and the reply names the finding', async ($, on) => {
+  const trace = host(on)
+  const long = Array.from({ length: 21 }, (_, index) => `+line ${index}`).join('\n')
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+
+  const reported = await report($, { findings: [{ id: 'GENERAL-2', status: 'fail', file: 'src/tz.rs', line: 88, text: 'dropped', fix: long }] })
+
+  expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').results[0].fix).toBe('')
+  expect(reported.result).toContain('The fix of GENERAL-2 src/tz.rs:88 was left out for its length: report one unified-diff hunk of at most 20 lines.')
+})
+
+test('a fix of exactly 20 lines is kept, and a reviewer is told of the one left out', async ($, on) => {
+  const trace = host(on)
+  const twenty = Array.from({ length: 20 }, (_, index) => `+line ${index}`).join('\n')
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  await spawnReviewer($)
+
+  const reported = await report($, { findings: [{ id: 'GENERAL-2', status: 'fail', file: 'a.rs', line: 1, text: 'x', fix: twenty }, { id: 'GENERAL-4', status: 'fail', file: 'b.rs', line: 2, text: 'y', fix: `${twenty}\n+one more` }] }, 'a1')
+
+  expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').results.map((result: { fix: string }) => result.fix)).toEqual([twenty, ''])
+  expect(reported.result).toContain('The fix of GENERAL-4 b.rs:2 was left out for its length')
 })

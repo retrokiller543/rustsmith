@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { fixFor } from '../findings/model'
 import { findingText, newRow } from '../gate/model'
 import { parseGate, parseReview } from '../records'
 import { finding } from './gate-kit'
@@ -84,4 +85,16 @@ test('a row left open and a result that does not apply read back as written', ()
 
   expect(gate?.rows[0]).toMatchObject({ id: 'F1', status: 'fail', disposition: 'open' })
   expect(review?.results[0]).toMatchObject({ id: 'GENERAL-2', status: 'not-applicable' })
+})
+
+test('a gate row finds the fix of the review line of its rule and file, and none for another file or without a rule', () => {
+  const results = [
+    { id: 'GENERAL-2', by: 'r', status: 'fail' as const, file: 'src/a.rs', line: 3, summary: '', text: '', fix: '' },
+    { id: 'GENERAL-2', by: 'r', status: 'fail' as const, file: 'src/a.rs', line: 9, summary: '', text: '', fix: '@@ -9 +9 @@\n-a\n+b' },
+    { id: 'GENERAL-2', by: 'r', status: 'fail' as const, file: 'src/b.rs', line: 1, summary: '', text: '', fix: '@@ -1 +1 @@\n-c\n+d' },
+  ]
+
+  expect(fixFor({ rule: 'GENERAL-2', file: 'src/a.rs' }, results)).toBe('@@ -9 +9 @@\n-a\n+b')
+  expect(fixFor({ rule: 'GENERAL-2', file: 'src/c.rs' }, results)).toBe('')
+  expect(fixFor({ rule: null, file: 'src/a.rs' }, results)).toBe('')
 })
