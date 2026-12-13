@@ -2,8 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
-import { gateText, keptGate } from './gate-kit'
-import { ask, manualKey, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { seededGate, WAITING } from './gate-kit'
+import { ask, manualKey, markdown, openInbox, pick, request, shownText, titles, write } from './inbox-kit'
+import { DECISIONS, manualReview, RECORDS } from './remembered-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -20,36 +21,23 @@ const PLAN = [
   '',
   '- [ ] **T1 — parse offsets**',
 ].join('\n')
-const RECORDS = `${TREE}/.tasks/feat+42-tz`
-const REVIEW = {
-  version: 1,
-  head: 'abc',
-  fingerprint: 'f',
-  at: '2026-12-10T16:40:00Z',
-  scope: 'working tree',
-  verdict: 'failing',
-  results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', text: 'decide whether the retry path needs a test' }],
-}
-const WATCH = {
-  pulls: [{ number: 12, branch: BRANCH, worktree: TREE }],
-  handledThrough: 0,
-  pending: [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename to parse_offset', draft: 'Renamed in the next push.' }],
-}
+const FINDING = 'decide whether the retry path needs a test'
+const HELD = { number: 12, id: 'inline:9', kind: 'reply', summary: 'rename to parse_offset', draft: 'Renamed in the next push.' }
 
 /** A host with a plan question, a watch draft, a manual review line and a gate the gate tool wrote; `files` adds to its files. */
 async function host(files: Record<string, string> = {}) {
-  const gate = gateText([{ id: 'F1', finding: 'GENERAL-4 unwrap in parse', disposition: 'needs-decision', verification: null }])
+  const gate = await seededGate([{ ...WAITING, id: 'F1', finding: 'GENERAL-4 unwrap in parse' }])
 
   return {
     commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
     files: {
-      [`${RECORDS}/review.json`]: JSON.stringify(REVIEW),
-      [`${RECORDS}/gate.json`]: gate,
-      [REQUEST]: JSON.stringify(WATCH),
+      ...gate.files,
+      [`${RECORDS}/review.json`]: JSON.stringify(manualReview(FINDING)),
+      [REQUEST]: request([], [HELD]),
       ...files,
     },
-    store: await keptGate(gate),
+    store: gate.store,
   }
 }
 
@@ -71,9 +59,8 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
   await ui.unmount()
 })
 
-const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', 'decide whether the retry path needs a test')
+const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', FINDING)
 const GATE_ROW = `g:${TREE}:gate:F1:GENERAL-4 unwrap in parse`
-const DECISIONS = `${RECORDS}/decisions.json`
 
 test('answers are drafted per item and sent together as one message', async ($, on) => {
   const trace = fakeHost(on, await host())

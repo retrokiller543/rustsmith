@@ -7,7 +7,7 @@ import { formatQuestion, readEntries } from '../inbox/store'
 import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { slug } from '../view/inbox'
-import { ask, close, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { ask, askedTab, close, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
 import { askedInFile, multiPicked, QUESTIONS, HOST, questionWith } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
@@ -252,12 +252,8 @@ test('stored drafts keep valid picks and drop malformed ones', () => {
 
 test('the open card names the recommended option and draws the detail of each, so a label cut to fit is read in full', async ($, on) => {
   const long = `${'w'.repeat(70)}`
-
-  fakeHost(on, HOST)
-  await startSession($)
-  await ask($, 'Which?', { context: 'Pick one.', options: [{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain'] })
-
-  const ui = await openInbox($)
+  const options = [{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain']
+  const { ui } = await askedTab($, on, [['Which?', { context: 'Pick one.', options }]], { host: HOST })
   const drawn = await markdown(ui)
 
   expect(drawn).toEqual(['Pick one.', 'line one\nline two', long])
@@ -266,11 +262,7 @@ test('the open card names the recommended option and draws the detail of each, s
 })
 
 test('a question without option details or a recommendation shows its context and nothing more', async ($, on) => {
-  fakeHost(on, HOST)
-  await startSession($)
-  await ask($, 'Which?', { context: 'Pick one.', options: ['a', 'b'] })
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [['Which?', { context: 'Pick one.', options: ['a', 'b'] }]], { host: HOST })
 
   expect(await markdown(ui)).toEqual(['Pick one.'])
   expect(await shownText(ui)).not.toContain('Recommended')

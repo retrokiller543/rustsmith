@@ -4,7 +4,7 @@ import { reviewsKey } from '../items/review'
 import { draftPath } from '../tasks/plan-path'
 import { COMMON_DIR_REPLY, fakeHost, lines, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { entry, LIST, listing } from './git-kit'
-import { openInbox, pick } from './inbox-kit'
+import { sendPick } from './inbox-kit'
 import { sha256, startSession } from './session-kit'
 
 export const SLUG = '2026-12-12-export'
@@ -92,11 +92,7 @@ export async function show($: TestEngine) {
 
 /** Answers the plan's item in the tab with the option at `index` (0 approves) and sends it. */
 export async function answer($: TestEngine, index: number) {
-  const ui = await openInbox($)
-
-  await pick(ui, await readyKey(), index)
-  await ui.press({ key: 'send' })
-  await ui.unmount()
+  await sendPick($, await readyKey(), index)
 }
 
 /** The work items the registry holds. */

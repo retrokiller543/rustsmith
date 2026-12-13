@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { act, bothBranches, CORE, finishing, LATER, left, merge, passed, stageNow, UI, world } from './finish-kit'
 import { lines } from './fixtures'
-import { shownText, titles, openInbox } from './inbox-kit'
+import { seenStore } from './inbox-cards-kit'
+import { openInbox, shownText, shownTitles, titles } from './inbox-kit'
 import { BOTTOM, FOLDER, registered, SLUG, UPPER, work } from './items-kit'
 import { gate } from './registered-kit'
 import { gateRow } from './status-kit'
@@ -28,14 +29,7 @@ test('a plan whose pull requests are all green is handed off with a summary of e
 })
 
 test('the summary is one notification the person puts away with Seen, and the agent is told nothing', async ($, on) => {
-  let kept: unknown = null
-
-  on('state.set', { key: 'seen' }, (_, e, next) => {
-    kept = e.value
-
-    return next(e)
-  })
-
+  const store = seenStore(on)
   const trace = await finishing($, on, world())
 
   await work($, 'handoff')
@@ -50,12 +44,9 @@ test('the summary is one notification the person puts away with Seen, and the ag
   await ui.press({ key: `seen-${slug(`h:plan:${SLUG}:${new Date(1_000).toISOString()}`)}` })
   await ui.unmount()
 
-  const again = await openInbox($)
-
-  expect(await titles(again)).toEqual([])
-  expect(kept).toEqual({ version: 1, keys: [`h:plan:${SLUG}:${new Date(1_000).toISOString()}`] })
+  expect(await shownTitles($)).toEqual([])
+  expect(store.kept).toEqual({ version: 1, keys: [`h:plan:${SLUG}:${new Date(1_000).toISOString()}`] })
   expect(trace.prompts).toEqual([])
-  await again.unmount()
 })
 
 test('a plan is not handed off while a pull request is red, and each one that is gets its reason', async ($, on) => {

@@ -5,7 +5,7 @@ import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
 import { act, bothBranches, consent, finishing, keptConsents, left, sessionFile, SESSIONS, TICKED, world, type World } from './finish-kit'
 import { lines, ROOT, type Reply, type TestEngine, type TestOn } from './fixtures'
-import { openInbox, shownText, titles } from './inbox-kit'
+import { openInbox, shownText, shownTitles, titles } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, planItem, registered, SLUG, unset, UPPER, work } from './items-kit'
 import { UPPER_FOLDER } from './registered-kit'
 
@@ -120,11 +120,7 @@ test('an approval to give up work does not count once its branch got another goa
 
   expect(await work($, 'give-up')).toContain('Only the person can allow this')
   expect(registered(trace)).toMatchObject([{ goal: 'Payment rewrite' }])
-
-  const ui = await openInbox($)
-
-  expect(await titles(ui)).toEqual(['Give up "Payment rewrite"?'])
-  await ui.unmount()
+  expect(await shownTitles($)).toEqual(['Give up "Payment rewrite"?'])
 })
 
 test('a question left unanswered goes when its branch is started with another goal', async ($, on) => {
@@ -134,11 +130,7 @@ test('a question left unanswered goes when its branch is started with another go
   expect(keptConsents(trace)).toHaveLength(1)
   await work($, 'start', { goal: 'Payment rewrite', branch: BOTTOM, base: 'main' })
   expect(keptConsents(trace)).toEqual([])
-
-  const ui = await openInbox($)
-
-  expect(await titles(ui)).toEqual([])
-  await ui.unmount()
+  expect(await shownTitles($)).toEqual([])
 })
 
 test('an approval to give up a plan does not count once a handoff added its pull requests to what the person would be shown', async ($, on) => {

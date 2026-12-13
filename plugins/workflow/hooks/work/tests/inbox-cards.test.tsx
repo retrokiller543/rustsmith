@@ -2,18 +2,22 @@ import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
 import { CONSENT_DETAIL, CONSENT_KEY, CONTEXT, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD_DRAFT, HELD_KEY, MANUAL_KEY, PLAN_QUESTION_KEY, QUESTION_KEY } from './inbox-cards-kit'
-import { headings, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
+import { cards, fields, headings, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
 import { PLAN } from './items-kit'
+import { links } from './session-kit'
 
 /** The buttons that have a hotkey, as `key: label`. */
 async function hotkeys(ui: InboxUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
 }
 
+/** The word and the colour of each chip, in order. */
+async function chips(ui: InboxUi) {
+  return (await ui.findAll({ type: 'Text', text: /^ [A-Z ]+ $/ })).map(text => ({ word: text.text.trim(), color: text.props.color }))
+}
+
 test('one item of every kind stands in its section under its chip, and only the first is open', async ($, on) => {
   const { ui } = await everyKind($, on)
-  const chips = (await ui.findAll({ type: 'Text', text: /^ [A-Z ]+ $/ })).map(text => text.text.trim())
-  const borders = (await ui.findAll({ type: 'Box' })).filter(box => box.key?.startsWith('card-')).map(box => box.props.borderStyle)
 
   expect(await headings(ui)).toEqual(['DECISIONS · 5', 'QUESTIONS · 2', 'NOTIFICATIONS · 3'])
   expect(await titles(ui)).toEqual([
@@ -28,17 +32,16 @@ test('one item of every kind stands in its section under its chip, and only the 
     'Ready for your review: 2026-12-01-old',
     '#12 fix: typo fixed',
   ])
-  expect(chips).toEqual(['PLAN APPROVAL', 'CONSENT', 'HELD', 'GATE', 'REVIEW', 'BLOCKED', 'READY', 'DONE'])
-  expect(borders).toEqual(['bold', ...Array<string>(9).fill('round')])
-  expect(await ui.findAll({ type: 'Input' })).toHaveLength(1)
+  expect((await chips(ui)).map(chip => chip.word)).toEqual(['PLAN APPROVAL', 'CONSENT', 'HELD', 'GATE', 'REVIEW', 'BLOCKED', 'READY', 'DONE'])
+  expect((await cards(ui)).map(card => card.border)).toEqual(['bold', ...Array<string>(9).fill('round')])
+  expect(await fields(ui)).toHaveLength(1)
   await ui.unmount()
 })
 
 test('a plan that waits for approval has a chip in a colour and with words no other kind has', async ($, on) => {
   const { ui } = await everyKind($, on)
-  const chips = (await ui.findAll({ type: 'Text', text: /^ [A-Z ]+ $/ })).map(text => ({ word: text.text.trim(), color: text.props.color }))
 
-  expect(chips.filter(chip => chip.color === 'planMode')).toEqual([{ word: 'PLAN APPROVAL', color: 'planMode' }])
+  expect((await chips(ui)).filter(chip => chip.color === 'planMode')).toEqual([{ word: 'PLAN APPROVAL', color: 'planMode' }])
   expect(await shownText(ui)).toContain('2 tasks · 19 lines · exact text kept')
   await ui.unmount()
 })
@@ -59,7 +62,7 @@ for (const { kind, key, keys, texts } of OPENED) {
     await openItem(ui, key)
     expect(await hotkeys(ui)).toEqual(keys)
     expect(await markdown(ui)).toEqual(texts)
-    expect((await ui.findAll({ type: 'Input' })).map(input => input.key)).toEqual([`answer-${slug(key)}`])
+    expect(await fields(ui)).toEqual([`answer-${slug(key)}`])
     await ui.unmount()
   })
 }
@@ -104,6 +107,6 @@ test('a place in the worktree is a link to the file of that worktree', async ($,
   const { ui } = await everyKind($, on)
 
   await openItem(ui, GATE_ROW_KEY)
-  expect((await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])).toEqual([['io.rs:41', 'file:///work/app/.claude/worktrees/feat%2B42-tz/src/io.rs']])
+  expect(await links(ui)).toEqual([['io.rs:41', 'file:///work/app/.claude/worktrees/feat%2B42-tz/src/io.rs']])
   await ui.unmount()
 })

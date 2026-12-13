@@ -3,21 +3,17 @@ import { expect, test } from 'claude-code/testing'
 import { type InboxKind, questionKey } from '../inbox/collect'
 import { type Section, sectionOf } from '../inbox/sections'
 import { slug } from '../view/inbox'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE } from './fixtures'
-import { startSession } from './session-kit'
-import { ask, headings, markdown, openInbox, titles } from './inbox-kit'
+import { NO_FORGE, ROOT, TREE } from './fixtures'
+import { ask, askedTab, headings, markdown, openInbox, titles } from './inbox-kit'
+import { HOST } from './questions-kit'
 import { manualReview, RECORDS } from './remembered-kit'
+import { labels } from './session-kit'
 
-const HOST = { commands: { ...NO_FORGE, ...COMMON_DIR_REPLY } }
 const CONTEXT = `Plan: ${TREE}/docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.`
 const OPTIONS = ['Approve, start T1', 'Hold for now', 'Changes needed (say which)']
 
 test('a title shortens the paths inside the worktree, and the context is drawn as it was written', async ($, on) => {
-  fakeHost(on, HOST)
-  await startSession($)
-  await ask($, `Approve ${TREE}/docs/plans?`, { worktree: TREE, context: CONTEXT })
-
-  const ui = await openInbox($, { columns: 47 })
+  const { ui } = await askedTab($, on, [[`Approve ${TREE}/docs/plans?`, { worktree: TREE, context: CONTEXT }]], { host: HOST, columns: 47 })
 
   expect(await titles(ui)).toEqual(['Q1 Approve docs/plans?'])
   expect(await markdown(ui)).toEqual([CONTEXT])
@@ -25,22 +21,15 @@ test('a title shortens the paths inside the worktree, and the context is drawn a
 })
 
 test('Send is there before anything is answered, and handing over to the agent comes after the questions', async ($, on) => {
-  const trace = fakeHost(on, HOST)
+  const { trace, ui } = await askedTab($, on, [['Approve the plan?', { options: OPTIONS }], ['Name the flag?']], { host: HOST, columns: 47 })
 
-  await startSession($)
-  await ask($, 'Approve the plan?', { options: OPTIONS })
-  await ask($, 'Name the flag?')
-
-  const ui = await openInbox($, { columns: 47 })
-  const labels = (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
-
-  expect(labels).toEqual(['Q1 Approve the plan?', ...OPTIONS.map((label, at) => `${at + 1} ${label}`), 'Q2 Name the flag?', 'Send', 'Let the agent decide 2'])
+  expect(await labels(ui)).toEqual(['Q1 Approve the plan?', ...OPTIONS.map((label, at) => `${at + 1} ${label}`), 'Q2 Name the flag?', 'Send', 'Let the agent decide 2'])
 
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([])
 
   await ui.press({ key: `choice-${slug(questionKey({ worktree: ROOT, id: 'Q1' }))}-2` })
-  expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label).slice(-3)).toEqual([
+  expect((await labels(ui)).slice(-3)).toEqual([
     'Send 1',
     'Discard',
     'Let the agent decide 1',
@@ -66,10 +55,8 @@ test('each kind of item belongs to one section', () => {
 })
 
 test('the tab names each section that has items, with its count, and no other', async ($, on) => {
-  fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/review.json`]: JSON.stringify(manualReview('does the retry path need a test?')) } })
-  await startSession($)
-
-  const only = await openInbox($)
+  const files = { [`${RECORDS}/review.json`]: JSON.stringify(manualReview('does the retry path need a test?')) }
+  const { ui: only } = await askedTab($, on, [], { host: { commands: NO_FORGE, files } })
 
   expect(await headings(only)).toEqual(['DECISIONS · 1'])
   await only.unmount()

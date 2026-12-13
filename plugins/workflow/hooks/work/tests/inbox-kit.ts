@@ -1,8 +1,8 @@
 import { reviewKey } from '../decisions'
 import { findingText } from '../gate/model'
 import { slug } from '../view/inbox'
-import { BRANCH, PANE, TREE, type TestEngine } from './fixtures'
-import { runWork } from './session-kit'
+import { BRANCH, fakeHost, NO_FORGE, PANE, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { runWork, startSession, texts } from './session-kit'
 
 /** A mounted Needs you tab. */
 export type InboxUi = Awaited<ReturnType<typeof openInbox>>
@@ -29,9 +29,7 @@ export async function markdown(ui: InboxUi): Promise<string[]> {
 
 /** Every text drawn on the tab, one per line, with the Markdown of the open card as it was handed to the engine. */
 export async function shownText(ui: InboxUi): Promise<string> {
-  const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
-
-  return [...texts, ...(await markdown(ui))].join('\n')
+  return [...(await texts(ui)), ...(await markdown(ui))].join('\n')
 }
 
 /** How a test draws the tab: how many columns the pane has, and whether it has the keyboard. */
@@ -49,9 +47,60 @@ export async function openInbox($: TestEngine, size: InboxSize = {}) {
   return mountInbox($, size)
 }
 
+/** A question to ask and what else the tool takes. */
+export type Asked = readonly [question: string, extra?: Record<string, unknown>]
+
+/** A session on `host` in which these questions are asked, one after the other, and the tab open on them; the host's trace and the tab. */
+export async function askedTab($: TestEngine, on: TestOn, asks: readonly Asked[], { host = { commands: NO_FORGE }, ...size }: InboxSize & { host?: Host } = {}) {
+  const trace = fakeHost(on, host)
+
+  await startSession($)
+
+  for (const [question, extra] of asks) await ask($, question, extra)
+
+  return { trace, ui: await openInbox($, size) }
+}
+
+/** The tab open on `count` questions, each offering `--tz` and `--zone`. */
+export async function askedFlags($: TestEngine, on: TestOn, count: number, size: InboxSize = {}) {
+  const asks = Array.from({ length: count }, (_, at): Asked => [`Name flag ${at + 1}?`, { options: ['--tz', '--zone'] }])
+
+  return askedTab($, on, asks, size)
+}
+
+/** The element id and the title of each item on the tab, in order. */
+export async function listed(ui: InboxUi): Promise<{ id: string; title: string }[]> {
+  return (await ui.findAll({ type: 'Button' })).flatMap(({ key = '', props }) => (key.startsWith('open-') ? [{ id: key.slice('open-'.length), title: String(props.label) }] : []))
+}
+
 /** The title of each item on the tab, in order. */
 export async function titles(ui: InboxUi): Promise<string[]> {
-  return (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('open-')).map(button => String(button.props.label))
+  return (await listed(ui)).map(item => item.title)
+}
+
+/** Opens the tab, closes it again and gives the titles it showed. */
+export async function shownTitles($: TestEngine): Promise<string[]> {
+  const ui = await openInbox($)
+  const shown = await titles(ui)
+
+  await ui.unmount()
+
+  return shown
+}
+
+/** The element id and the border of each card on the tab, in order. */
+export async function cards(ui: InboxUi): Promise<{ id: string; border: unknown }[]> {
+  return (await ui.findAll({ type: 'Box' })).flatMap(({ key = '', props }) => (key.startsWith('card-') ? [{ id: key.slice('card-'.length), border: props.borderStyle }] : []))
+}
+
+/** The element id of the open card. */
+export async function openCard(ui: InboxUi): Promise<string | undefined> {
+  return (await cards(ui)).find(card => card.border === 'bold')?.id
+}
+
+/** The key of each text field on the tab, in order. */
+export async function fields(ui: InboxUi): Promise<(string | undefined)[]> {
+  return (await ui.findAll({ type: 'Input' })).map(input => input.key)
 }
 
 /** The headings of the tab's sections, in order, without their rules. */
@@ -68,6 +117,15 @@ export async function openItem(ui: InboxUi, key: string) {
 export async function pick(ui: InboxUi, key: string, index: number) {
   await openItem(ui, key)
   await ui.press({ key: `choice-${slug(key)}-${index}` })
+}
+
+/** Opens the tab, presses the option at `index` of the item keyed `key`, sends that answer and closes the tab. */
+export async function sendPick($: TestEngine, key: string, index: number) {
+  const ui = await openInbox($)
+
+  await pick(ui, key, index)
+  await ui.press({ key: 'send' })
+  await ui.unmount()
 }
 
 /** Opens the item keyed `key` and types a free-text answer to it. */

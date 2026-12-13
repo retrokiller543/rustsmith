@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { sha256, startSession } from './session-kit'
+import { labels, sha256, startSession } from './session-kit'
 import { FAILING, gate, GATE, host, REVIEW, review } from './gate-flow-kit'
 import { ask, headings, openInbox, shownText, titles } from './inbox-kit'
-import { keptGate } from './gate-kit'
+import { sealGate } from './gate-kit'
 import { gateFile } from './open-pr-kit'
 import { TREE, type TestEngine } from './fixtures'
 
@@ -90,7 +90,7 @@ test('Let the agent decide leaves a blocked gate alone', async ($, on) => {
 
   const ui = await openInbox($)
 
-  expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label)).not.toContain('Let the agent decide all 1')
+  expect(await labels(ui)).not.toContain('Let the agent decide all 1')
   await ui.unmount()
   expect(trace.prompts).toEqual([])
 })
@@ -116,8 +116,7 @@ test('a blocked gate.json the gate tool did not write gives no item', async ($, 
   await startSession($)
   expect((await shown($)).titles).toEqual([])
 
-  for (const [key, value] of Object.entries(await keptGate(text))) trace.store.set(key, value)
-
+  await sealGate(trace, text)
   await startSession($)
   expect((await shown($)).titles).toEqual([BLOCKED])
 })

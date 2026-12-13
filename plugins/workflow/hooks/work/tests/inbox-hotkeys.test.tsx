@@ -3,38 +3,20 @@ import { expect, test } from 'claude-code/testing'
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { actionsOn } from '../inbox/pane'
 import { shownItems, slug } from '../view/inbox'
-import { fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
+import { NO_FORGE, ROOT, TREE, type TestEngine } from './fixtures'
 import { focusSession, open as question } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
-import { ask, type InboxUi, mountInbox, openInbox, pick, shownText } from './inbox-kit'
+import { askedFlags, askedTab, cards, listed, mountInbox, openCard, pick, shownText } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
-import { startSession } from './session-kit'
-
-const OPTIONS = ['--tz', '--zone']
 
 /** The element id of the card of question `at`. */
 function idOf(at: number): string {
   return slug(`q:${ROOT}:Q${at}`)
 }
 
-/** Three questions asked and the tab open on them with the keyboard. */
-async function threeAsked($: TestEngine, on: TestOn) {
-  fakeHost(on, { commands: NO_FORGE })
-  await startSession($)
-
-  for (const at of [1, 2, 3]) await ask($, `Flag ${at}?`, { options: OPTIONS })
-
-  return openInbox($, { isFocused: true })
-}
-
 /** Lets what a control started, which nothing waits for, come to its end. */
 async function settled() {
   for (let turn = 0; turn < 20; turn++) await Promise.resolve()
-}
-
-/** The id of the open card. */
-async function openCardOf(ui: InboxUi): Promise<string | undefined> {
-  return (await ui.findAll({ type: 'Box' })).find(box => box.key?.startsWith('card-') && box.props.borderStyle === 'bold')?.key?.slice('card-'.length)
 }
 
 /** Moves the person's focus ring of the mounted tab onto an element. */
@@ -43,7 +25,7 @@ async function moveRing($: TestEngine, element: string) {
 }
 
 test('the hint line names the keys that work, and only while the pane has the keyboard', async ($, on) => {
-  const ui = await threeAsked($, on)
+  const { ui } = await askedFlags($, on, 3, { isFocused: true })
   const hints = (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('hint-')).map(button => `${button.props.hotkey} ${button.props.label}`)
 
   expect(hints).toEqual(['j next', 'k previous', 'n note'])
@@ -58,12 +40,12 @@ test('the hint line names the keys that work, and only while the pane has the ke
 })
 
 test('j and k open the next and the previous item, and stop at the ends', async ($, on) => {
-  const ui = await threeAsked($, on)
-  const opened: (string | undefined)[] = [await openCardOf(ui)]
+  const { ui } = await askedFlags($, on, 3, { isFocused: true })
+  const opened: (string | undefined)[] = [await openCard(ui)]
 
   for (const key of ['hint-previous', 'hint-next', 'hint-next', 'hint-next', 'hint-previous']) {
     await ui.press({ key })
-    opened.push(await openCardOf(ui))
+    opened.push(await openCard(ui))
   }
 
   expect(opened).toEqual([1, 1, 2, 3, 3, 2].map(idOf))
@@ -87,25 +69,25 @@ test('the ring goes to the title on j and k, to the field on n, and to the first
 })
 
 test('the ring of the person moving onto an item opens it on the mounted tab, and onto Send leaves it', async ($, on) => {
-  const ui = await threeAsked($, on)
+  const { ui } = await askedFlags($, on, 3, { isFocused: true })
 
   await moveRing($, `open-${idOf(3)}`)
-  expect(await openCardOf(ui)).toBe(idOf(3))
+  expect(await openCard(ui)).toBe(idOf(3))
   await moveRing($, 'send')
-  expect(await openCardOf(ui)).toBe(idOf(3))
+  expect(await openCard(ui)).toBe(idOf(3))
   await moveRing($, `open-${idOf(2)}`)
-  expect(await openCardOf(ui)).toBe(idOf(2))
+  expect(await openCard(ui)).toBe(idOf(2))
   await ui.unmount()
 })
 
 test('an answer keeps its card open, and a tab without a focus opens the first item that has none', async ($, on) => {
   stateHolds(on, 'drafts', [{ key: `q:${ROOT}:Q1`, choice: '--tz', note: '' }])
 
-  const ui = await threeAsked($, on)
+  const { ui } = await askedFlags($, on, 3, { isFocused: true })
 
-  expect(await openCardOf(ui)).toBe(idOf(2))
+  expect(await openCard(ui)).toBe(idOf(2))
   await pick(ui, `q:${ROOT}:Q2`, 0)
-  expect(await openCardOf(ui)).toBe(idOf(2))
+  expect(await openCard(ui)).toBe(idOf(2))
   await ui.unmount()
 })
 
@@ -113,29 +95,24 @@ for (const [what, held] of [['of an item that is gone', 'q:gone'], ['that is no 
   test(`a stored focus ${what} opens the first item`, async ($, on) => {
     stateHolds(on, 'focus', held)
 
-    const ui = await threeAsked($, on)
+    const { ui } = await askedFlags($, on, 3, { isFocused: true })
 
-    expect(await openCardOf(ui)).toBe(idOf(1))
+    expect(await openCard(ui)).toBe(idOf(1))
     await ui.unmount()
   })
 }
 
 test('two findings that share a key are opened as one, and j goes on past both', async ($, on) => {
   const review = manualReview('does the retry path need a test?')
+  const files = { [`${RECORDS}/review.json`]: JSON.stringify({ ...review, results: [...review.results, ...review.results] }) }
+  const { ui } = await askedTab($, on, [['Flag?', { worktree: TREE }]], { host: { commands: NO_FORGE, files }, isFocused: true })
+  const first = await openCard(ui)
 
-  fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/review.json`]: JSON.stringify({ ...review, results: [...review.results, ...review.results] }) } })
-  await startSession($)
-  await ask($, 'Flag?', { worktree: TREE })
-
-  const ui = await openInbox($, { isFocused: true })
-  const first = await openCardOf(ui)
-  const keys = (await ui.findAll({ type: 'Button' })).map(button => button.key).filter(key => key?.startsWith('open-'))
-
-  expect(new Set(keys).size).toBe(3)
-  expect((await ui.findAll({ type: 'Box' })).filter(box => box.props.borderStyle === 'bold')).toHaveLength(1)
+  expect(new Set((await listed(ui)).map(item => item.id)).size).toBe(3)
+  expect((await cards(ui)).filter(card => card.border === 'bold')).toHaveLength(1)
   await ui.press({ key: 'hint-next' })
-  expect(await openCardOf(ui)).toBe(slug(`q:${TREE}:Q1`))
+  expect(await openCard(ui)).toBe(slug(`q:${TREE}:Q1`))
   await ui.press({ key: 'hint-previous' })
-  expect(await openCardOf(ui)).toBe(first)
+  expect(await openCard(ui)).toBe(first)
   await ui.unmount()
 })

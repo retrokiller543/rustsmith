@@ -1,9 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
-import { fakeHost, type Host, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
-import { ask, openInbox, openItem, pick, request, shownText, titles } from './inbox-kit'
-import { startSession } from './session-kit'
+import { type Host, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
+import { askedTab, openItem, pick, request, shownText, shownTitles } from './inbox-kit'
 
 const Q1 = `q:${ROOT}:Q1`
 const Q2 = `q:${ROOT}:Q2`
@@ -18,13 +17,7 @@ function unwritable(on: TestOn, key: 'focus' | 'drafts' | 'seen', isFull = () =>
 /** The tab open on two questions and a notice of the watcher, the host it runs on, and what that kept. */
 async function twoAsked($: TestEngine, on: TestOn, extra: Partial<Host> = {}) {
   const host: Host = { commands: NO_FORGE, files: { [REQUEST]: request([DONE]) }, ...extra }
-  const trace = fakeHost(on, host)
-
-  await startSession($)
-  await ask($, 'Which flag?', { options: ['--tz', '--zone'] })
-  await ask($, 'Which port?')
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [['Which flag?', { options: ['--tz', '--zone'] }], ['Which port?']], { host })
 
   trace.toasts.length = 0
 
@@ -110,9 +103,5 @@ test('a notice whose Seen cannot be kept leaves the tab and its count, and the p
   expect(trace.toasts).toEqual([expect.stringMatching(/^The notice will come back after a reload: .*the disk is full/)])
   expect(trace.panes.get('workflow-inbox')).toBe('Needs you 2')
   await ui.unmount()
-
-  const again = await openInbox($)
-
-  expect(await titles(again)).toEqual(['Q1 Which flag?', 'Q2 Which port?'])
-  await again.unmount()
+  expect(await shownTitles($)).toEqual(['Q1 Which flag?', 'Q2 Which port?'])
 })

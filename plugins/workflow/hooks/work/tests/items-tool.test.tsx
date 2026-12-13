@@ -3,23 +3,14 @@ import { expect, test } from 'claude-code/testing'
 import type { ActItem, PlanItem } from '../items/model'
 import { reviewsKey } from '../items/review'
 import { slug } from '../view/inbox'
-import { EXCLUDE, ROOT, TREE, type TestEngine } from './fixtures'
+import { act } from './finish-kit'
+import { EXCLUDE, ROOT, TREE } from './fixtures'
 import { entry, LIST, listing } from './git-kit'
-import { ask, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { ask, openInbox, pick, shownText, shownTitles, titles, write } from './inbox-kit'
 import { ADD_BOTTOM, answer, begin, BOTTOM, changed, COMMIT, COPY, DRAFT, FOLDER, keptItems, PLAN, planItem, readyKey, registered, show, SLUG, unset, UPPER, work } from './items-kit'
 
 const APPROVAL = 'Approve this plan: CSV export'
-const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix it', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: null }
-
-/** The titles on the Needs you tab now. */
-async function waiting($: TestEngine): Promise<string[]> {
-  const ui = await openInbox($)
-  const shown = await titles(ui)
-
-  await ui.unmount()
-
-  return shown
-}
+const ACT = act({ goal: 'fix it' })
 
 test('a plan goes from draft to a committed copy in its own worktree once the person approves it, and is frozen from then on', async ($, on) => {
   const trace = await begin($, on)
@@ -39,7 +30,7 @@ test('a plan goes from draft to a committed copy in its own worktree once the pe
   expect(trace.files.get(COPY)).toBe(PLAN)
   expect(plan).toMatchObject({ issues: ['#42'], approved: { at: expect.any(String) } })
   expect(plan?.stacks[0]?.branches.map(branch => branch.worktree)).toEqual([FOLDER, null])
-  expect(await waiting($)).toEqual([])
+  expect(await shownTitles($)).toEqual([])
 
   const broken = await $.tool.call({ tool: 'Edit', file_path: COPY, old_string: 'ends in a newline', new_string: 'ends somehow' })
   const ticked = await $.tool.call({ tool: 'Edit', file_path: COPY, old_string: '- [ ] **T1', new_string: '- [x] **T1' })
@@ -85,11 +76,11 @@ test('an approval counts for the text the person saw: after an edit it is refuse
   expect(registered(trace)).toMatchObject([{ approved: null }])
 
   await work($, 'ready')
-  expect(await waiting($)).toEqual([APPROVAL])
+  expect(await shownTitles($)).toEqual([APPROVAL])
   expect(await work($, 'approve')).toContain("waits on the person's answer")
 
   trace.files.set(DRAFT, PLAN)
-  expect(await waiting($)).toEqual([])
+  expect(await shownTitles($)).toEqual([])
   expect(changed(trace.calls)).toEqual([])
 })
 
@@ -136,9 +127,9 @@ test('any answer but Approve sends the plan back with what the person said, and 
   await ui.unmount()
 
   expect(await work($, 'approve')).toContain('did not approve 2026-12-12-export; they answered "Changes needed — approve only T1"')
-  expect(await waiting($)).toEqual([])
+  expect(await shownTitles($)).toEqual([])
   await work($, 'ready')
-  expect(await waiting($)).toEqual([APPROVAL])
+  expect(await shownTitles($)).toEqual([APPROVAL])
 })
 
 test('a worktree that cannot be made leaves the plan approved, and approve finishes it later with the approved text', async ($, on) => {
@@ -203,7 +194,7 @@ test('ready is refused, with the reason, for a draft that could not be built onc
 
   trace.files.delete(DRAFT)
   expect(await work($, 'ready')).toContain('is not written yet')
-  expect(await waiting($)).toEqual([])
+  expect(await shownTitles($)).toEqual([])
 })
 
 test('a stack may start from a branch of an earlier stack, which is not there yet', async ($, on) => {
@@ -220,7 +211,7 @@ test('without a known default branch a plan is not shown, also when it names its
   expect(await show($)).toContain('run `git remote set-head origin --auto`')
   trace.files.set(DRAFT, PLAN.replace('- **Stack 1**', '- **Stack 1**: base `main`'))
   expect(await work($, 'ready')).toContain('run `git remote set-head origin --auto`')
-  expect(await waiting($)).toEqual([])
+  expect(await shownTitles($)).toEqual([])
 })
 
 test('a second plan waits until every task of the first but Review is ticked in one of its copies', async ($, on) => {
@@ -259,7 +250,7 @@ test('draft refuses a name that is not one folder, is taken by another session, 
 test('a plan of another session waits in that session, not here', async ($, on) => {
   await begin($, on, { store: keptItems([planItem({ session: 's2', approved: null })]) })
 
-  expect(await waiting($)).toEqual([])
+  expect(await shownTitles($)).toEqual([])
 })
 
 test('start gives small work its own worktree from the default branch while a plan is active', async ($, on) => {

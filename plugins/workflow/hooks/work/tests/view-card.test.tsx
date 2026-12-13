@@ -5,7 +5,7 @@ import { cellsOf } from '../view/cells'
 import { card, chip, choiceButtons, codeBlock, fileLink, placeLink, progressBar, pullLink, sectionRule, splitBar } from '../view/card'
 import type { Elements } from '../view/shared'
 import { drawingPane } from './drawing-kit'
-import { texts } from './session-kit'
+import { links, texts } from './session-kit'
 import { OPTIONS, onPressOf } from './view-card-kit'
 
 const WIDTHS = [48, 24]
@@ -109,7 +109,7 @@ test('progress, code and links draw the engine elements, and a link without a us
     </elements.Box>
   ))
   const codes = await ui.findAll({ type: 'Code' })
-  const hrefs = (await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])
+  const hrefs = await links(ui)
   const drawn = await texts(ui)
 
   expect(await ui.find({ type: 'Text', text: '3/10' })).toBeDefined()
@@ -135,7 +135,7 @@ for (const worktree of ['/w/tree', '/w/other/../tree/']) {
     test(`${what} ${worktree} is ${link === undefined ? 'its whole path as plain text' : 'a link to the file'}`, async ($, on) => {
       const ui = await drawingPane($, on).draw(48, elements => placeLink(elements, { worktree, file, line: 7 }))
 
-      expect((await ui.findAll({ type: 'Link' })).map(one => [one.props.label, one.props.href])).toEqual(link === undefined ? [] : [link])
+      expect(await links(ui)).toEqual(link === undefined ? [] : [link])
       expect(await texts(ui)).toEqual(text === undefined ? [] : [text])
       await ui.unmount()
     })
@@ -256,7 +256,7 @@ test('figures that are no figures, a line number the engine does not take and a 
   ))
 
   expect((await ui.findAll({ type: 'Code' })).map(code => code.props.startLine)).toEqual([1, 1_000_000_000])
-  expect((await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])).toEqual([[undefined, 'file:///a'], [undefined, 'file:///b']])
+  expect(await links(ui)).toEqual([[undefined, 'file:///a'], [undefined, 'file:///b']])
   expect(await ui.find({ type: 'Progress' })).toBeDefined()
   await ui.unmount()
 })

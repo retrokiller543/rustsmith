@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, NO_FORGE, REQUEST, type TestOn, TREE } from './fixtures'
-import { stateHolds } from './inbox-cards-kit'
-import { ask, type InboxUi, openInbox, openItem, request, shownText, titles } from './inbox-kit'
-import { mountBand, openSidebar, startSession } from './session-kit'
+import { fakeHost, NO_FORGE, REQUEST, TREE } from './fixtures'
+import { seenStore, stateHolds } from './inbox-cards-kit'
+import { ask, askedTab, type InboxUi, listed, openInbox, openItem, request, shownText, titles } from './inbox-kit'
+import { labels, links, mountBand, openSidebar, startSession, texts } from './session-kit'
 
 const REPLY = { number: 12, kind: 'reply', summary: 'rename to parse_offset', url: 'https://github.com/acme/app/pull/12#r9', at: '2026-12-12T10:00:00Z' }
 const FIX = { number: 12, kind: 'fix', summary: 'rename to parse_offset', at: '2026-12-12T10:05:00Z' }
@@ -20,25 +20,12 @@ function keyOf({ kind, at, url, summary }: { kind: string; at: string; url?: str
   return `d:12:${kind}:${at}:${url ?? ''}:${summary}`
 }
 
-/** Follows what the mod stores about the notices seen; `kept` is the last value written. */
-function seenStore(on: TestOn): { kept: unknown } {
-  const store: { kept: unknown } = { kept: undefined }
-
-  on('state.set', { key: 'seen' }, (_, e, next) => {
-    store.kept = e.value
-
-    return next(e)
-  })
-
-  return store
-}
-
 /** Opens the first notice of the watcher on the tab and puts it away. */
 async function pressSeen(ui: InboxUi) {
-  const notice = (await ui.findAll({ type: 'Button' })).find(button => String(button.props.label).startsWith('#12'))?.key ?? 'open-'
+  const notice = (await listed(ui)).find(item => item.title.startsWith('#12'))
 
-  await ui.press({ key: notice })
-  await ui.press({ key: notice.replace('open-', 'seen-') })
+  await ui.press({ key: `open-${notice?.id}` })
+  await ui.press({ key: `seen-${notice?.id}` })
 }
 
 test('a done entry sits under Notifications with its address as a link, and as its line once it is folded', async ($, on) => {
@@ -50,8 +37,8 @@ test('a done entry sits under Notifications with its address as a link, and as i
 
   expect(await titles(ui)).toEqual([TITLE])
   expect(text).toContain('NOTIFICATIONS · 1')
-  expect((await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])).toEqual([[REPLY.url, REPLY.url]])
-  expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label)).toContain('Seen')
+  expect(await links(ui)).toEqual([[REPLY.url, REPLY.url]])
+  expect(await labels(ui)).toContain('Seen')
 
   await ask($, 'Ship it?', { worktree: TREE })
   await openItem(ui, `q:${TREE}:Q1`)
@@ -143,9 +130,8 @@ test('a done entry is not part of an answer or of Let the agent decide', async (
   await ask($, 'Name the flag?', { worktree: TREE, options: ['--tz'] })
 
   const ui = await openInbox($)
-  const labels = (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
 
-  expect(labels).toContain('Let the agent decide 1')
+  expect(await labels(ui)).toContain('Let the agent decide 1')
   await ui.press({ key: 'yolo' })
   expect(trace.prompts).toHaveLength(1)
   expect(trace.prompts[0]).not.toContain('rename to parse_offset')
@@ -176,11 +162,7 @@ test('an entry of an unknown kind or without a time is shown, since the list tel
 })
 
 test('Seen takes a notice off the count in the title of the tab', async ($, on) => {
-  const trace = fakeHost(on, host([REPLY, FIX]))
-
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [], { host: host([REPLY, FIX]) })
 
   expect(trace.panes.get('workflow-inbox')).toBe('Needs you 2')
   await pressSeen(ui)
@@ -279,6 +261,6 @@ test('a branch with such characters does not keep the sidebar from being drawn',
 
   const ui = await openSidebar($)
 
-  expect((await ui.findAll({ type: 'Text' })).map(text => text.text)).toContain(' feat/a')
+  expect(await texts(ui)).toContain(' feat/a')
   await ui.unmount()
 })
