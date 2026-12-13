@@ -4,7 +4,7 @@ import { sameAsBefore } from '../findings/similar'
 import { isSettled, where } from '../gate/model'
 import { REVIEW_TASK } from '../items/checks'
 import type { Consent, ReadyPlan, WorkItem } from '../items/model'
-import { itemName } from '../items/model'
+import { itemName, readyTitle } from '../items/model'
 import { oneLine, plain } from '../one-line'
 import { parsePlan, splitQuestion } from '../plan'
 import type { GateRecord, GateRow, ReviewResult } from '../records'
@@ -136,7 +136,7 @@ export function readyCard({ title, text }: ReadyPlan): CardText {
 
   return {
     ...BARE,
-    title: `Approve this plan: ${title}`,
+    title: readyTitle(title),
     meta: `${plural(tasks.length, 'task')} · ${plural(lines.length, 'line')}`,
     body: text,
     options: offered('Approve', 'Changes needed'),

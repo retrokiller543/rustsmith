@@ -65,8 +65,9 @@ base checkout throughout, and the plan is not committed until it is approved.
 Nothing is built before the person approves. Iterate on the draft until it is finished, with
 every open question answered.
 
-- **With the mod:** call `work` with `action: ready`. The draft shows in Needs you as "Plan
-  ready" and the person is notified. Only their answer there counts, for the exact text they saw:
+- **With the mod:** call `work` with `action: ready`. The draft shows in Needs you as
+  "Approve this plan: <title>" and the person is notified. They press Read there for the text and
+  answer Approve or Changes needed. Only that answer counts, for the exact text they saw:
   after an edit, call `ready` again. Once they approved, call `work` with `action: approve`: the
   mod makes the bottom branch's worktree and commits the plan there as
   `docs/plans/<slug>/plan.md`. For each later branch of `## Stacks`, call `work` with

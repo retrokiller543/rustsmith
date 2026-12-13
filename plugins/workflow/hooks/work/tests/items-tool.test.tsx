@@ -17,7 +17,8 @@ test('a plan goes from draft to a committed copy in its own worktree once the pe
 
   expect(await work($, 'draft', { slug: SLUG, issues: ['#42'] })).toContain(DRAFT)
   expect(trace.files.get(EXCLUDE)).toContain('/.tasks/')
-  expect(await work($, 'ready')).toContain('"CSV export" is in Needs you')
+  expect(await work($, 'ready')).toContain('"Approve this plan: CSV export" is in Needs you, ')
+  expect(await shownTitles($)).toEqual(['Approve this plan: CSV export'])
   expect(trace.notifications).toEqual([APPROVAL])
 
   await answer($, 0)

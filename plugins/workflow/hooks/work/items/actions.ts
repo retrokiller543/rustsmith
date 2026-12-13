@@ -17,7 +17,7 @@ import { addWorktree, commitPlan, mainWorktreeOf } from './git'
 import type { ActItem, PlanItem, Stack, WorkItem } from './model'
 import { cleanup, handoff } from './finish'
 import { giveUp, itemNamed, ownItem, takeOver } from './handover'
-import { itemId } from './model'
+import { itemId, readyTitle } from './model'
 import { copiesOf } from './progress'
 import { changeItem, itemsIn, planOf, requireReadable } from './registry'
 import { approvedText, askReview, reviewOf } from './review'
@@ -197,7 +197,7 @@ async function ready($: EngineInterface, place: Place, named: string | null): Pr
 
   if (answer !== null) return `The person already approved this text of ${slug}; call work with action approve.`
 
-  return `"${planTitle(text, slug)}" is in Needs you as "Plan ready", and the person is notified. Their answer counts for this exact text: after an edit, call ready again. Once they approved it, call work with action approve.`
+  return `"${readyTitle(planTitle(text, slug))}" is in Needs you, and the person is notified. Their answer counts for this exact text: after an edit, call ready again. Once they approved it, call work with action approve.`
 }
 
 /** Records the person's approval of the draft as it reads now, and answers the plan as approved; only their own answer in the mod's store gives one. The branches become the plan's in the same write, so they are checked against the items held at that moment: another session may have taken one while the person was reading. An approval recorded by then stands. */
