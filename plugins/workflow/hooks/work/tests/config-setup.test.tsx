@@ -1,9 +1,10 @@
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { parseConfig } from '../config/model'
 import { registerConfigHooks } from '../config/register'
 import { closeSetup, openSetup } from '../config/setup'
+import { captured } from './engine-kit'
 import { ROOT, type TestEngine } from './fixtures'
 import { entry, LIST, listing } from './git-kit'
 import { CHECK, FILE, loadSkill, RUN, start, WRITE, write } from './config-kit'
@@ -12,23 +13,6 @@ import { runWork } from './session-kit'
 
 const WAKE_WAIT_MS = 1_000
 const GOOD = 'version = 1\n[checks]\ncommit = "make test"\n'
-
-/** A `tool.list` handler as the mod registers it: the tools so far in, the tools it leaves out. */
-type ListHook = ($: EngineInterface, e: Record<string, never>, next: () => Promise<{ value: { name: string }[] }>) => Promise<{ value?: { name: string }[] }>
-
-/** The `tool.list` hook the mod registers, which a test cannot raise through `$`, taken as it registers. */
-function listHook(): ListHook {
-  let hook: ListHook | undefined
-  const on = (event: string, handler: ListHook) => {
-    if (event === 'tool.list') hook = handler
-
-    return { catch: () => undefined }
-  }
-
-  registerConfigHooks(on as unknown as On)
-
-  return hook as ListHook
-}
 
 /** An engine holding the state the flow keeps, and counting the times the tool list was asked for again. */
 function stateOnly() {
@@ -50,10 +34,11 @@ function stateOnly() {
 }
 
 /** The names of the tools a session lists through the hook, the engine's own being `Read` and `write_config`. */
-async function listed(hook: ListHook, $: EngineInterface): Promise<string[]> {
-  const built = { value: [{ name: 'Read' }, { name: WRITE }] }
+async function listed($: EngineInterface): Promise<string[]> {
+  const { hook } = captured<object>(registerConfigHooks, 'tool.list')
+  const { value } = (await hook($, {}, async () => ({ value: [{ name: 'Read' }, { name: WRITE }] }))) as { value?: { name: string }[] }
 
-  return ((await hook($, {}, async () => built)).value ?? []).map(tool => tool.name)
+  return (value ?? []).map(tool => tool.name)
 }
 
 test('the flow is opened, the file written, and it reads back with parseConfig', async ($, on) => {
@@ -165,13 +150,12 @@ test('a Write or Edit of the config is refused however the path is spelled, and 
 })
 
 test('write_config is left out of the tool list until the flow is open, and out of it again once it is over', async () => {
-  const hook = listHook()
   const { $, held } = stateOnly()
 
-  expect(await listed(hook, $)).toEqual(['Read'])
+  expect(await listed($)).toEqual(['Read'])
   await openSetup($, 'command')
-  expect(await listed(hook, $)).toEqual(['Read', WRITE])
+  expect(await listed($)).toEqual(['Read', WRITE])
   await closeSetup($)
-  expect(await listed(hook, $)).toEqual(['Read'])
+  expect(await listed($)).toEqual(['Read'])
   expect(held.invalidated).toBe(2)
 })

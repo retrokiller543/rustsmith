@@ -4,18 +4,15 @@ import { partsOf } from '../view/plan-text'
 import { slug } from '../view/inbox'
 import { ROOT } from './fixtures'
 import { everyKind, QUESTION_KEY, stateHolds } from './inbox-cards-kit'
-import { askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, mountInbox, mountReader, openInbox, requestHost, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
+import { ask, askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, mountInbox, openCard, openItem, requestHost, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
 import { PLAN, readyKey } from './items-kit'
-import { planReader, sourceShown, tamper } from './reader-kit'
+import { afterTamper, openRows, planReader, rows, sourceShown } from './reader-kit'
 import { sha256 } from './session-kit'
 
 const LONG = `${PLAN}\n## Notes\n\n${'A line of a paragraph that goes on for a while.\n\n'.repeat(900)}## End\n\nThe \u202eend.\n`
+/** The docked tab, where `planReader` draws the Reader. */
+const DOCKED = { placement: 'dock', requestId: 'workflow-inbox' } as const
 const PAGER = /^\d+ of \d+$/
-
-/** The text of each row of the list of items, in order. */
-async function rows(ui: InboxUi): Promise<string[]> {
-  return (await ui.findAll({ type: 'Button' })).filter(({ key }) => key?.startsWith('open-')).map(({ text }) => text)
-}
 
 /** The labels of the outline, in order. */
 async function outline(ui: InboxUi): Promise<unknown[]> {
@@ -63,7 +60,7 @@ test('the list keeps its place while the item scrolls, and is never higher than 
 
   expect((await reader.find({ key: 'list' }))?.props.marginTop).toBe(12)
   expect(await rows(reader)).toHaveLength(14)
-  expect((await rows(reader)).filter(row => row.startsWith('▸'))).toEqual(['▸ ? Q15 Name flag 15?'])
+  expect(await openRows(reader)).toEqual(['▸ ? Q15 Name flag 15?'])
   await reader.unmount()
 })
 
@@ -97,14 +94,11 @@ test('a plan is shown unfolded with its answers, its outline and what is known o
 })
 
 test('a stored text that changed under the digest of the plan is not called the approved one', async ($, on) => {
-  const { trace, ui } = await planReader($, on, PLAN)
+  const session = await planReader($, on, PLAN)
 
-  expect(await shownText(ui)).toContain('exact text kept')
-  tamper(trace, `${PLAN}more\n`)
-  await ui.unmount()
-  await (await openInbox($)).unmount()
+  expect(await shownText(session.ui)).toContain('exact text kept')
 
-  const reader = await mountReader($)
+  const reader = await afterTamper($, session, `${PLAN}more\n`, FULL)
 
   expect((await markdown(reader)).join('')).toBe(`${PLAN}more\n`)
   expect(await shownText(reader)).toContain(`an approval is for another text, sha ${(await sha256(PLAN)).slice(0, 7)}`)
@@ -120,15 +114,12 @@ for (const [name, size] of [['the docked tab', {}], ['a Reader in the dock', { r
 
     stateHolds(on, 'expanded', [planKey])
 
-    const { trace, ui } = await planReader($, on, PLAN, { placement: 'dock', requestId: 'workflow-inbox', ...size })
+    const session = await planReader($, on, PLAN, { ...DOCKED, ...size })
 
-    expect(await shownText(ui)).toContain('This is the exact text you approve')
-    expect(await shownText(ui)).toContain('exact text kept')
-    tamper(trace, `${PLAN}more\n`)
-    await ui.unmount()
-    await (await openInbox($)).unmount()
+    expect(await shownText(session.ui)).toContain('This is the exact text you approve')
+    expect(await shownText(session.ui)).toContain('exact text kept')
 
-    const card = await mountInbox($, size)
+    const card = await afterTamper($, session, `${PLAN}more\n`, size)
 
     expect(await markdown(card)).toEqual([`${PLAN}more\n`])
     expect(await shownText(card)).toContain('This is not the text you would approve')
@@ -136,6 +127,35 @@ for (const [name, size] of [['the docked tab', {}], ['a Reader in the dock', { r
     await card.unmount()
   })
 }
+
+test('an open card whose text is folded offers the approval, and does not call a stored text that changed the exact one', async ($, on) => {
+  const session = await planReader($, on, PLAN, DOCKED)
+
+  expect(await shownText(session.ui)).toContain('2 tasks · 19 lines · exact text kept')
+
+  const card = await afterTamper($, session, `${PLAN}more\n`)
+
+  expect(await openCard(card)).toBe(session.id)
+  expect(await markdown(card)).toEqual([])
+  expect(await hotkeys(card)).toContain('a: Approve a')
+  expect(await shownText(card)).toContain('2 tasks · 20 lines')
+  expect(await shownText(card)).not.toContain('exact text')
+  await card.unmount()
+})
+
+test('a plan that is not open says nothing of its stored text, which is not checked there', async ($, on) => {
+  const session = await planReader($, on, PLAN, DOCKED)
+
+  await ask($, 'Which port?')
+
+  const tab = await afterTamper($, session, `${PLAN}more\n`)
+
+  await openItem(tab, `q:${ROOT}:Q1`)
+  expect(await openCard(tab)).toBe(slug(`q:${ROOT}:Q1`))
+  expect(await shownText(tab)).toContain('2 tasks · 20 lines')
+  expect(await shownText(tab)).not.toContain('exact text')
+  await tab.unmount()
+})
 
 test('v shows the open item as it is stored and back, with the invisible characters named only there', async ($, on) => {
   const { ui: reader } = await askedTab($, on, [['Which zone?', { context: 'It **names**\u202e it.' }]], FULL)
@@ -149,7 +169,7 @@ test('v shows the open item as it is stored and back, with the invisible charact
   await reader.unmount()
 })
 
-test('the two buttons switch the view of one item, and the one that is shown changes nothing', async ($, on) => {
+test('the two buttons switch the view of the open item, and the one that is shown changes nothing', async ($, on) => {
   const { ui, id } = await planReader($, on, PLAN)
 
   await ui.press({ key: `rendered-${id}` })

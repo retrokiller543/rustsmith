@@ -1,10 +1,11 @@
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import type { Verdict } from '../limits'
 import { board } from '../state'
 import { commitVerdict, leftTo, registerCommitHooks } from '../tasks/commit-check'
 import { treeEntry } from './commit-kit'
+import { captured } from './engine-kit'
 import { ROOT } from './fixtures'
 import { BRANCH, LIST, listing, MAIN, OWN, stub, TREE } from './git-kit'
 
@@ -12,28 +13,19 @@ const ALLOW: Verdict = { decision: 'allow' }
 const ASK: Verdict = { decision: 'ask', reason: 'limited' }
 const RAN = 'the commit ran'
 
-/** The handler of the hook on `tool.run`, as the engine calls it. */
-type Run = ($: EngineInterface, e: object, next: () => unknown) => Promise<unknown>
-
 /** An implementer `a1` in the worktree of `BRANCH`, with the judging and the running of its commits apart, so that others can be judged in between; `switchTo` checks out another branch, and `run` may be given an agent nobody knows. */
 function commits() {
   const replies = { ...OWN, [LIST]: { stdout: listing(MAIN, treeEntry(TREE, BRANCH)) }, 'git symbolic-ref refs/remotes/origin/HEAD': { stdout: 'refs/remotes/origin/master\n' } }
   const $ = { ...stub(replies, { dirs: [ROOT] }).$, store: { get: async () => undefined }, agent: { list: async () => [{ id: 'a1', cwd: ROOT }] } } as unknown as EngineInterface
   const command = `git -C ${TREE} commit -m x`
-  let hook: Run = async () => undefined
-  const on = (_event: string, _matcher: object, handler: Run) => {
-    hook = handler
+  const { hook } = captured<object>(registerCommitHooks, 'tool.run', 'Bash')
 
-    return { catch: () => undefined }
-  }
-
-  registerCommitHooks(on as unknown as On)
   board.runs = new Map([['a1', { home: { worktree: TREE, repo: ROOT, branch: BRANCH } }]]) as unknown as typeof board.runs
 
   return {
     judge: (id: string) => commitVerdict($, { agentId: 'a1', id, command }, ALLOW, ASK),
     approve: (id: string) => leftTo({ agentId: 'a1', id, command }, ASK),
-    run: (id: string, agentId = 'a1') => hook($, { tool: 'Bash', agentId, tool_use_id: id, command }, () => RAN),
+    run: (id: string, agentId = 'a1') => hook($, { tool: 'Bash', agentId, tool_use_id: id, command }, async () => RAN),
     switchTo: (branch: string) => Object.assign(replies, { [LIST]: { stdout: listing(MAIN, treeEntry(TREE, branch)) }, 'git symbolic-ref HEAD': { stdout: `refs/heads/${branch}\n` } }),
   }
 }

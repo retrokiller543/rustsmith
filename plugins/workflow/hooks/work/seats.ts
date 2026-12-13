@@ -96,6 +96,13 @@ export async function openSeat($: EngineInterface, to: Seat, from: DockedPane): 
   return opened
 }
 
+/** Waits for a pane that was asked for, and rejects with the engine's reason when it was not placed, which the engine only answers. */
+export async function placed(opening: Promise<UiOpenResult>) {
+  const opened = await opening
+
+  if (!opened.isPlaced) throw new Error(opened.reason)
+}
+
 /** Opens what `/work` asked for and says how it went. A full seat that was not placed says why and leaves the docked tab open in its place. */
 export async function showSeat($: EngineInterface, { seat: to, tab }: Wanted): Promise<string> {
   const opened = await openSeat($, to, tab.id)
@@ -130,13 +137,13 @@ async function lastSeat($: EngineInterface): Promise<Wanted | null> {
   return tab === undefined ? null : { seat: last, tab }
 }
 
-/** After the Reader closed: the seat is the dock again whoever closed it, and when the person closed it the docked tab they came from takes the keyboard back, on the item that was open there, since the focus is shared. A tab that was closed meanwhile stays closed. */
+/** After the Reader closed: the seat is the dock again whoever closed it, and when the person closed it the docked tab they came from takes the keyboard back, on the item that was open there, since the focus is shared. A tab that was closed meanwhile stays closed. Rejects with the engine's reason when the tab is not placed. */
 async function leave($: EngineInterface, closedBy: PaneCloseOrigin['kind']) {
   const back = await readFrom($)
 
   await remember($, 'dock', back)
 
-  if (closedBy === 'person' && (await $.ui.panes()).some(pane => pane.id === back)) await $.ui.open(await askFor($, 'dock', back))
+  if (closedBy === 'person' && (await $.ui.panes()).some(pane => pane.id === back)) await placed($.ui.open(await askFor($, 'dock', back)))
 }
 
 /** When the Reader closes, the person goes back to the tab they came from. The pane is closed before that starts, so a failure is told whether or not the close went on, and the close stands. */

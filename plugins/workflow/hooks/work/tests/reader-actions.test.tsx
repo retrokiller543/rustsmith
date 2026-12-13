@@ -6,11 +6,12 @@ import { collectInbox } from '../inbox/collect'
 import { shownItems } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
 import { storedText } from '../view/reading'
-import { type EngineSetup, failedNext } from './engine-kit'
+import { type EngineSetup, failedNext, FAILURES } from './engine-kit'
 import { NO_FORGE, PANE, ROOT } from './fixtures'
 import { focusHooks, focusSession, idOf, keyOf, open as question, READY, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, FULL, hotkeys, listed, markdown, mountInbox, mountReader, moveRing, shownText } from './inbox-kit'
+import { openRows } from './reader-kit'
 
 const READER = 'workflow-reader'
 const INBOX = 'workflow-inbox'
@@ -56,12 +57,22 @@ test('a Reader that does not open says why, and the text of the plan unfolds in 
 })
 
 test('a Reader in another seat that gets no full one gives way to the docked tab', async () => {
-  const { actions, opens, plan, toasts } = controls(READER, { unplaced: 'no window' })
+  const { actions, closes, opens, plan, toasts } = controls(READER, { unplaced: 'no window' })
 
   actions.read(plan)
   await settled()
   expect(toasts).toEqual(['The Reader was not opened: no window'])
+  expect(closes).toEqual([READER])
   expect(opens.map(({ id }) => id)).toEqual([READER, INBOX])
+})
+
+test('a Reader that gets no full seat, with a docked tab the engine does not place either, says both', async () => {
+  const { actions, opens, plan, toasts } = controls(READER, { unplaced: 'no window', undocked: 'the terminal is too narrow' })
+
+  actions.read(plan)
+  await settled()
+  expect(opens.map(({ id }) => id)).toEqual([READER, INBOX])
+  expect(toasts).toEqual(['The Reader was not opened: no window', 'The tab could not be shown: the terminal is too narrow'])
 })
 
 test('in the Reader another item, part or view is read from its start, with the ring on the title', async () => {
@@ -133,7 +144,7 @@ test('a ring that cannot be followed is told to the person, and moves all the sa
   expect(handed).toHaveLength(1)
 })
 
-for (const [what, message, told] of [['that failed', 'worker ended', 'worker ended'], ['the engine stopped', undefined, 'it took too long']] as const) {
+for (const [what, message, told] of FAILURES) {
   test(`a focus hook ${what} tells the person and hands the move on`, async () => {
     const { $, toasts } = focusSession()
     const { failed } = focusHooks()
@@ -166,7 +177,7 @@ test('a Reader whose item is gone opens the first one left', async ($, on) => {
   await reader.unmount()
 })
 
-test('f opens the Reader from the docked tab, and where it does not open the tab says why', async ($, on) => {
+test('f opens the Reader from the docked tab, and where it does not open the person is told why', async ($, on) => {
   const { trace, ui } = await askedTab($, on, [['Which port?']], { host: { commands: NO_FORGE, unplacedFull: 'no window' }, isFocused: true })
 
   trace.opens.length = 0
@@ -180,14 +191,13 @@ test('f opens the Reader from the docked tab, and where it does not open the tab
 
 test('j and k work in the Reader, whose hints are its own', async ($, on) => {
   const { ui: reader } = await askedFlags($, on, 2, FULL)
-  const open = async () => (await reader.findAll({ type: 'Button' })).find(({ text }) => text.startsWith('▸ '))?.props.label
 
   expect((await hotkeys(reader)).slice(-4)).toEqual(['j: next', 'k: previous', 'n: note', 'v: source'])
   expect(await shownText(reader)).toContain('esc: leave')
   await reader.press({ key: 'hint-next' })
-  expect(await open()).toBe('Q2 Name flag 2?')
+  expect(await openRows(reader)).toEqual(['▸ ? Q2 Name flag 2?'])
   await reader.press({ key: 'hint-previous' })
-  expect(await open()).toBe('Q1 Name flag 1?')
+  expect(await openRows(reader)).toEqual(['▸ ? Q1 Name flag 1?'])
   await reader.unmount()
 
   const idle = await mountReader($, { isFocused: false })
@@ -202,7 +212,7 @@ test('the ring of the person moving along the list of the Reader opens the item 
   const second = (await listed(reader))[1]?.id
 
   await moveRing($, `open-${second}`, READER)
-  expect((await reader.find({ key: `open-${second}` }))?.text).toBe('▸ ? Q2 Name flag 2?')
+  expect(await openRows(reader)).toEqual(['▸ ? Q2 Name flag 2?'])
   await reader.unmount()
 })
 

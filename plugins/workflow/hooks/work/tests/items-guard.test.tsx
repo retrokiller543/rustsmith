@@ -1,10 +1,10 @@
-import type { On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { textsAfter } from '../items/freeze'
 import { itemsKey } from '../items/registry'
 import { register } from '../register'
 import { draftPath } from '../tasks/plan-path'
+import { failedNext, fakeEngine, recorded, WENT_ON } from './engine-kit'
 import { COMMON_DIR, HOME, ROOT, type TestEngine } from './fixtures'
 import { entry, LIST, listing, oldGit } from './git-kit'
 import { begin, COPY, DRAFT, keptItems, PLAN, planItem, put, SLUG } from './items-kit'
@@ -20,27 +20,14 @@ async function edit($: TestEngine, path: string, old_string: string, new_string:
   return deny ?? ''
 }
 
-/** A `.catch` handler as `toolHooks` calls it. */
-type Failed = ($: unknown, e: { file_path: string }, next: unknown) => unknown
-
 /**
  * The mod's `tool.call` hooks in the order it registers them, since the engine asks the first one's `.catch` when any
- * of them fails: the tool each matches (null: all), and what that `.catch` answers for a file when a hook threw.
+ * of them fails: the tool each matches (undefined: all), and what that `.catch` answers for a file when a hook threw.
  */
 function toolHooks() {
-  const hooks: { tool: unknown; failed: (file_path: string, called: boolean) => unknown }[] = []
-  const on = (event: string, matcher: unknown) => ({
-    catch: (handler: Failed) => {
-      const next = (called: boolean) => Object.assign(() => 'went on', { called, error: { kind: 'throw', message: 'general hook broke', budget: 1_000 } })
-      const tool = typeof matcher === 'object' && matcher !== null && 'tool' in matcher ? matcher.tool : null
+  const hooks = recorded(on => register(on, undefined as never)).filter(({ event }) => event === 'tool.call')
 
-      if (event === 'tool.call') hooks.push({ tool, failed: (file_path, called) => handler(null, { file_path }, next(called)) })
-    },
-  })
-
-  register(on as unknown as On, undefined as never)
-
-  return hooks
+  return hooks.map(({ tool, failed }) => ({ tool, failed: (file_path: string, called: boolean) => failed(fakeEngine().$, { file_path }, failedNext([], 'general hook broke', called)) }))
 }
 
 test('work items a newer version stored keep every plan.md from being written, since one may be approved, and no other file', async ($, on) => {
@@ -186,21 +173,21 @@ test('a store that cannot be read refuses a plan and lets other files through', 
   expect(await put($, `${ROOT}/src/a.ts`, 'x')).toBe('')
 })
 
-test('when another tool hook of the mod fails, a file named plan.md is refused and every other one goes through', () => {
+test('when another tool hook of the mod fails, a file named plan.md is refused and every other one goes through', async () => {
   const hooks = toolHooks()
 
   expect(hooks.map(hook => hook.tool).slice(0, 2)).toEqual(['Write', 'Edit'])
 
   for (const { failed } of hooks.slice(0, 2)) {
-    expect(failed(COPY, false)).toEqual({ deny: `${COPY} may be an approved plan, and that could not be checked: general hook broke.` })
+    expect(await failed(COPY, false)).toEqual({ deny: `${COPY} may be an approved plan, and that could not be checked: general hook broke.` })
 
     for (const path of ['plan.md', `${COPY} `, `${COPY}\n`, `${COPY}\u00a0`, ` ${COPY}`, `${COPY}/.`, `${COPY}/x/..`, COPY.replace('plan.md', 'Plan.md')]) {
-      expect(failed(path, false)).toMatchObject({ deny: expect.any(String) })
+      expect(await failed(path, false)).toMatchObject({ deny: expect.any(String) })
     }
 
-    expect(failed(`${ROOT}/src/a.ts`, false)).toBe('went on')
-    expect(failed(`${ROOT}/docs/my-plan.md`, false)).toBe('went on')
-    expect(failed(COPY, true)).toBe('went on')
+    expect(await failed(`${ROOT}/src/a.ts`, false)).toBe(WENT_ON)
+    expect(await failed(`${ROOT}/docs/my-plan.md`, false)).toBe(WENT_ON)
+    expect(await failed(COPY, true)).toBe(WENT_ON)
   }
 })
 

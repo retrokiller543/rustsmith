@@ -102,12 +102,12 @@ export function titleOf({ title }: InboxItem): string {
   return shownLine(title) || BLANK_TITLE
 }
 
-/** The dim line under a title: what the item says of itself, that an approval is about the exact text, and, while the card is folded, its address and what a question offers. */
-function dimLine(item: InboxItem, isOpen: boolean): string {
+/** The dim line under a title: what the item says of itself, that an approval is about the exact text when `isExact` says that is known, and, while the card is folded, its address and what a question offers. */
+function dimLine(item: InboxItem, isOpen: boolean, isExact: boolean): string {
   const offers = !isOpen && item.kind === 'question' ? item.options.map(option => option.label).join(' / ') : ''
   const address = isOpen ? '' : (item.url ?? '')
 
-  return shownLine([item.meta, item.isExact ? EXACT : '', address, offers].filter(part => part !== '').join(' · '))
+  return shownLine([item.meta, item.isExact && isExact ? EXACT : '', address, offers].filter(part => part !== '').join(' · '))
 }
 
 /** What tells the kind of an item at a glance: a tick once it is answered, its chip, or a question mark. */
@@ -120,12 +120,12 @@ function kindMark(elements: Elements, { kind }: InboxItem, isAnswered: boolean) 
   return name === null ? <Text color="warning">?</Text> : chip(elements, name, TONE[kind])
 }
 
-/** An item that is not open: its title and one dim line, or its title and answer. Pressing it anywhere opens it. */
+/** An item that is not open: its title and one dim line, or its title and answer. Pressing it anywhere opens it. The stored text of a plan is checked only once it is open, so nothing is said of it here. */
 export function foldedCard(elements: Elements, shown: Shown, actions: CardActions) {
   const { Box, Text, Button } = elements
   const { item, id, draft } = shown
   const answer = draft === undefined ? null : shownLine(draftText(draft))
-  const about = dimLine(item, false)
+  const about = dimLine(item, false, item.approves === undefined)
 
   return card(
     elements,
@@ -247,7 +247,7 @@ function closing({ Box, Button, Input }: Elements, shown: Shown, actions: CardAc
 export function itemHead(elements: Elements, shown: Shown, { position, isListed, isExact }: HeadLook, actions: CardActions) {
   const { Box, Text, Button } = elements
   const { item, id } = shown
-  const about = dimLine({ ...item, isExact: item.isExact && isExact }, true)
+  const about = dimLine(item, true, isExact)
   const hasChip = CHIP[item.kind] !== null
   const title = (
     <Box columnGap={1}>

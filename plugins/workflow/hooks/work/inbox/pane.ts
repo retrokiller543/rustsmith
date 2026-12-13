@@ -5,7 +5,7 @@ import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
 import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
 import { sha256Hex } from '../records'
-import { openSeat } from '../seats'
+import { openSeat, placed } from '../seats'
 import { repaint } from '../state'
 import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox'
 import { type Shown, firstControl, innerColumns, partOf, textsOf } from '../view/inbox-card'
@@ -60,7 +60,7 @@ async function openAt($: EngineInterface, pane: NeedsYouPane, { card }: Shown, e
 async function readIn($: EngineInterface, pane: NeedsYouPane, { item, card }: Shown) {
   await orTell($, OPEN_FAILED, focusOn($, card))
 
-  const refusal = await openSeat($, 'reader', INBOX_PANE).then(opened => (opened.isPlaced ? null : opened.reason), messageOf)
+  const refusal = await placed(openSeat($, 'reader', INBOX_PANE)).then(() => null, messageOf)
 
   if (refusal === null) return toStart($, READER_PANE)
 
@@ -68,7 +68,7 @@ async function readIn($: EngineInterface, pane: NeedsYouPane, { item, card }: Sh
 
   if (item.approves !== undefined) await orTell($, 'The text could not be unfolded', unfold($, card))
 
-  if (pane === READER_PANE) await orTell($, 'The tab could not be shown', openSeat($, 'dock', INBOX_PANE))
+  if (pane === READER_PANE) await orTell($, 'The tab could not be shown', placed(openSeat($, 'dock', INBOX_PANE)))
 }
 
 /** Goes to a heading of the open item, in the part it is in; the window gets there once that part is drawn. Rejects with the engine's reason when it does not move. */
@@ -131,12 +131,12 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
 /** What a pane that draws Needs you shows: the view of the tab but for the texts of the open item, and its items with the one that is open. */
 type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown }
 
-/** Draws the cards of the tab, with the texts of the open one. The stored text of a plan is checked only while it is shown. */
+/** Draws the cards of the tab, with the texts of the open one. The stored text of an open plan is checked while it is folded too, since the card offers the approval of it all the same. */
 async function drawCards($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, actions: ReaderActions): Promise<RenderElement> {
   const elements = $.ui.resolve(e)
   const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
   const texts = await prepareTexts($, { surface: e.surface, elements }, wanted)
-  const stored = partOf(opened, view) === null ? null : await storedOf(opened)
+  const stored = await storedOf(opened)
 
   return drawInbox(elements, { ...view, texts, isExact: stored?.isApproved ?? true }, actions)
 }

@@ -3,10 +3,11 @@ import { expect, test } from 'claude-code/testing'
 import { register } from '../register'
 import { openSeat } from '../seats'
 import { slug } from '../view/inbox'
-import { captured, failedNext } from './engine-kit'
+import { captured, failedNext, FAILURES } from './engine-kit'
 import { fakeHost, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
-import { ask, mountInbox, openCard, openItem, titles } from './inbox-kit'
+import { ask, fields, mountInbox, mountReader, openItem, titles } from './inbox-kit'
+import { openRows } from './reader-kit'
 import { closeHooks, seatSession } from './seats-kit'
 import { runWork, startSession } from './session-kit'
 
@@ -38,7 +39,7 @@ test('`/work inbox full` opens the tabs docked and the Reader as a full seat the
   expect(trace.opens.slice(0, 4)).toEqual([{ id: INBOX, title: 'Needs you 2' }, { id: 'workflow-work', title: 'Work' }, { id: 'workflow-review', title: 'Review' }, { id: 'workflow-tasks', title: 'Tasks' }])
 })
 
-test('the Reader draws the cards of the docked tab, with the same item open', async ($, on) => {
+test('the Reader opened from the docked tab lists its items, with the same one open', async ($, on) => {
   await asked($, on)
 
   const docked = await mountInbox($)
@@ -47,15 +48,16 @@ test('the Reader draws the cards of the docked tab, with the same item open', as
   await docked.unmount()
   await runWork($, 'inbox full')
 
-  const reader = await mountInbox($, { requestId: READER })
+  const reader = await mountReader($)
 
   expect(await titles(reader)).toEqual(['Q1 Name the flag?', 'Q2 Name the port?'])
-  expect(await openCard(reader)).toBe(slug(SECOND))
+  expect(await openRows(reader)).toEqual(['▸ ? Q2 Name the port?'])
+  expect(await fields(reader)).toEqual([`answer-${slug(SECOND)}`])
   await reader.unmount()
 })
 
 test('Escape leaves the Reader for the docked tab, and the seat is the dock again, with the focus left as it was', async () => {
-  const { $, closedBy, handed, opens, writes } = seatSession({ stored: { focus: SECOND } })
+  const { closedBy, handed, opens, writes } = seatSession({ stored: { focus: SECOND } })
 
   await closedBy('person')
   expect(handed).toHaveLength(1)
@@ -98,7 +100,16 @@ test('a Reader whose tab cannot be shown tells the person, and is closed all the
   expect(toasts).toEqual(['The tab you came from could not be shown: no panes here'])
 })
 
-for (const [what, message, told] of [['that failed', 'worker ended', 'worker ended'], ['the engine stopped', undefined, 'it took too long']] as const) {
+test('a Reader whose tab the engine does not place tells the person why', async () => {
+  const { closedBy, handed, opens, toasts } = seatSession({ undocked: 'the terminal is too narrow' })
+
+  await closedBy('person')
+  expect(handed).toHaveLength(1)
+  expect(opens.map(({ id }) => id)).toEqual([INBOX])
+  expect(toasts).toEqual(['The tab you came from could not be shown: the terminal is too narrow'])
+})
+
+for (const [what, message, told] of FAILURES) {
   test(`a close hook ${what} tells the person, and the close goes on`, async () => {
     const { $, toasts } = seatSession()
     const { failed } = closeHooks()

@@ -103,6 +103,13 @@ test('an answered item that is not open is a tick, its title and its answer', as
   await ui.unmount()
 })
 
+test('a consent and a held reply that are not open say that their text is the exact one, which an approval is for as it is', async ($, on) => {
+  const { ui } = await everyKind($, on)
+
+  expect((await ui.findAll({ type: 'Text', text: /^(needs your approval|held reply) · exact text kept$/ })).map(({ text }) => text)).toEqual(['needs your approval · exact text kept', 'held reply · exact text kept'])
+  await ui.unmount()
+})
+
 test('a question that is not open lists its options on its dim line', async ($, on) => {
   const { ui } = await everyKind($, on)
 
