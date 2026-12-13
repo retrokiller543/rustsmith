@@ -1,5 +1,5 @@
 import { waitingInReview } from '../inbox/collect'
-import { branchFacts, checkoutOfBranch, hasPassed, itemStage } from '../items/facts'
+import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead, itemStage } from '../items/facts'
 import type { WorkBranch, WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName } from '../items/model'
 import { type BranchFacts, type Stage, branchStage, redReasons } from '../items/stages'
@@ -100,7 +100,7 @@ function ciPart(ci: CiState | null): Part {
 
 /** Whether the forge of a checkout's repository was read, so that "no pull request" is a fact and not a gap. */
 function isForgeRead(checkout: Checkout | null): boolean {
-  return checkout !== null && board.forge.get(checkout.repo)?.kind === 'ok'
+  return checkout !== null && isForgeStatusRead(board.forge.get(checkout.repo))
 }
 
 /** What a checkout's worktree holds that is not in a pull request yet. */
@@ -171,13 +171,20 @@ function branchLine(entry: BoardItem, branch: WorkBranch, key: string): BranchLi
   }
 }
 
+/** What a run says of its branches: those that are merged and those that are green with CI passed, each counted when the run holds both kinds, so that nothing is claimed of a branch it was not read for. */
+function runParts(merged: number, green: number): Part[] {
+  if (merged === 0 || green === 0) return [merged === 0 ? { text: 'CI ✓', tone: 'success' } : { text: 'merged', tone: 'success' }]
+
+  return [{ text: `${merged} merged`, tone: 'success' }, { text: `${green} CI ✓`, tone: 'success' }]
+}
+
 /** The run of branches as one line: the pull requests it covers, or how many branches, and that they are merged or green with nothing open. */
 function runOf(item: string, branches: BranchLine[], key: string): TreeGroup {
   const numbers = branches.flatMap(branch => branch.pull ?? [])
-  const isAllMerged = branches.every(branch => branch.stage === 'merged')
+  const merged = branches.filter(branch => branch.stage === 'merged').length
   const label = numbers.length === branches.length ? `#${Math.min(...numbers)}–#${Math.max(...numbers)} · ${plural(branches.length, 'PR')}` : `${branches.length} branches`
 
-  return { kind: 'run', key, fold: `${FOLD_PREFIX}run:${item}:${branches[0]?.name ?? ''}`, label, parts: isAllMerged ? [{ text: 'merged', tone: 'success' }] : [{ text: 'CI ✓', tone: 'success' }], branches }
+  return { kind: 'run', key, fold: `${FOLD_PREFIX}run:${item}:${branches[0]?.name ?? ''}`, label, parts: runParts(merged, branches.length - merged), branches }
 }
 
 /** The branches of a stack as groups: each run of two or more neighbours that may fold is one group, any other branch stands alone. */
@@ -205,27 +212,30 @@ function groupsOf(item: string, branches: readonly BranchLine[], key: string): T
   return groups
 }
 
-/** The stacks of an item with their branches, at most `budget.branches` branches in all; how many were left out is counted. */
-function treeOf(entry: BoardItem, key: string, budget: { branches: number }): { sections: TreeSection[]; leftOut: number } {
+/** The stacks of an item with their branches, at most `budget.branches` branches in all drawn; how many were left out is counted. `lines` are the lines of every branch of the item, drawn or not. */
+function treeOf(entry: BoardItem, key: string, budget: { branches: number }): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
   const { item } = entry
   const stacks = item.kind === 'plan' ? item.stacks.map(stack => ({ name: stack.name, base: stack.base, branches: stack.branches })) : [{ name: '', base: '', branches: [item.branch] }]
   const names = uniqueKeys(stacks.flatMap(stack => stack.branches.map(branch => `${key}-${branch.name}`)))
   const sectionKeys = uniqueKeys(stacks.map(stack => `${key}-stack-${stack.name}`))
+  const every: BranchLine[] = []
   let at = 0
   let leftOut = 0
 
   const sections = stacks.map((stack, index): TreeSection => {
-    const kept = stack.branches.slice(0, Math.max(0, budget.branches))
-    const lines = kept.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
+    const kept = Math.min(stack.branches.length, Math.max(0, budget.branches))
+    const all = stack.branches.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
+    const lines = all.slice(0, kept)
 
+    every.push(...all)
     at += stack.branches.length
-    budget.branches -= kept.length
-    leftOut += stack.branches.length - kept.length
+    budget.branches -= kept
+    leftOut += stack.branches.length - kept
 
     return { key: sectionKeys[index] ?? `${key}-stack-${index}`, heading: item.kind === 'plan' && stacks.length > 1 ? `${shownLine(stack.name)} · on ${shownLine(stack.base)}` : null, groups: groupsOf(itemId(item), lines, sectionKeys[index] ?? key) }
   })
 
-  return { sections, leftOut }
+  return { sections, leftOut, lines: every }
 }
 
 /** The runs of a list, in the order given: the first few, and how many are left out. */
@@ -275,8 +285,7 @@ function workName(item: WorkItem): string {
 function cardOf(entry: BoardItem, key: string, isDefault: boolean, budget: { branches: number }): ItemCard {
   const { item, isMine, progress } = entry
   const stage = itemStage(entry)
-  const { sections, leftOut } = treeOf(entry, key, budget)
-  const lines = sections.flatMap(section => section.groups.flatMap(group => (group.kind === 'one' ? [group.branch] : group.branches)))
+  const { sections, leftOut, lines } = treeOf(entry, key, budget)
   const atStage = lines.filter(branch => branch.stage === stage)
   const worktrees = worktreesOf(item).length
   const cleanUp = isMine && stage === 'merged' && worktrees > 0 ? { name: workName(item), worktrees } : null

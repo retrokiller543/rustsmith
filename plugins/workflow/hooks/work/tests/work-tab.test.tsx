@@ -68,12 +68,23 @@ test('a stage that rests on a CI or threads nobody read is drawn with a question
 })
 
 test('a forge that was not read leaves the pull request of a branch unknown, and a branch with no worktree says so', async ($, on) => {
+  const unreadable = { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } }
+
+  await startWork($, on, [BUILT_ACT, registeredPlan(UPPER_FOLDER)], [], { commands: unreadable })
+
+  const drawn = await drawnAt($, 60)
+
+  expect(drawn).toEqual(expect.arrayContaining(['PR ?', 'no worktree', 'code.example.org: no gh or tea login for this host']))
+  expect(drawn).not.toContain('no PR')
+})
+
+test('a repository without an origin has no pull requests, which the tab says and does not question', async ($, on) => {
   await startWork($, on, [BUILT_ACT, registeredPlan(UPPER_FOLDER)], [], { commands: NO_FORGE })
 
   const drawn = await drawnAt($, 60)
 
-  expect(drawn).toEqual(expect.arrayContaining(['PR ?', 'no worktree', 'no origin remote']))
-  expect(drawn).not.toContain('no PR')
+  expect(drawn).toEqual(expect.arrayContaining(['no PR', 'no worktree', 'no origin remote']))
+  expect(drawn).not.toContain('PR ?')
 })
 
 test('merged neighbours fold to one line that unfolds, and a branch of another stack stands alone', async ($, on) => {
@@ -103,7 +114,7 @@ test('a branch whose pull request merged but whose worktree holds changes stays 
   expect(drawn.some(text => text.includes('2 PRs'))).toBe(false)
 })
 
-test('green neighbours with every fact read and nothing open fold, and ones whose threads nobody read do not', async ($, on) => {
+test('green neighbours with every fact read and nothing open fold', async ($, on) => {
   const pulls = [pull(), pull({ number: 13, branch: UPPER })]
   const commands = { ...forgeOf(pulls), ...READ_THREADS }
 
@@ -116,6 +127,19 @@ test('green neighbours with every fact read and nothing open fold, and ones whos
   expect(read).not.toContain('threads ?')
 })
 
+test('a run of merged and green branches says only what is known of each', async ($, on) => {
+  const plan = registeredPlan(UPPER_FOLDER)
+  const mixed = { ...plan, stacks: plan.stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => (branch.name === BOTTOM ? { ...branch, merged: MERGED } : branch)) })) }
+  const commands = { ...forgeOf([pull({ state: 'MERGED' }), pull({ number: 13, branch: UPPER })]), ...READ_THREADS }
+
+  await startWork($, on, [mixed], [], { commands, files: { [REQUEST]: WATCH } }, { upper: tick(REGISTERED, 'T2') })
+
+  const drawn = await drawnAt($, 60)
+
+  expect(drawn).toEqual(expect.arrayContaining(['└─ ▸ #12–#13 · 2 PRs', '1 merged', '1 CI ✓']))
+  expect(drawn).not.toContain('CI ✓')
+})
+
 test('green neighbours whose threads nobody read are lines of their own', async ($, on) => {
   await startWork($, on, [registeredPlan(UPPER_FOLDER)], [pull(), pull({ number: 13, branch: UPPER })], {}, { upper: tick(REGISTERED, 'T2') })
 
@@ -123,6 +147,54 @@ test('green neighbours whose threads nobody read are lines of their own', async 
 
   expect(unread).toEqual(expect.arrayContaining([`├─ #12 ${BOTTOM}`, `└─ #13 ${UPPER}`, 'threads ?']))
   expect(unread.some(text => text.includes('#12–#13'))).toBe(false)
+})
+
+test('a pull request that was closed is drawn closed, and not as a CI', async ($, on) => {
+  await startWork($, on, [BUILT_ACT], [pull({ state: 'CLOSED' })])
+
+  const ui = await openWork($, 60)
+
+  expect((await ui.find({ type: 'Text', text: 'closed' }))?.props.color).toBe('error')
+  expect(await texts(ui)).not.toContain('CI ✓')
+  await ui.unmount()
+})
+
+test('an item reached after the branches are used up is not drawn as green when its CI failed', async ($, on) => {
+  const many = planItem({ slug: 'many', stacks: [{ name: 'Stack 1', base: 'main', branches: Array.from({ length: 60 }, (_, at) => ({ name: `feat/${at}`, tasks: [], worktree: null, pull: null })) }] })
+
+  await startWork($, on, [BUILT_ACT, many], [pull({ checks: ['FAILURE'] })])
+
+  const failed = await drawnAt($, 60)
+
+  expect(failed).toContain('1 of 1 pull request held')
+  expect(failed).not.toContain('green, not handed off yet')
+})
+
+test('an item reached after the branches are used up says its facts were not read when its CI was not', async ($, on) => {
+  const many = planItem({ slug: 'many', stacks: [{ name: 'Stack 1', base: 'main', branches: Array.from({ length: 60 }, (_, at) => ({ name: `feat/${at}`, tasks: [], worktree: null, pull: null })) }] })
+
+  await startWork($, on, [BUILT_ACT, many], [pull({ checks: [] })])
+
+  const unread = await drawnAt($, 60)
+
+  expect(unread).toEqual(expect.arrayContaining(['green so far, some facts not read', ' GREEN ? ']))
+  expect(unread).not.toContain('green, not handed off yet')
+})
+
+test("another session's plan is dim, read-only and under its own heading", async ($, on) => {
+  await startWork($, on, [OTHER, registeredPlan(UPPER_FOLDER)])
+
+  const ui = await openWork($, 60)
+  const drawn = await texts(ui)
+
+  expect(drawn.indexOf('2026-12-12-export')).toBeGreaterThanOrEqual(0)
+  expect(drawn.indexOf('2026-12-12-export')).toBeLessThan(drawn.indexOf('Other sessions'))
+  expect(drawn.indexOf('Other sessions')).toBeLessThan(drawn.indexOf('their-plan'))
+  expect((await ui.find({ type: 'Text', text: 'their-plan' }))?.props.dimColor).toBe(true)
+  expect(drawn.filter(text => text === ' BUILD ')).toHaveLength(1)
+  expect(await labels(ui)).not.toContain('Clean up')
+  expect((await keysOf(ui)).some(key => key.startsWith('clean-item-plan:their-plan'))).toBe(false)
+  await ui.unmount()
 })
 
 test('a merged item whose worktree remains has Clean up, which only asks the lead, and an item of another session or one not merged has none', async ($, on) => {
@@ -237,4 +309,26 @@ test('the forge of a repository is the last line, and an unreadable one is an er
   expect(last?.text).toMatch(/^GitHub unreachable \(/)
   expect(last?.props.color).toBe('error')
   await ui.unmount()
+})
+
+test('the pull requests of the watch past the limit are counted', async ($, on) => {
+  const pulls = Array.from({ length: 10 }, (_, at) => ({ number: 20 + at, branch: BOTTOM, worktree: FOLDER }))
+
+  await startWork($, on, [ACT], [], { commands: { ...forgeOf([]), ...READ_THREADS }, files: { [REQUEST]: JSON.stringify({ pulls, handledThrough: 0, pending: [] }) } })
+
+  const drawn = await drawnAt($, 60)
+
+  expect(drawn.some(text => text.startsWith('WATCH · 10 pull requests'))).toBe(true)
+  expect(drawn).toContain('2 more not shown')
+})
+
+test('checkouts past the limit are counted', async ($, on) => {
+  const listed = Array.from({ length: 15 }, (_, at) => [`worktree ${ROOT}-${at}`, 'HEAD abc', `branch refs/heads/b${at}`, ''].join('\n')).join('\n')
+
+  await startWork($, on, [ACT], [], { commands: { ...forgeOf([]), 'git worktree list --porcelain': { stdout: listed } } })
+
+  const drawn = await drawnAt($, 60)
+
+  expect(drawn.some(text => text.startsWith('OTHER CHECKOUTS · 15 '))).toBe(true)
+  expect(drawn).toContain('3 more not shown')
 })
