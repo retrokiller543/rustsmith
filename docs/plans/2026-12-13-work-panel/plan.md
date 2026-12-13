@@ -327,16 +327,18 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T2.1, branch `feat/workflow/60-drawing-kit`: `$.prismantis` is declared in `view/markdown.ts`, not
   in `types/index.d.ts`. In the contract it claims that this plugin provides the noun, and
   `claude plugin validate` warns about it.
-- T2.2, decided by the person on 2026-12-13: an exact text is drawn like every other text, whole, by
-  prismantis when it is installed and else by the engine (`prepareTexts` in `view/markdown.ts`). It is
-  not cut into blocks and its Markdown is not judged, so `view/exact-text.tsx`, `BlockKind` and
-  `exactBlocks` are gone, and T3 and T5 use `prepareTexts` instead. This replaces "Nothing hidden" in
-  the Approach for exact texts. What a renderer leaves out is seen in the Source view, which every full
-  seat has for any item: the Reader in T5, the Workbench in T11.
+- T2.1 and T2.2, decided by the person on 2026-12-13: the Markdown is never modified. Every text, also
+  one that is approved, goes as stored to prismantis, or to the engine when prismantis is missing
+  (`prepareTexts` in `view/markdown.ts`). It is not revealed, escaped, annotated or cut into blocks, so
+  `view/exact-text.tsx`, `BlockKind` and `exactBlocks` are gone, and T3 and T5 use `prepareTexts`. This
+  replaces "Nothing hidden" in the Approach, the mark count of hidden characters in T5, and the
+  "hides nothing" half of the criterion from #60. Every full seat has a Source view of the stored text,
+  for any item: the Reader in T5, the Workbench in T11. Invisible characters are seen there, named by
+  `revealed`, and only there.
+- T2.1: the engine refuses a whole pane over one control character, which prismantis drops itself. Only
+  when the engine draws, those characters are left out too.
 - T2.2: a path, glob, command or identifier in a text for the person goes in backticks, since `*.log`
   in plain text is read as Markdown. The description of `ask_user` and the plan format say so.
-- T2.2: `revealed` in `view/plan-text.tsx` also names U+2800 and every space other than the ordinary
-  one.
 - T2.3: `choiceButtons` also takes `columns`, and lists an option under the buttons when its button is
   wider than that, so a long label can be read in full. `fileLink` links absolute paths only, so the
   caller resolves a relative one against its worktree first.
