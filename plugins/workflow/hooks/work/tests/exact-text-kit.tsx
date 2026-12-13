@@ -1,7 +1,6 @@
 import { exactBlocks, exactText, type BlockKind } from '../view/exact-text'
-import { PANE, fakeHost, type TestEngine, type TestOn } from './fixtures'
-
-const DRAWING = 'exact-text-kit'
+import { drawingPane } from './drawing-kit'
+import { PANE, type TestEngine, type TestOn } from './fixtures'
 
 /** One element of a drawn exact text that shows text: its type, that text, and the language of a `Code`. */
 export type Drawn = { type: string; text: string; language?: string }
@@ -18,10 +17,7 @@ export function joinedBlocks(text: string): string {
 
 /** Mounts an exact text in a pane of the test's own, so the engine checks the tree, and answers what is drawn, in order. */
 export async function drawnExact($: TestEngine, on: TestOn, text: string): Promise<Drawn[]> {
-  fakeHost(on, { commands: {} })
-  on('ui.render', { component: 'Pane', requestId: DRAWING }, ($, e) => exactText($.ui.resolve(e), text) as never)
-
-  const ui = await $.ui.mount({ ...PANE, requestId: DRAWING })
+  const ui = await drawingPane($, on).draw(PANE.props.bodyColumns, elements => exactText(elements, text))
   const drawn = (await ui.findAll({})).filter(element => ['Text', 'Markdown', 'Code'].includes(element.type))
 
   await ui.unmount()

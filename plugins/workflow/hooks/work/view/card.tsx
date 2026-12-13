@@ -1,6 +1,7 @@
 import type { RenderChildren } from 'claude-code'
 
 import type { Option } from '../../../types'
+import { cellsOf } from './cells'
 import { revealed } from './plan-text'
 import { type Elements, type Tone } from './shared'
 
@@ -9,6 +10,7 @@ const BAR = '━'
 const MAX_HREF = 2048
 const BUTTON_CHROME = '[  ]'.length
 const URL_START = /^https?:\/\//i
+const BLANK_LABEL = '–'
 const BAR_TONES = ['success', 'error', 'warning'] as const
 
 /** The facts a card is drawn from: the element id its key comes from, the colour of its state, and whether it holds the focus. */
@@ -25,6 +27,11 @@ export type Split = { ok: number; error: number; warning: number }
 
 /** The source of a code block, with the file it comes from. A diff is drawn as hunks; any other source is numbered from `startLine`. */
 export type CodeSource = { source: string; path: string; startLine: number; isDiff: boolean }
+
+/** A count or size as a whole number of at least `least`; `least` when it is not a finite number, so that no figure can break a drawing. */
+function whole(figure: number, least: number): number {
+  return Number.isFinite(figure) ? Math.max(least, Math.floor(figure)) : least
+}
 
 /** A bordered box in the colour of its state; the border is bold while its item holds the focus. */
 export function card({ Box }: Elements, { id, tone, isFocused }: CardLook, children: RenderChildren) {
@@ -48,7 +55,7 @@ export function chip({ Text }: Elements, label: string, tone: Tone) {
 export function sectionRule({ Text }: Elements, heading: string, columns: number) {
   const start = `${revealed(heading)} `
 
-  return <Text dimColor>{`${start}${RULE.repeat(Math.max(1, columns - [...start].length))}`}</Text>
+  return <Text dimColor>{`${start}${RULE.repeat(Math.max(1, whole(columns, 1) - cellsOf(start)))}`}</Text>
 }
 
 /** One button per option, the digits `1` to `9` on them only while the item holds the focus. The recommended option is primary until another is picked; a picked one is primary. An option with a detail, or whose button is wider than `columns`, is listed under the buttons in full. */
@@ -73,7 +80,7 @@ export function choiceButtons({ Box, Text, Button }: Elements, { id, options, pi
       </Box>
       {options.map((option, index) => {
         const label = revealed(option.label)
-        const isCut = [...label].length + BUTTON_CHROME > columns
+        const isCut = cellsOf(label) + BUTTON_CHROME > columns
 
         if (option.detail === '' && !isCut) return null
 
@@ -83,9 +90,11 @@ export function choiceButtons({ Box, Text, Button }: Elements, { id, options, pi
   )
 }
 
-/** The engine's own progress bar. */
+/** The engine's own progress bar. The label is never blank, and a value or maximum that is no number, or a maximum of zero or less, leaves the bar running without an end and without a figure. */
 export function progressBar({ Progress }: Elements, label: string, value: number, max: number) {
-  return <Progress label={label} value={value} max={max} valueText={`${value}/${max}`} />
+  const isKnown = Number.isFinite(value) && Number.isFinite(max) && max > 0
+
+  return isKnown ? <Progress label={revealed(label).trim() || BLANK_LABEL} value={value} max={max} valueText={`${value}/${max}`} /> : <Progress label={revealed(label).trim() || BLANK_LABEL} />
 }
 
 /** The widths of the parts of a bar `width` cells wide, in proportion to the counts: every state that has a count gets a cell, and the rest goes by the largest remainders. */
@@ -112,29 +121,32 @@ function barWidths(counts: readonly number[], width: number): number[] {
 
 /** A line of `━` `width` cells wide split in success, error and warning by the counts; a dim `─` line when all are zero. */
 export function splitBar({ Box, Text }: Elements, split: Split, width: number) {
-  const counts = [split.ok, split.error, split.warning]
+  const counts = [split.ok, split.error, split.warning].map(count => whole(count, 0))
   const isEmpty = counts.every(count => count === 0)
-  const widths = isEmpty ? [] : barWidths(counts, Math.max(width, counts.filter(count => count > 0).length))
+  const cells = whole(width, 1)
+  const widths = isEmpty ? [] : barWidths(counts, Math.max(cells, counts.filter(count => count > 0).length))
 
-  if (isEmpty) return <Text dimColor>{RULE.repeat(width)}</Text>
+  if (isEmpty) return <Text dimColor>{RULE.repeat(cells)}</Text>
 
   return (
     <Box>
-      {widths.map((cells, index) => (cells === 0 ? null : <Text key={`split-${index}`} color={BAR_TONES[index]}>{BAR.repeat(cells)}</Text>))}
+      {widths.map((part, index) => (part === 0 ? null : <Text key={`split-${index}`} color={BAR_TONES[index]}>{BAR.repeat(part)}</Text>))}
     </Box>
   )
 }
 
 /** Code with its lines numbered, or a diff drawn as hunks. */
 export function codeBlock({ Code }: Elements, { source, path, startLine, isDiff }: CodeSource) {
-  return isDiff ? <Code source={source} path={path} format="diff" /> : <Code source={source} path={path} startLine={startLine} />
+  const shown = { source: revealed(source), path: revealed(path) }
+
+  return isDiff ? <Code {...shown} format="diff" /> : <Code {...shown} startLine={whole(startLine, 1)} />
 }
 
 /** A link to `href` with the label; the label as plain text when `href` is null or longer than the engine takes. */
 function linkTo({ Link, Text }: Elements, { label }: LinkTarget, href: string | null) {
   const shown = revealed(label)
 
-  return href === null || href.length > MAX_HREF ? <Text>{shown}</Text> : <Link href={href} label={shown} />
+  return href === null || href.length > MAX_HREF ? <Text>{shown}</Text> : <Link href={href} label={shown === '' ? undefined : shown} />
 }
 
 /** The `file://` address of an absolute path, each segment percent-encoded; null for another path, and for one that cannot be encoded, such as a lone surrogate. */
@@ -153,7 +165,18 @@ export function fileLink(elements: Elements, link: LinkTarget) {
   return linkTo(elements, link, fileHref(link.target))
 }
 
+/** The address of an `http` or `https` URL as the engine measures it, percent-encoded; null when there is none or it does not parse. */
+function hrefOf(target: string | null): string | null {
+  if (target === null || !URL_START.test(target)) return null
+
+  try {
+    return new URL(target).href
+  } catch {
+    return null
+  }
+}
+
 /** A pull request as a link to its `http` or `https` address; plain text when there is none. */
 export function pullLink(elements: Elements, link: LinkTarget) {
-  return linkTo(elements, link, link.target !== null && URL_START.test(link.target) ? link.target : null)
+  return linkTo(elements, link, hrefOf(link.target))
 }
