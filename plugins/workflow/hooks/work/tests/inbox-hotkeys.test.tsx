@@ -2,7 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { actionsOn } from '../inbox/pane'
+import type { ReadyPlan } from '../items/model'
 import { shownItems, slug } from '../view/inbox'
+import type { Shown } from '../view/inbox-card'
 import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { focusSession, open as question } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
@@ -62,10 +64,14 @@ test('j and k open the next and the previous item, and stop at the ends', async 
   await ui.unmount()
 })
 
+/** An item of the tab made from an open question `id`, with `extra` set on it. */
+function itemOf(id: string, extra: Partial<InboxItem> = {}): InboxItem {
+  return { ...collectInbox({ next: 3, open: [question(id)] })[0], ...extra } as InboxItem
+}
+
 test('the ring goes to the title on j and k, to the field on n, and to the first control of an item that is opened', async () => {
   const { $, rings } = focusSession()
-  const item = (id: string, extra: Partial<InboxItem> = {}) => ({ ...collectInbox({ next: 3, open: [question(id)] })[0], ...extra }) as InboxItem
-  const items = [item('Q1'), item('Q2', { options: [{ label: 'a', detail: '', isRecommended: false }] }), item('Q3', { kind: 'done' })]
+  const items = [itemOf('Q1'), itemOf('Q2', { options: [{ label: 'a', detail: '', isRecommended: false }] }), itemOf('Q3', { kind: 'done' })]
   const shown = shownItems(items, [])
   const [first, second, third] = shown.map(one => one.id)
   const actions = actionsOn($, shown, shown[1])
@@ -76,6 +82,16 @@ test('the ring goes to the title on j and k, to the field on n, and to the first
   }
 
   expect(rings).toEqual([`open-${third}`, `open-${first}`, `answer-${second}`, `answer-${first}`, `choice-${second}-0`, `seen-${third}`])
+})
+
+test('opening a plan puts the ring on its Read button', async () => {
+  const { $, rings } = focusSession()
+  const plan: ReadyPlan = { repo: ROOT, slug: 'csv', digest: 'abc', title: 'CSV export', detail: '', text: '# CSV' }
+  const [one] = shownItems([itemOf('Q1', { approves: plan })], [])
+
+  actionsOn($, [one as Shown], one).open(one as Shown)
+  await settled()
+  expect(rings).toEqual([`more-${one?.id}`])
 })
 
 test('the ring of the person moving onto an item opens it on the mounted tab, and onto Send leaves it', async ($, on) => {

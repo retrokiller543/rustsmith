@@ -99,6 +99,15 @@ test('an answered item that is not open is a tick, its title and its answer', as
   await ui.unmount()
 })
 
+test('a question that is not open lists its options on its dim line', async ($, on) => {
+  const { ui } = await everyKind($, on)
+
+  expect((await ui.find({ type: 'Text', text: /--tz \/ --zone$/ }))?.text).toContain('--tz / --zone')
+  await openItem(ui, QUESTION_KEY)
+  expect(await ui.find({ type: 'Text', text: /--tz \/ --zone$/ })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('a place in the worktree is a link to the file of that worktree', async ($, on) => {
   const { ui } = await everyKind($, on)
 
