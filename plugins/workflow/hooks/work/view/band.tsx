@@ -148,7 +148,7 @@ function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const agents = branches.flatMap(branch => runsIn(checkoutOfBranch(branch)?.path ?? null)).filter(run => run.status === 'running').length
   const progress = entry.progress
   const isReady = stage === 'review' && !isUnknown
-  const awaiting = board.watch?.pending ?? 0
+  const awaiting = typeof waiting === 'number' ? 0 : (board.watch?.pending ?? 0)
   const ready = branches.length > 1 ? 'stack ready for you' : 'ready for you'
 
   return [
@@ -209,12 +209,13 @@ function rowTone(parts: readonly Part[], stage: Stage): Tone {
 }
 
 function itemBand({ Box, Text }: Elements, entry: BoardItem, columns: number) {
-  const parts = fitRow(rowOf(entry, waitingCount()), columns)
+  const all = rowOf(entry, waitingCount())
+  const parts = fitRow(all, columns)
   const [name, stage, ...rest] = parts
 
   return (
     <Box>
-      <Text color={rowTone(parts, itemStage(entry))}>● </Text>
+      <Text color={rowTone(all, itemStage(entry))}>● </Text>
       <Text bold>{name?.text}</Text>
       <Text>{` ${stage?.text}`}</Text>
       {rest.map((part, at) => (

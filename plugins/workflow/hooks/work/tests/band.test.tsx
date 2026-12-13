@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { ActItem, WorkItem } from '../items/model'
 import { cellsOf } from '../view/cells'
-import type { Host, TestEngine, TestOn } from './fixtures'
+import { REQUEST, type Host, type TestEngine, type TestOn } from './fixtures'
 import { ask } from './inbox-kit'
 import { BOTTOM, FOLDER, keptItems, UPPER } from './items-kit'
 import { gate, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
@@ -14,19 +14,28 @@ const GREEN = { ...PULL, checks: ['SUCCESS'] }
 const HANDED: ActItem = { kind: 'act', session: 's1', goal: 'fix the typo', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: '2026-12-12T10:00:00Z' }
 
 /** What a test changes: the work the registry holds, the pull requests the forge lists, the commands the host answers, the width of the band and the host itself. */
-type Setup = { items?: WorkItem[]; pulls?: object[]; commands?: Host['commands']; columns?: number; ticked?: string[] }
+type Setup = { items?: WorkItem[]; pulls?: object[]; commands?: Host['commands']; columns?: number; files?: Record<string, string>; ticked?: string[] }
 
 /** A session that registered `items`, whose plan's first branch has these pull requests on the forge, and the band drawn in `columns`. */
-async function banded($: TestEngine, on: TestOn, { items = [registeredPlan(UPPER_FOLDER)], pulls = [], commands = {}, columns = 120, ticked = ['T1', 'T3'] }: Setup = {}) {
+async function banded($: TestEngine, on: TestOn, { items = [registeredPlan(UPPER_FOLDER)], pulls = [], commands = {}, columns = 120, files = {}, ticked = ['T1', 'T3'] }: Setup = {}) {
   const forge = { ...FORGE, 'gh pr list': { stdout: JSON.stringify(pulls) }, ...commands }
 
-  await start($, on, registeredPlan(UPPER_FOLDER), { gates: [gate(FOLDER, BOTTOM, 'pass')], store: keptItems(items, REGISTERED), commands: forge }, { bottom: tick(REGISTERED, ...ticked) })
+  await start($, on, registeredPlan(UPPER_FOLDER), { gates: [gate(FOLDER, BOTTOM, 'pass')], store: keptItems(items, REGISTERED), commands: forge, files }, { bottom: tick(REGISTERED, ...ticked) })
   await (await openSidebar($)).unmount()
 
-  return (width = columns) => rowOf($, width)
+  return Object.assign((width = columns) => rowOf($, width), { dot: (width = columns) => dotOf($, width) })
 }
 
 /** What the band drew in `columns` as one row; the band is mounted again for each look, as the engine draws it on every prompt. */
+async function dotOf($: TestEngine, columns: number): Promise<unknown> {
+  const band = await mountBand($, columns)
+  const dot = (await band.find({ type: 'Text', text: '● ' }))?.props.color
+
+  await band.unmount()
+
+  return dot
+}
+
 async function rowOf($: TestEngine, columns: number): Promise<string> {
   const band = await mountBand($, columns)
   const row = (await band.findAll({ type: 'Text' })).map(text => text.text ?? '').join('')
@@ -161,4 +170,36 @@ test('a merged item has no row, and the band keeps the facts it had', async ($, 
   const look = await banded($, on, { items: [{ ...HANDED, branch: { ...HANDED.branch, merged: 'abc' } }], pulls: [] })
 
   expect(await look()).not.toContain('fix the typo')
+})
+
+test('the dot stays red when the red part was dropped for lack of room', async ($, on) => {
+  const look = await banded($, on, { pulls: [PULL], columns: 24 })
+
+  expect(await look()).not.toContain('CI failed')
+  expect(await look.dot()).toBe('error')
+})
+
+test('the dot stays warning when the part that waits on you was dropped for lack of room', async ($, on) => {
+  const look = await banded($, on, { items: [HANDED], pulls: [GREEN] })
+
+  await ask($, 'Which port?')
+  expect(await look(24)).not.toContain('need you')
+  expect(await look.dot(24)).toBe('warning')
+})
+
+const PENDING = JSON.stringify({ number: 12, branch: BOTTOM, handledThrough: 0, pending: [{ number: 12, kind: 'reply', summary: 'yes' }] })
+
+test('the watch awaiting count is left out while Needs you has its count', async ($, on) => {
+  const look = await banded($, on, { files: { [REQUEST]: PENDING } })
+
+  await ask($, 'Which port?')
+  expect(await look()).not.toContain('awaiting you')
+})
+
+test('the watch awaiting count is drawn while Needs you cannot be counted', async ($, on) => {
+  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+
+  const look = await banded($, on, { files: { [REQUEST]: PENDING } })
+
+  expect(await look()).toContain('◆ ? need you · 1 awaiting you')
 })
