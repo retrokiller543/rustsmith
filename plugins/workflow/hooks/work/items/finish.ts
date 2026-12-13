@@ -3,11 +3,11 @@ import type { EngineInterface } from 'claude-code'
 import { messageOf } from '../errors'
 import { isReviewingIn } from '../findings/report'
 import { writtenGate } from '../gate/digest'
+import { rowText } from '../gate/model'
 import { refreshLocal } from '../local'
-import { plain } from '../one-line'
 import { runningIn } from '../runs'
 import { defaultBranchOf } from '../ship/facts'
-import { safeLine } from '../ship/model'
+import { codeSpan, safeLine } from '../ship/model'
 import { isProtected, NO_DEFAULT } from '../ship/refusals'
 import type { BoardItem } from '../state'
 import { isInside } from '../state'
@@ -90,12 +90,12 @@ function holds({ item, progress }: BoardItem, branch: WorkBranch): string {
   return item.kind === 'act' ? item.goal : units.map(unit => `${unit.id} ${unit.title}`.trim()).join(', ') || branch.tasks.join(', ')
 }
 
-/** The lines of the summary about one branch: its pull request, what it holds, the findings its gate deferred, and what nobody could tell. */
+/** The summary of one branch as an item of a Markdown list: its pull request, with what it holds, the findings its gate deferred and what nobody could tell as items below it. */
 function summaryOf(entry: BoardItem, { branch, pull }: Handed): string[] {
   const checkout = checkoutOfBranch(branch)
   const gate = checkout === null ? null : writtenGate(checkout)
   const deferred = (gate?.rows ?? []).filter(row => row.disposition === 'deferred')
-  const heading = [branch.pull === null && pull === null ? '' : `#${pull?.facts.number ?? branch.pull}`, branch.name, pull?.facts.state === 'merged' || pull === null ? '(merged)' : '', pull?.url ?? '']
+  const heading = [branch.pull === null && pull === null ? '' : `#${pull?.facts.number ?? branch.pull}`, codeSpan(branch.name), pull?.facts.state === 'merged' || pull === null ? '(merged)' : '', pull?.url ?? '']
   const notes = [
     gate === null ? 'No gate is known for it here, so deferred findings may be missing.' : null,
     gate !== null && !hasPassed(checkout) ? 'Its gate does not cover it as it is now.' : null,
@@ -103,9 +103,9 @@ function summaryOf(entry: BoardItem, { branch, pull }: Handed): string[] {
     pull?.facts.isConflicted === null && pull.facts.state !== 'merged' ? 'The forge does not say whether it conflicts with its base.' : null,
   ].filter(note => note !== null)
 
-  const rows = [`Holds: ${holds(entry, branch)}`, ...deferred.map(row => `Deferred: ${row.id} ${row.finding}${row.reason === '' ? '' : ` (${row.reason})`}`), ...notes]
+  const rows = [`Holds: ${holds(entry, branch)}`, ...deferred.map(row => `Deferred: ${rowText(row)}${row.reason === '' ? '' : ` (${row.reason})`}`), ...notes]
 
-  return [plain(safeLine(heading.filter(part => part !== '').join(' '))), ...rows.map(row => `  ${plain(safeLine(row))}`)]
+  return [`- ${safeLine(heading.filter(part => part !== '').join(' '))}`, ...rows.map(row => `  - ${safeLine(row)}`)]
 }
 
 /** Hands an item of this session to the person for review: refused until every branch is merged or green, read from the forge now, naming each one that is not. The summary is kept with the item, where Needs you shows it. */
@@ -132,7 +132,7 @@ export async function handoff($: EngineInterface, place: Place, item: WorkItem):
 
   await changeOwn($, place, item, held => handed.reduce<WorkItem>((now, { branch, pull }) => withBranch(now, branch.name, { pull: pull?.facts.number ?? branch.pull }), { ...held, handedOffAt, handoff: summary }))
 
-  return `${name} is handed off: the person has this summary in Needs you.\n${summary}\nKeep watching its pull requests; once all are merged, call work with action cleanup.`
+  return `${name} is handed off: the person has this summary in Needs you.\n\n${summary}\n\nKeep watching its pull requests; once all are merged, call work with action cleanup.`
 }
 
 /** What became of a merged branch at a cleanup: why it, or what is left of it, stays, null once it is gone, and the local commit it had, for the person to get it back, null when that was the merged one or there was none. */

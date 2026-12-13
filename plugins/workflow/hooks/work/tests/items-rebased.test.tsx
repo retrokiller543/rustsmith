@@ -105,7 +105,7 @@ test('a merged pull request with the number the handoff kept needs no match with
   mergeRebased(git)
 
   expect(await stageNow(git, trace)).toBe('merged')
-  expect(await work($, 'handoff')).toContain(`#12 ${UPPER} (merged)`)
+  expect(await work($, 'handoff')).toContain(`#12 \`${UPPER}\` (merged)`)
 
   git.pulls[UPPER] = { number: 9, state: 'MERGED', commit: LATER }
 

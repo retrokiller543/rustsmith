@@ -86,7 +86,7 @@ test('a branch started again after a cleanup that stopped halfway is new work: i
   git.heads[BOTTOM] = LATER
   git.pulls[BOTTOM] = { number: 13, state: 'MERGED', commit: LATER }
 
-  expect(await work($, 'handoff')).toContain(`#13 ${BOTTOM} (merged)`)
+  expect(await work($, 'handoff')).toContain(`#13 \`${BOTTOM}\` (merged)`)
   expect(await work($, 'cleanup')).toContain('is cleaned up')
 })
 

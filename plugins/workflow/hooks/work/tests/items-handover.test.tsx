@@ -4,7 +4,7 @@ import { consentsKey } from '../items/consent'
 import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
 import { act, bothBranches, consent, finishing, keptConsents, left, sessionFile, SESSIONS, TICKED, world, type World } from './finish-kit'
-import { ROOT, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { lines, ROOT, type Reply, type TestEngine, type TestOn } from './fixtures'
 import { openInbox, shownText, titles } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, planItem, registered, SLUG, unset, UPPER, work } from './items-kit'
 import { UPPER_FOLDER } from './registered-kit'
@@ -28,7 +28,7 @@ test('giving up asks the person first, and only their approval ends the entry, w
   const ui = await openInbox($)
 
   expect(await titles(ui)).toEqual([`Give up "${SLUG}"?`])
-  expect(await shownText(ui)).toContain(`- ${UPPER} in ${UPPER_FOLDER}`)
+  expect(await shownText(ui)).toContain(`- \`${UPPER}\` in \`${UPPER_FOLDER}\``)
   expect(await ui.find({ type: 'Button', text: /Let the agent decide/ })).toBeUndefined()
   await ui.unmount()
 
@@ -40,13 +40,28 @@ test('giving up asks the person first, and only their approval ends the entry, w
   const reply = await work($, 'give-up')
 
   expect(reply).toContain('is given up')
-  expect(reply).toContain(`- ${BOTTOM} in ${FOLDER}`)
-  expect(reply).toContain(`- the draft ${DRAFT}`)
+  expect(reply).toContain(`- \`${BOTTOM}\` in \`${FOLDER}\``)
+  expect(reply).toContain(`- the draft \`${DRAFT}\``)
   expect(registered(trace)).toEqual([])
   expect(trace.store.get(reviewsKey(ROOT))).toEqual({ version: 1, reviews: [] })
   expect(keptConsents(trace)).toEqual([])
   expect(left(trace)).toEqual(before)
   expect(git.deleted).toEqual([])
+})
+
+test('the question is kept as a sentence and a list of what stays, its branches and paths as code', async ($, on) => {
+  const trace = await finishing($, on, world())
+
+  await work($, 'give-up')
+  expect(keptConsents(trace)[0]?.detail).toBe(
+    lines(
+      'Its entry ends, and a plan is not frozen any more. Nothing is deleted; this stays:',
+      '',
+      `- \`${BOTTOM}\` in \`${FOLDER}\``,
+      `- \`${UPPER}\` in \`${UPPER_FOLDER}\``,
+      `- the draft \`${DRAFT}\``,
+    ),
+  )
 })
 
 test('any other answer refuses it once with the answer, and the next call asks anew', async ($, on) => {
@@ -173,6 +188,7 @@ test('a plan whose session is not listed any more is taken over once the person 
   const trace = await beside($, on, sessionFile('s1', 10))
 
   expect(await work($, 'take-over', { slug: SLUG })).toContain('Only the person can allow this')
+  expect(keptConsents(trace)[0]?.detail).toContain("The session that held it (`s2`) does not run any more. The work becomes this session's; nothing on disk changes:\n\n- `")
   expect(registered(trace)).toEqual([OTHER])
 
   await consent($, 'take-over')

@@ -3,7 +3,7 @@ import type { Reachable } from '../forge'
 import { originName, type Origin } from '../origin'
 import type { GateRow, ReviewResult, ResultStatus } from '../records'
 import type { BodyFacts, CodeLines, Criterion, PullRequestDraft, ShipInput } from './model'
-import { blockText, bodyText, safeLine } from './model'
+import { blockText, bodyText, codeSpan, safeLine } from './model'
 
 const RULE_ID = /^([A-Z][A-Z0-9]*)-\d+$/
 const PROJECT_ID = /^P\d+$/
@@ -78,15 +78,6 @@ function toolLine(tool: ToolRun): string {
   }
 
   return `- ${codeSpan(command)} — failed to run: ${bodyText(tool.text ?? 'no reason given')}`
-}
-
-/** `text` as a CommonMark code span: fenced by one backtick more than its longest run, and padded with a space when it starts or ends with a backtick. */
-function codeSpan(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length))
-  const fence = '`'.repeat(longest + 1)
-  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
-
-  return `${fence}${pad}${text}${pad}${fence}`
 }
 
 function reviewLines(results: ReviewResult[]): string[] {

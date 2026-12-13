@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { reviewsKey } from '../items/review'
 import { act, bothBranches, CORE, finishing, LATER, left, merge, passed, stageNow, UI, world } from './finish-kit'
-import { ROOT, type Trace } from './fixtures'
+import { lines, ROOT, type Trace } from './fixtures'
 import { shownText, titles, openInbox } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, registered, SLUG, UPPER, work } from './items-kit'
 import { gate, UPPER_FOLDER } from './registered-kit'
@@ -16,14 +16,20 @@ function approvals(trace: Trace): unknown[] {
 }
 
 test('a plan whose pull requests are all green is handed off with a summary of each, also when done again', async ($, on) => {
-  const row = { ...gateRow('F2', 'src/a.ts', 'deferred'), finding: 'retry path untested', reason: 'covered by #31' }
+  const row = { ...gateRow('F2', 'src/__a__.ts', 'deferred'), finding: 'GENERAL-1 src/__a__.ts:1 `retry` path untested', reason: 'covered by #31' }
+  const summary = lines(
+    `- #11 \`${BOTTOM}\` https://github.com/team/app/pull/11`,
+    '  - Holds: T1 Writer',
+    '  - Deferred: F2 GENERAL-1 `src/__a__.ts:1` `retry` path untested (covered by #31)',
+    `- #12 \`${UPPER}\` https://github.com/team/app/pull/12`,
+    '  - Holds: T2 Button',
+  )
   const git = world()
   const trace = await finishing($, on, git, bothBranches(), { gates: passed({ rows: [row] }) })
   const reply = await work($, 'handoff')
 
-  expect(reply).toContain(`#11 ${BOTTOM} https://github.com/team/app/pull/11\n  Holds: T1 Writer\n  Deferred: F2 retry path untested (covered by #31)`)
-  expect(reply).toContain(`#12 ${UPPER} https://github.com/team/app/pull/12\n  Holds: T2 Button`)
-  expect(registered(trace)[0]).toMatchObject({ handedOffAt: new Date(1_000).toISOString(), stacks: [{ branches: [{ pull: 11 }, { pull: 12 }] }] })
+  expect(reply).toContain(`\n\n${summary}\n\n`)
+  expect(registered(trace)[0]).toMatchObject({ handoff: summary, handedOffAt: new Date(1_000).toISOString(), stacks: [{ branches: [{ pull: 11 }, { pull: 12 }] }] })
   expect(await stageNow(git, trace)).toBe('review')
   expect(await work($, 'handoff', { slug: SLUG })).toContain('is handed off')
 })

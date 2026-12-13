@@ -253,9 +253,12 @@ export async function consent($: TestEngine, kind: string, id = `plan:${SLUG}`, 
   await ui.unmount()
 }
 
+/** A question about work as the store holds it. */
+type KeptConsent = { kind: string; detail: string; answer: ReturnType<typeof answerOf> | null }
+
 /** The questions about giving up or taking over work that the store holds. */
-export function keptConsents(trace: Trace): { kind: string; answer: ReturnType<typeof answerOf> | null }[] {
-  return (trace.store.get(consentsKey(ROOT)) as { consents: { kind: string; answer: ReturnType<typeof answerOf> | null }[] } | undefined)?.consents ?? []
+export function keptConsents(trace: Trace): KeptConsent[] {
+  return (trace.store.get(consentsKey(ROOT)) as { consents: KeptConsent[] } | undefined)?.consents ?? []
 }
 
 /** The records, drafts and worktree files left on disk. */
