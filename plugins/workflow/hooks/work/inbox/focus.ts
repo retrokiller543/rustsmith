@@ -4,6 +4,7 @@ import type { EngineInterface, On } from 'claude-code'
 import { orTell, TOO_LONG } from '../errors'
 import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE, WORKBENCH_PANE } from '../panes'
 import { cardKeys, elementIds } from '../view/inbox'
+import type { Shown } from '../view/inbox-card'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
 import { readQuestions } from './questions'
@@ -56,9 +57,25 @@ export async function openIn($: EngineInterface, pane: NeedsYouPane, key: string
   if (await focusOn($, key)) await toStart($, pane)
 }
 
+/** Moves the focus ring of a pane. It only follows what the person did, which stands without it, so a ring the engine does not move is no failure. */
+async function ringTo($: EngineInterface, pane: NeedsYouPane, key: string) {
+  await $.ui.focus({ requestId: pane, key }).catch(() => undefined)
+}
+
+/** Opens an item in a pane and puts the ring on an element of it, so that the window of the pane scrolls to it. */
+export async function openAt($: EngineInterface, pane: NeedsYouPane, { card }: Shown, element: string) {
+  await orTell($, OPEN_FAILED, openIn($, pane, card))
+  await ringTo($, pane, element)
+}
+
 /** The keys of the items shown as their source text. */
 export async function readSource($: EngineInterface): Promise<string[]> {
   return sourceOf(await read($, source))
+}
+
+/** Whether the item with this card key is shown as its source text. */
+export async function isSourceShown($: EngineInterface, card: string): Promise<boolean> {
+  return (await readSource($)).includes(card)
 }
 
 /** The keys a stored value holds; none for a value of another shape. */

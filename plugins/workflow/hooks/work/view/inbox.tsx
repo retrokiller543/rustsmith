@@ -109,6 +109,21 @@ export function hintLine({ Box, Text, Button }: Elements, open: InboxItem, actio
   )
 }
 
+/** The button that opens the Workbench, in the hint line; a press counts as asking for a full seat, which a key alone does not. */
+export function wideHint({ Button }: Elements, actions: Pick<InboxActions, 'wide'>) {
+  return <Button key="hint-wide" plain dimColor hotkey="w" label="workbench" onPress={actions.wide} />
+}
+
+/** The hint that Escape leaves a full seat. */
+export function leaveHint({ Text }: Elements) {
+  return <Text dimColor>esc: leave</Text>
+}
+
+/** The line a tab with nothing waiting draws. */
+export function emptyLine({ Text }: Elements) {
+  return <Text dimColor>Nothing needs you right now.</Text>
+}
+
 /** The sections of the tab, each its items as cards, the open one whole, with `switcher` under its head when the pane has one. */
 export function inboxCards(elements: Elements, { items, drafts, focus, unfolded, texts, columns, isReading, isExact }: InboxView, actions: InboxActions, switcher?: RenderElement) {
   const { Box } = elements
@@ -130,12 +145,19 @@ export function inboxCards(elements: Elements, { items, drafts, focus, unfolded,
  * and the hint line stay below.
  */
 export function drawInbox(elements: Elements, view: InboxView, actions: InboxActions) {
-  const { Box, Text, Button } = elements
+  const { Box, Button } = elements
   const { items, drafts, focus, hasKeyboard, isReading, canSeatFull } = view
   const shown = shownItems(items, drafts)
   const opened = openedItem(shown, focus)
 
-  if (items.length === 0) return <Text dimColor>Nothing needs you right now.</Text>
+  if (items.length === 0) {
+    return (
+      <Box flexDirection="column">
+        {emptyLine(elements)}
+        {hasKeyboard && canSeatFull && wideHint(elements, actions)}
+      </Box>
+    )
+  }
 
   return (
     <Box flexDirection="column">
@@ -152,7 +174,7 @@ export function drawInbox(elements: Elements, view: InboxView, actions: InboxAct
           canSeatFull && (
             <>
               <Button key="hint-read" plain dimColor hotkey="f" label={isReading ? 'full seat' : 'read'} onPress={() => actions.read(opened)} />
-              <Button key="hint-wide" plain dimColor hotkey="w" label="workbench" onPress={actions.wide} />
+              {wideHint(elements, actions)}
             </>
           ),
         )}

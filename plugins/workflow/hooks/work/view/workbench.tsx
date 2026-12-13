@@ -1,7 +1,7 @@
 import type { RenderChildren } from 'claude-code'
 
 import { sectionRule } from './card'
-import { type InboxActions, type InboxView, hintLine, inboxCards, openedItem, sendBar, shownItems } from './inbox'
+import { type InboxActions, type InboxView, emptyLine, hintLine, inboxCards, leaveHint, openedItem, sendBar, shownItems } from './inbox'
 import type { Shown } from './inbox-card'
 import { type ReviewActions, type ReviewView, drawReview } from './review'
 import type { Elements } from './shared'
@@ -88,8 +88,8 @@ function reviewParts(elements: Elements, view: WorkbenchView, width: number, act
   ]
 }
 
-/** The cards of Needs you, the open one with the switch between its two views; or, under the same heading with a ? for the count, why they could not be read. */
-function needsPart(elements: Elements, { needs }: WorkbenchView, width: number) {
+/** The cards of Needs you, `opened` the open one with the switch between its two views; or, under the same heading with a ? for the count, why they could not be read. */
+function needsPart(elements: Elements, { needs }: WorkbenchView, opened: Shown | undefined, width: number) {
   const { Box, Text } = elements
 
   if (needs.kind === 'unread') {
@@ -102,28 +102,27 @@ function needsPart(elements: Elements, { needs }: WorkbenchView, width: number) 
   }
 
   const { view, look } = needs
-  const opened = openedItem(shownItems(view.items, view.drafts), view.focus)
   const switcher = opened === undefined || look === null ? undefined : viewRow(elements, opened, look, needs.actions)
 
   return (
     <Box key="part-needs" flexDirection="column">
       {sectionRule(elements, `${NEEDS_YOU} · ${view.items.length}`, view.columns)}
-      {view.items.length === 0 ? <Text dimColor>Nothing needs you right now.</Text> : inboxCards(elements, view, needs.actions, switcher)}
+      {view.items.length === 0 ? emptyLine(elements) : inboxCards(elements, view, needs.actions, switcher)}
     </Box>
   )
 }
 
-/** The columns of a layout, each drawn from the tabs' own functions at its width: the items of Work, the plans of Tasks with the findings of Review, and the cards of Needs you. In two columns Work, Tasks and Review stand in the first. */
-function columnsOf(elements: Elements, view: WorkbenchView, layout: Wide, actions: WorkbenchActions) {
+/** The columns of a layout, with `opened` the item whose card is open, each drawn from the tabs' own functions at its width: the items of Work, the plans of Tasks with the findings of Review, and the cards of Needs you. In two columns Work, Tasks and Review stand in the first. */
+function columnsOf(elements: Elements, view: WorkbenchView, opened: Shown | undefined, layout: Wide, actions: WorkbenchActions) {
   const [first = 1, second = 1] = layout.widths
 
   if (layout.kind === 'two') {
-    return [column(elements, 'work', first, [workPart(elements, view, first, actions), ...reviewParts(elements, view, first, actions)]), column(elements, 'needs', second, needsPart(elements, view, second))]
+    return [column(elements, 'work', first, [workPart(elements, view, first, actions), ...reviewParts(elements, view, first, actions)]), column(elements, 'needs', second, needsPart(elements, view, opened, second))]
   }
 
   const [, , third = 1] = layout.widths
 
-  return [column(elements, 'work', first, workPart(elements, view, first, actions)), column(elements, 'review', second, reviewParts(elements, view, second, actions)), column(elements, 'needs', third, needsPart(elements, view, third))]
+  return [column(elements, 'work', first, workPart(elements, view, first, actions)), column(elements, 'review', second, reviewParts(elements, view, second, actions)), column(elements, 'needs', third, needsPart(elements, view, opened, third))]
 }
 
 /** The keys that work while the pane has the keyboard: those of the open item, its two views and the Reader, and the way back to the dock; with no item open, only the way back. */
@@ -135,7 +134,7 @@ function hints(elements: Elements, needs: Needs, opened: Shown | undefined, dock
     return (
       <Box key="hints" columnGap={2}>
         {back}
-        <Text dimColor>esc: leave</Text>
+        {leaveHint(elements)}
       </Box>
     )
   }
@@ -148,7 +147,7 @@ function hints(elements: Elements, needs: Needs, opened: Shown | undefined, dock
       {viewHint(elements, opened, needs.look?.isSource ?? false, needs.actions)}
       <Button key="hint-reader" plain dimColor hotkey="f" label="reader" onPress={() => needs.actions.read(opened)} />
       {back}
-      <Text dimColor>esc: leave</Text>
+      {leaveHint(elements)}
     </>,
   )
 }
@@ -177,7 +176,7 @@ export function drawWorkbench(elements: Elements, view: WorkbenchView, layout: W
   return (
     <Box flexDirection="column">
       <Box key="columns" flexDirection="column" overflowY="scroll">
-        <Box columnGap={GAP}>{columnsOf(elements, view, layout, actions)}</Box>
+        <Box columnGap={GAP}>{columnsOf(elements, view, opened, layout, actions)}</Box>
       </Box>
       {needs.kind === 'read' && sendBar(elements, shown, needs.actions)}
       {view.hasKeyboard && hints(elements, needs, opened, actions.dock)}

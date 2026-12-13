@@ -49,8 +49,8 @@ export type Seat = 'dock' | 'reader' | 'workbench'
 export type DockedPane = 'workflow-inbox' | 'workflow-work' | 'workflow-review' | 'workflow-tasks'
 
 declare module 'claude-code' {
-  /** What the workflow plugin keeps in `$.state`. `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, `source` the keys of the items shown as their source text, `seat` the seat the person was last in and `seatFrom` the docked pane that a full seat goes back to and `seatBack` the seat the Reader goes back to, the dock or the Workbench. */
+  /** What the workflow plugin keeps in `$.state`. `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, `source` the keys of the items shown as their source text, `seat` the seat the person was last in and `seatFrom` the docked pane that a full seat goes back to. */
   interface PluginState {
-    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; seat: Seat; seatFrom: DockedPane; seatBack: Seat; setup: SetupFlow }
+    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; seat: Seat; seatFrom: DockedPane; setup: SetupFlow }
   }
 }

@@ -1,7 +1,7 @@
 import type { InboxKind } from '../inbox/collect'
 import { sectioned } from '../inbox/sections'
 import { fitted } from './cells'
-import { type InboxActions, type InboxView, hintLine, sendBar } from './inbox'
+import { type InboxActions, type InboxView, hintLine, leaveHint, sendBar, wideHint } from './inbox'
 import { TONE, type HeadLook, type Opened, type Shown, bodyBlock, itemAnswer, itemHead, partOf, titleOf } from './inbox-card'
 import { codeId } from './finding-code'
 import type { Goal, Reading } from './reading'
@@ -179,7 +179,8 @@ export function drawReader(elements: Elements, { shown, opened, unfolded, texts,
           actions,
           <>
             {viewHint(elements, opened, reading.isSource, actions)}
-            <Text dimColor>esc: leave</Text>
+            {wideHint(elements, actions)}
+            {leaveHint(elements)}
           </>,
         )}
     </Box>

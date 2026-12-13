@@ -36,15 +36,11 @@ export const SEAT_ARGUMENTS = [`${FULL_TAB} ${FULL}`, WIDE]
 /** What the person is told when leaving a full seat did not bring them back to where they came from. */
 const LEAVE_FAILED = 'The tab you came from could not be shown'
 
-/** What the person is told when the Workbench could not be closed behind the Reader that took its place. */
-const SWAP_FAILED = 'The Workbench could not be closed'
-
 /** What the person types to open the Reader. */
 export const READER_COMMAND = `/${COMMAND} ${FULL_TAB} ${FULL}`
 
 const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
 const seatFrom = atom({ plugin: 'workflow', key: 'seatFrom' } as const, INBOX_PANE as DockedPane)
-const seatBack = atom({ plugin: 'workflow', key: 'seatBack' } as const, 'dock' as Seat)
 
 /** The seat a stored value names; the dock for one that is missing or that a later or earlier version of the mod wrote. */
 function seatOf(held: unknown): Seat {
@@ -66,31 +62,30 @@ async function readSeat($: EngineInterface): Promise<Seat> {
   return seatOf(await read($, seat))
 }
 
-/** The docked tab a full seat goes back to; the Needs you tab for a stored value that names none. */
-async function readFrom($: EngineInterface): Promise<DockedPane> {
+/** The docked tab the full seat that is open goes back to, as kept when it opened; the Needs you tab for a stored value that names none. A caller that opens one full seat from the other hands this on as the tab to go back to. */
+export async function readFrom($: EngineInterface): Promise<DockedPane> {
   return tabAt(await read($, seatFrom))?.id ?? INBOX_PANE
 }
 
-/** Whether the Reader that is open goes back to the Workbench, and not to the docked tab. */
-async function readBack($: EngineInterface): Promise<boolean> {
-  return seatOf(await read($, seatBack)) === 'workbench'
-}
-
-/** Keeps the seat the person is in; for a full seat the docked tab it goes back to, and for the Reader the seat it goes back to, which is the Workbench or the dock. */
-async function remember($: EngineInterface, now: Seat, from: DockedPane, back: Seat) {
+/** Keeps the seat the person is in; for a full seat also the docked tab it goes back to. */
+async function remember($: EngineInterface, now: Seat, from: DockedPane) {
   await update($, seat, () => now)
 
-  if (now === 'dock') return
+  if (now !== 'dock') await update($, seatFrom, () => from)
+}
 
-  await update($, seatFrom, () => from)
-  await update($, seatBack, () => (now === 'reader' ? back : 'dock'))
+/** What a seat is called: the Workbench, the Needs you tab for the Reader, which shows nothing else whatever tab it came from, and for the dock the tab it opens on. */
+function seatName(to: Seat, tab: Tab): string {
+  if (to === 'workbench') return WORKBENCH_TITLE
+
+  return to === 'reader' ? TAB_NAMES[INBOX_PANE] : tab.name
 }
 
 /** What to ask the engine to open for a seat: the docked tab with the keyboard, or a full seat that Escape leaves. */
 async function askFor($: EngineInterface, to: Seat, from: DockedPane): Promise<PaneOpenArgs> {
   if (to === 'dock') return { id: from, title: (await openingTitles($))[from], focus: true }
 
-  return { id: FULL_PANES[to], title: to === 'reader' ? TAB_NAMES[from] : WORKBENCH_TITLE, focus: true, placement: 'full', closeOnEscape: true }
+  return { id: FULL_PANES[to], title: seatName(to, { id: from, name: TAB_NAMES[from] }), focus: true, placement: 'full', closeOnEscape: true }
 }
 
 /** Closes the full seat that the engine did not place, which it keeps open and undrawn and would draw once the terminal widens; a close that fails is added to the reason rather than replacing it. */
@@ -103,15 +98,24 @@ async function withdrawn($: EngineInterface, pane: FullSeat, reason: string): Pr
   return { isPlaced: false, reason: `${reason}${failure}` }
 }
 
-/** Opens a seat, from the docked tab `from`. The seat is kept only once the engine placed the pane, so a pane that was not placed leaves the seat where it was and, for a full seat, is closed; the answer says why not. The Reader opened from the Workbench (`back`) takes its place: the Workbench is closed, and Escape in the Reader leads back to it. */
-export async function openSeat($: EngineInterface, to: Seat, from: DockedPane, back: Seat = 'dock'): Promise<UiOpenResult> {
+/** Closes the full seat that is open besides `to`, which has no use once the new seat took its place; one that cannot be closed is told by name and the new seat stays. */
+async function closeOther($: EngineInterface, to: FullSeat) {
+  const other = to === 'reader' ? 'workbench' : 'reader'
+  const name = other === 'workbench' ? WORKBENCH_TITLE : 'Reader'
+  const isOpen = (await $.ui.panes()).some(one => one.id === FULL_PANES[other])
+
+  if (isOpen) await orTell($, `The ${name} could not be closed`, $.ui.close({ id: FULL_PANES[other] }))
+}
+
+/** Opens a seat, from the docked tab `from`, which a full seat goes back to. The seat is kept only once the engine placed the pane, so a pane that was not placed leaves the seat where it was and, for a full seat, is closed; the answer says why not. A full seat that is placed takes the place of the other one that is open. */
+export async function openSeat($: EngineInterface, to: Seat, from: DockedPane): Promise<UiOpenResult> {
   const opened = await $.ui.open(await askFor($, to, from))
 
   if (!opened.isPlaced) return to === 'dock' ? opened : withdrawn($, to, opened.reason)
 
-  await orTell($, 'The seat could not be remembered', remember($, to, from, back))
+  await orTell($, 'The seat could not be remembered', remember($, to, from))
 
-  if (to === 'reader' && back === 'workbench') await orTell($, SWAP_FAILED, $.ui.close({ id: WORKBENCH_PANE }))
+  if (to !== 'dock') await closeOther($, to)
 
   return opened
 }
@@ -129,23 +133,11 @@ export async function backToDock($: EngineInterface, pane: FullSeat) {
   await $.ui.close({ id: FULL_PANES[pane] })
 }
 
-/** The sentence that says a seat opened. */
-const OPENED: Readonly<Record<Seat, (tab: Tab) => string>> = {
-  dock: tab => `Work sidebar opened on ${tab.name}.`,
-  reader: tab => `${tab.name} opened as a full seat.`,
-  workbench: () => `${WORKBENCH_TITLE} opened as a full seat.`,
-}
-
-/** What a seat is called when it could not be opened as a full seat. */
-function seatName(to: Seat, tab: Tab): string {
-  return to === 'workbench' ? WORKBENCH_TITLE : tab.name
-}
-
 /** Opens what `/work` asked for and says how it went. A full seat that was not placed says why and leaves the docked tab open in its place. */
 export async function showSeat($: EngineInterface, { seat: to, tab }: Wanted): Promise<string> {
   const opened = await openSeat($, to, tab.id)
 
-  if (opened.isPlaced) return OPENED[to](tab)
+  if (opened.isPlaced) return to === 'dock' ? `Work sidebar opened on ${tab.name}.` : `${seatName(to, tab)} opened as a full seat.`
 
   if (to === 'dock') return `Work sidebar not shown: ${opened.reason}`
 
@@ -180,15 +172,13 @@ async function lastSeat($: EngineInterface): Promise<Wanted | null> {
   return tab === undefined ? null : { seat: last, tab }
 }
 
-/** After a full seat closed: the seat is the dock again whoever closed it, and when the person closed it the docked tab they came from takes the keyboard back, on the item that was open there, since the focus is shared. The Reader opened from the Workbench goes back to the Workbench instead, when the engine places it. The Workbench closed behind the Reader that took its place is left alone. A tab that was closed meanwhile stays closed. Rejects with the engine's reason when the tab is not placed. */
+/** After a full seat closed: when it is no longer the seat, because another took its place or the person went back to the dock, nothing changes. Else the seat is the dock again whoever closed it, and when the person closed it the docked tab they came from takes the keyboard back, on the item that was open there, since the focus is shared. A tab that was closed meanwhile stays closed. Rejects with the engine's reason when the tab is not placed. */
 async function leave($: EngineInterface, pane: FullSeat, closedBy: PaneCloseOrigin['kind']) {
+  if ((await readSeat($)) !== pane) return
+
   const from = await readFrom($)
 
-  if (pane === 'workbench' && (await readSeat($)) !== 'workbench') return
-
-  if (pane === 'reader' && closedBy === 'person' && (await readBack($)) && (await openSeat($, 'workbench', from)).isPlaced) return
-
-  await remember($, 'dock', from, 'dock')
+  await remember($, 'dock', from)
 
   if (closedBy === 'person' && (await $.ui.panes()).some(one => one.id === from)) await placed($.ui.open(await askFor($, 'dock', from)))
 }

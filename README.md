@@ -238,7 +238,8 @@ The Reader (`f`, or `/work inbox full`) shows one item of Needs you at a time, w
 others and, for a plan, its outline. The Workbench (`w` in Needs you, or `/work wide`) shows Work,
 Tasks with Review, and Needs you side by side: three columns from 130 columns, two from 100. Below
 100 columns it says it needs more room and offers the dock. In the Workbench `f` opens the Reader and
-`w` goes back to the dock. Escape in a Reader opened from the Workbench goes back to the Workbench.
+`w` goes back to the dock. In the Reader `w` opens the Workbench. Escape in either view goes back to
+the docked tab it came from.
 
 These keys work while the pane has the keyboard:
 
@@ -250,7 +251,7 @@ These keys work while the pane has the keyboard:
 | `n` | write a note |
 | `0` | send the answers |
 | `f` | open the Reader |
-| `w` | open the Workbench, or back to the dock from it |
+| `w` | open the Workbench, from a docked tab or from the Reader, or go back to the dock from the Workbench |
 | `v` | in a full seat, switch between Rendered and Source |
 
 Texts are drawn by the prismantis plugin when it is installed, and by Claude Code's own Markdown when

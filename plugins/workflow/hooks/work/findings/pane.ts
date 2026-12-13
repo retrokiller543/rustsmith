@@ -6,15 +6,15 @@ import { orTell, messageOf } from '../errors'
 import { isStaleIn, placeIn } from '../inbox/cards'
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { keepOnly, readUnfolded, turnTo } from '../inbox/expanded'
-import { focusOn } from '../inbox/focus'
+import { focusOn, openAt } from '../inbox/focus'
 import { readQuestions } from '../inbox/questions'
 import { inTabOrder } from '../inbox/sections'
 import { tellLead } from '../lead-message'
-import { INBOX_PANE } from '../panes'
+import { INBOX_PANE, WORKBENCH_PANE } from '../panes'
 import { openSeat, placed } from '../seats'
 import { board } from '../state'
-import { cardKeys } from '../view/inbox'
-import { innerColumns } from '../view/inbox-card'
+import { shownItems } from '../view/inbox'
+import { firstControl, innerColumns } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
 import type { Elements } from '../view/shared'
 import { type ReviewActions, type ReviewView, drawReview } from '../view/review'
@@ -63,16 +63,17 @@ function waitingFor(plan: ReviewPlan, items: readonly InboxItem[]): Map<string, 
   return answers
 }
 
-/** Goes to the card in Needs you of an item and shows the tab, unless Needs you stands beside the review already. Rejects when the item no longer waits there, or with the engine's reason when the tab is not placed. */
+/** Goes to the card in Needs you of an item. Beside the review, in the Workbench, the ring goes to the card too, so that the window scrolls to it; elsewhere the tab is shown. Rejects when the item no longer waits there, or with the engine's reason when the tab is not placed. */
 async function answerIn($: EngineInterface, itemKey: string, isBeside: boolean) {
   const items = await itemsOfInbox($)
-  const card = cardKeys(items)[items.findIndex(({ key }) => key === itemKey)]
+  const waiting = shownItems(items, [])[items.findIndex(({ key }) => key === itemKey)]
 
-  if (card === undefined) throw new Error('it no longer waits in Needs you')
+  if (waiting === undefined) throw new Error('it no longer waits in Needs you')
 
-  await focusOn($, card)
+  if (isBeside) return openAt($, WORKBENCH_PANE, waiting, firstControl(waiting))
 
-  if (!isBeside) await placed(openSeat($, 'dock', INBOX_PANE))
+  await focusOn($, waiting.card)
+  await placed(openSeat($, 'dock', INBOX_PANE))
 }
 
 /** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
