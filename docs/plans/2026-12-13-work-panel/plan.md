@@ -423,3 +423,6 @@ pins the old look changes with the look; what it checks about behaviour stays.
   guideline for its size.
 - T9, after the review: this session's plans stand with the newest unmerged one first, as in the Work tab,
   and only rows that are drawn count towards the limit of 150.
+- T8 and T10, after the review: the band and the Work tab share one rule for what was read. Threads nobody
+  read leave the stage marked `?` in both, and a pull request without CI counts as green and says
+  "no CI result". Both count the top-level tasks without Review.
