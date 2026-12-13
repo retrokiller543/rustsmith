@@ -1,17 +1,14 @@
 import { expect, test } from 'claude-code/testing'
 
-import { NO_FORGE, fakeHost } from './fixtures'
-import { ask, FULL, hotkeys, markdown, mountInbox, shownText } from './inbox-kit'
+import { asked, FULL, hotkeys, markdown, mountInbox, shownText } from './inbox-kit'
 import { begin, DRAFT, PLAN, show } from './items-kit'
-import { runWork, startSession, texts } from './session-kit'
+import { texts } from './session-kit'
 import { mountWorkbench, openWorkbench, viewId } from './workbench-kit'
 
 const CONTEXT = 'It names the zone‮ of a time.\n\n- `--tz` is shorter'
 
 test('the open item of Needs you has the choice of Rendered or Source, and Source shows the stored text with its invisible characters named', async ($, on) => {
-  fakeHost(on, { commands: NO_FORGE })
-  await startSession($)
-  await ask($, 'Name the flag?', { context: CONTEXT, options: ['--tz', '--zone'] })
+  await asked($, on, [['Name the flag?', { context: CONTEXT, options: ['--tz', '--zone'] }]])
 
   const ui = await openWorkbench($)
   const id = await viewId(ui)
@@ -28,9 +25,7 @@ test('the open item of Needs you has the choice of Rendered or Source, and Sourc
 })
 
 test('the Source choice made in the Workbench is drawn again by a Workbench mounted anew and by the Reader, though not by the docked tab, which draws no Source', async ($, on) => {
-  fakeHost(on, { commands: NO_FORGE })
-  await startSession($)
-  await ask($, 'Name the flag?', { context: CONTEXT })
+  await asked($, on, [['Name the flag?', { context: CONTEXT }]])
 
   const first = await openWorkbench($)
   const id = await viewId(first)

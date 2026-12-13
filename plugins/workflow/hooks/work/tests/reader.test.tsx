@@ -89,7 +89,7 @@ test('a plan is shown unfolded with its answers, its outline and what is known o
   expect(await outline(ui)).toEqual(['Acceptance criteria', 'Stacks', 'Tasks'])
   expect(await ui.find({ key: `more-${id}` })).toBeUndefined()
   expect(await fields(ui)).toEqual([`answer-${id}`])
-  expect(await hotkeys(ui)).toEqual(['a: Approve a', 'c: Changes needed c', '0: Send', 'j: next', 'k: previous', 'n: note', 'v: source'])
+  expect(await hotkeys(ui)).toEqual(['a: Approve a', 'c: Changes needed c', '0: Send', 'j: next', 'k: previous', 'n: note', 'v: source', 'w: workbench'])
   await ui.unmount()
 })
 

@@ -1,7 +1,7 @@
 import { reviewKey } from '../decisions'
 import { findingText } from '../gate/model'
 import { slug } from '../view/inbox'
-import { BRANCH, fakeHost, NO_FORGE, PANE, REQUEST, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, PANE, REQUEST, TREE, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { runWork, startSession, texts } from './session-kit'
 
 /** A mounted Needs you tab. */
@@ -37,12 +37,12 @@ export async function shownText(ui: InboxUi): Promise<string> {
   return [...(await texts(ui)), ...(await markdown(ui))].join('\n')
 }
 
-/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, which pane it is when not the Needs you tab, its seat when not the dock, and where its window stands. */
-export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string; placement?: 'dock' | 'inline' | 'full'; scroll?: { offset: number; bodyRows: number } }
+/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, which pane it is when not the Needs you tab and what it is titled, its seat when not the dock, and where its window stands. */
+export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string; title?: string; placement?: 'dock' | 'inline' | 'full'; scroll?: { offset: number; bodyRows: number } }
 
 /** The Needs you tab, or the pane `requestId` names, as a pane `columns` wide, with the keyboard or without. */
-export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, requestId = 'workflow-inbox', placement = 'dock', scroll = PANE.props.scroll }: InboxSize = {}) {
-  return $.ui.mount({ ...PANE, requestId, props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused, placement, scroll } })
+export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, requestId = 'workflow-inbox', title = 'Needs you', placement = 'dock', scroll = PANE.props.scroll }: InboxSize = {}) {
+  return $.ui.mount({ ...PANE, requestId, props: { ...PANE.props, title, bodyColumns: columns, isFocused, placement, scroll } })
 }
 
 /** The Reader in a full seat of a wide terminal, with the keyboard, as a test draws it. */
@@ -65,16 +65,23 @@ export async function openInbox($: TestEngine, size: InboxSize = {}) {
   return mountInbox($, size)
 }
 
+/** A session on `host` in which these questions are asked, one after the other, without a forge unless `host` is given; what the host kept. */
+export async function asked($: TestEngine, on: TestOn, questions: readonly Asked[], host: Host = { commands: NO_FORGE }): Promise<Trace> {
+  const trace = fakeHost(on, host)
+
+  await startSession($)
+
+  for (const [question, extra] of questions) await ask($, question, extra)
+
+  return trace
+}
+
 /** A question to ask and what else the tool takes. */
 export type Asked = readonly [question: string, extra?: Record<string, unknown>]
 
 /** A session on `host` in which these questions are asked, one after the other, and the tab open on them; the host's trace and the tab. */
 export async function askedTab($: TestEngine, on: TestOn, asks: readonly Asked[], { host = { commands: NO_FORGE }, ...size }: InboxSize & { host?: Host } = {}) {
-  const trace = fakeHost(on, host)
-
-  await startSession($)
-
-  for (const [question, extra] of asks) await ask($, question, extra)
+  const trace = await asked($, on, asks, host)
 
   return { trace, ui: await openInbox($, size) }
 }
@@ -124,6 +131,11 @@ export async function fields(ui: InboxUi): Promise<(string | undefined)[]> {
 /** The buttons that have a hotkey, as `key: label`. */
 export async function hotkeys(ui: InboxUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
+}
+
+/** The key of each button that has a hotkey, without its label. */
+export async function pressedKeys(ui: InboxUi): Promise<string[]> {
+  return (await hotkeys(ui)).map(hotkey => hotkey.split(':')[0] ?? '')
 }
 
 /** A context long enough to be drawn in three parts. */

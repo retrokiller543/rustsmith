@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { READER_PANE, WORKBENCH_PANE } from '../panes'
 import { fakeHost, NO_FORGE } from './fixtures'
+import { stateHolds } from './inbox-cards-kit'
 import { hotkeys, moveRing, shownText } from './inbox-kit'
 import { begin, DRAFT, FOLDER, PLAN, show } from './items-kit'
 import { tamper } from './reader-kit'
@@ -33,6 +34,7 @@ test('the ring moving to an element of Work, Tasks or Review in the Workbench le
   const elements = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).filter(key => /^(run|review|fold|toggle)/.test(key))
 
   for (const element of elements) await moveRing($, element, WORKBENCH_PANE)
+
   await ui.unmount()
 
   const again = await mountWorkbench($)
@@ -57,14 +59,46 @@ test('the dock button of a pane too narrow for columns shows the docked tab it c
   await ui.unmount()
 })
 
-test('the reader hint opens the Reader in place of the Workbench, which the Reader was opened from and so goes back to', async ($, on) => {
+test('the dock button of a Workbench with columns shows the docked tab it came from, with the keyboard, and closes the Workbench', async ($, on) => {
   const trace = await workbenchSession($, on)
   const ui = await openWorkbench($)
 
   trace.opens.length = 0
+  await ui.press({ key: 'hint-dock' })
+  expect(trace.opens).toEqual([{ id: 'workflow-work', title: 'Work', focus: true, placement: undefined, closeOnEscape: undefined }])
+  expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
+  await ui.unmount()
+})
+
+test('the reader hint opens the Reader in place of the Workbench, which keeps the docked tab the Workbench came from for Escape to go back to', async ($, on) => {
+  const from = stateHolds(on, 'seatFrom', 'workflow-review')
+  const trace = await workbenchSession($, on)
+  const ui = await openWorkbench($)
+
+  expect(from.kept).toBe('workflow-work')
+  trace.opens.length = 0
   await ui.press({ key: 'hint-reader' })
   expect(trace.opens.map(({ id }) => id)).toEqual([READER_PANE])
   expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
+  expect(from.kept).toBe('workflow-work')
+  await ui.unmount()
+})
+
+test('a failing read of the source state is told under the Needs you heading while Work, Tasks and Review are drawn', async ($, on) => {
+  let isBroken = false
+
+  on('state.get', { plugin: 'workflow', key: 'source' } as object, (_, e, next) => (isBroken ? { deny: 'source is locked' } : next(e)))
+  await workbenchSession($, on)
+  isBroken = true
+
+  const ui = await openWorkbench($)
+  const [work, review, needs] = await columnsOf(ui)
+
+  expect(needs?.text).toContain('NEEDS YOU · ?')
+  expect(needs?.text).toContain('source is locked')
+  expect(work?.text).toContain('WORK ITEMS')
+  expect(review?.text).toContain('TASKS')
+  expect(review?.text).toContain('REVIEW')
   await ui.unmount()
 })
 

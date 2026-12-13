@@ -1,10 +1,10 @@
 import { recordsDir } from '../record-files'
-import { PANE, type TestEngine, type TestOn } from './fixtures'
-import { ask, type InboxUi } from './inbox-kit'
+import type { TestEngine, TestOn } from './fixtures'
+import { ask, type InboxUi, mountInbox } from './inbox-kit'
 import { BOTTOM, FOLDER } from './items-kit'
 import { gate, registeredPlan, UPPER_FOLDER } from './registered-kit'
 import { HEAD, GATE, REVIEW } from './review-kit'
-import { runWork, texts } from './session-kit'
+import { runWork } from './session-kit'
 import { cellsOf } from '../view/cells'
 import { startWork } from './work-tab-kit'
 
@@ -39,7 +39,7 @@ export async function workbenchSession($: TestEngine, on: TestOn, manual = REVIE
 
 /** The Workbench as a pane `columns` wide, 130 unless told otherwise, with the keyboard unless told otherwise. */
 export async function mountWorkbench($: TestEngine, { columns = 130, isFocused = true }: WorkbenchSize = {}): Promise<WorkbenchUi> {
-  return $.ui.mount({ ...PANE, requestId: 'workflow-workbench', props: { ...PANE.props, title: 'Workbench', bodyColumns: columns, isFocused, placement: 'full' } })
+  return mountInbox($, { columns, isFocused, requestId: 'workflow-workbench', title: 'Workbench', placement: 'full' })
 }
 
 /** Opens the Workbench with `/work wide` and mounts it. */
@@ -60,11 +60,37 @@ export async function columnsOf(ui: WorkbenchUi): Promise<DrawnColumn[]> {
   return (await ui.findAll({ type: 'Box' })).flatMap(({ key = '', props, text }) => (key.startsWith('column-') ? [{ key, head: text.split(' ─')[0] ?? '', width: props.width, text }] : []))
 }
 
-/** The texts drawn that are wider than the widest column of a Workbench `columns` wide and have no space to wrap at: prose is wrapped by the engine, and rules, bars and paths are not. */
-export async function wideTexts(ui: WorkbenchUi, columns: number): Promise<string[]> {
-  const widest = Math.max(...(WIDTHS[columns] ?? [columns]))
+/** A node of the drawing as plain data. */
+type Node = { type: string; props?: Record<string, unknown>; children?: readonly (string | Node)[] }
 
-  return (await texts(ui)).filter(text => cellsOf(text) > widest && !text.includes(' '))
+/** The text of every Text under a node, in order. */
+function textsUnder(node: string | Node): string[] {
+  if (typeof node === 'string') return []
+
+  const children = node.children ?? []
+
+  return node.type === 'Text' ? [children.filter(child => typeof child === 'string').join('')] : children.flatMap(textsUnder)
+}
+
+/** The columns of the Workbench drawn, with the width each has and its texts. */
+function columnsIn(node: string | Node): { width: number; texts: string[] }[] {
+  if (typeof node === 'string') return []
+
+  const key = String(node.props?.key ?? '')
+
+  return key.startsWith('column-') ? [{ width: Number(node.props?.width), texts: textsUnder(node) }] : (node.children ?? []).flatMap(columnsIn)
+}
+
+/** Whether a text wraps at a space: prose does, and a rule, which is a heading and a run of `─` drawn as one text, does not. */
+function canWrap(text: string): boolean {
+  return text.includes(' ') && !text.includes('──')
+}
+
+/** The texts drawn that are wider than their own column and cannot wrap: prose is wrapped by the engine, and rules, bars and paths are not. */
+export async function wideTexts(ui: WorkbenchUi): Promise<string[]> {
+  const tree = (await ui.drawn()) as unknown as Node
+
+  return columnsIn(tree).flatMap(({ width, texts }) => texts.filter(text => cellsOf(text) > width && !canWrap(text)))
 }
 
 /** The element id of the item whose Rendered and Source buttons the Workbench draws. */

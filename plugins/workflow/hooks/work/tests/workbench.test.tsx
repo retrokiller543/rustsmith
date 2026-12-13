@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { cellsOf } from '../view/cells'
 import { TWO_FROM, layoutOf } from '../view/workbench'
-import { ask, hotkeys } from './inbox-kit'
+import { hotkeys, pressedKeys } from './inbox-kit'
 import { keysOf, texts } from './session-kit'
 import { columnsOf, openWorkbench, WIDTHS, workbenchSession, wideTexts } from './workbench-kit'
 
@@ -59,7 +59,7 @@ for (const columns of [100, 129, 130, 200]) {
 
     expect(keys.length).toBeGreaterThan(30)
     expect(new Set(keys).size).toBe(keys.length)
-    expect(await wideTexts(ui, columns)).toEqual([])
+    expect(await wideTexts(ui)).toEqual([])
     await ui.unmount()
   })
 }
@@ -68,7 +68,7 @@ test('no hotkey stands twice in the Workbench, and the keys of the open item and
   await workbenchSession($, on)
 
   const ui = await openWorkbench($)
-  const keys = (await hotkeys(ui)).map(hotkey => hotkey.split(':')[0])
+  const keys = await pressedKeys(ui)
 
   expect(new Set(keys).size).toBe(keys.length)
   expect(keys).toEqual(expect.arrayContaining(['j', 'k', 'v', 'f', 'w', '0', '1', '2']))
@@ -88,8 +88,8 @@ test('the hints are drawn only while the pane has the keyboard', async ($, on) =
   await workbenchSession($, on)
 
   const idle = await openWorkbench($, { isFocused: false })
-  const keys = (await hotkeys(idle)).map(hotkey => hotkey.split(':')[0])
+  const keys = await pressedKeys(idle)
 
-  expect(keys.filter(key => /^[a-z]$/.test(key ?? ''))).toEqual([])
+  expect(keys.filter(key => /^[a-z]$/.test(key))).toEqual([])
   await idle.unmount()
 })

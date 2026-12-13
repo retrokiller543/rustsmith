@@ -4,30 +4,24 @@ import { register } from '../register'
 import { openSeat, wanted } from '../seats'
 import { slug } from '../view/inbox'
 import { captured, failedNext, FAILURES, fakeEngine } from './engine-kit'
-import { fakeHost, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
+import { NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
-import { ask, fields, mountInbox, mountReader, openItem, titles } from './inbox-kit'
+import { asked, fields, mountInbox, mountReader, openItem, titles } from './inbox-kit'
 import { openRows } from './reader-kit'
 import { closeHooks, seatSession } from './seats-kit'
-import { runWork, startSession } from './session-kit'
+import { runWork } from './session-kit'
 
 const READER = 'workflow-reader'
 const INBOX = 'workflow-inbox'
 const SECOND = `q:${ROOT}:Q2`
 
 /** A session in which two questions are asked; what the host kept. */
-async function asked($: TestEngine, on: TestOn, host: Partial<Host> = {}): Promise<Trace> {
-  const trace = fakeHost(on, { commands: NO_FORGE, ...host })
-
-  await startSession($)
-  await ask($, 'Name the flag?', { options: ['--tz', '--zone'] })
-  await ask($, 'Name the port?')
-
-  return trace
+async function askedTwo($: TestEngine, on: TestOn, host: Partial<Host> = {}): Promise<Trace> {
+  return asked($, on, [['Name the flag?', { options: ['--tz', '--zone'] }], ['Name the port?']], { commands: NO_FORGE, ...host })
 }
 
 test('`/work inbox full` opens the tabs docked and the Reader as a full seat the keyboard goes to', async ($, on) => {
-  const trace = await asked($, on)
+  const trace = await askedTwo($, on)
 
   trace.opens.length = 0
 
@@ -40,7 +34,7 @@ test('`/work inbox full` opens the tabs docked and the Reader as a full seat the
 })
 
 test('the Reader opened from the docked tab lists its items, with the same one open', async ($, on) => {
-  await asked($, on)
+  await askedTwo($, on)
 
   const docked = await mountInbox($)
 
@@ -57,7 +51,7 @@ test('the Reader opened from the docked tab lists its items, with the same one o
 })
 
 test('Escape leaves the Reader for the docked tab, and the seat is the dock again, with the focus left as it was', async () => {
-  const { closedBy, handed, opens, writes } = seatSession({ stored: { focus: SECOND } })
+  const { closedBy, handed, opens, writes } = seatSession({ stored: { seat: 'reader', focus: SECOND } })
 
   await closedBy('person')
   expect(handed).toHaveLength(1)
@@ -67,7 +61,7 @@ test('Escape leaves the Reader for the docked tab, and the seat is the dock agai
 
 for (const kind of ['plugin', 'unload']) {
   test(`a close by ${kind} leaves the seat as the dock and takes the keyboard to no tab`, async () => {
-    const { closedBy, handed, opens, writes } = seatSession()
+    const { closedBy, handed, opens, writes } = seatSession({ stored: { seat: 'reader' } })
 
     await closedBy(kind)
     expect(handed).toHaveLength(1)
@@ -77,7 +71,7 @@ for (const kind of ['plugin', 'unload']) {
 }
 
 test('the tab the person closed stays closed when the Reader is left', async () => {
-  const { closedBy, opens, writes } = seatSession({ listed: [] })
+  const { closedBy, opens, writes } = seatSession({ stored: { seat: 'reader' }, listed: [] })
 
   await closedBy('person')
   expect(opens).toEqual([])
@@ -92,7 +86,7 @@ test('a Reader left with a tab that is not one of ours stored goes back to Needs
 })
 
 test('a Reader whose tab cannot be shown tells the person, and is closed all the same', async () => {
-  const { $, closedBy, handed, toasts } = seatSession()
+  const { $, closedBy, handed, toasts } = seatSession({ stored: { seat: 'reader' } })
 
   $.ui.panes = async () => Promise.reject(new Error('no panes here'))
   await closedBy('person')
@@ -101,7 +95,7 @@ test('a Reader whose tab cannot be shown tells the person, and is closed all the
 })
 
 test('a Reader whose tab the engine does not place tells the person why', async () => {
-  const { closedBy, handed, opens, toasts } = seatSession({ undocked: 'the terminal is too narrow' })
+  const { closedBy, handed, opens, toasts } = seatSession({ stored: { seat: 'reader' }, undocked: 'the terminal is too narrow' })
 
   await closedBy('person')
   expect(handed).toHaveLength(1)
@@ -132,7 +126,7 @@ test('a seat is remembered only once the engine placed it', async () => {
   const unplaced = seatSession({ unplaced: 'no window' })
 
   expect(await openSeat(placed.$, 'reader', INBOX)).toEqual({ isPlaced: true })
-  expect(placed.writes).toEqual([{ key: 'seat', value: 'reader' }, { key: 'seatFrom', value: INBOX }, { key: 'seatBack', value: 'dock' }])
+  expect(placed.writes).toEqual([{ key: 'seat', value: 'reader' }, { key: 'seatFrom', value: INBOX }])
   expect(await openSeat(unplaced.$, 'reader', INBOX)).toEqual({ isPlaced: false, reason: 'no window' })
   expect(unplaced.writes).toEqual([])
 })
@@ -155,7 +149,7 @@ test('a Reader that was not placed and cannot be closed says both, with the engi
 })
 
 test('a Reader that was not placed says why, and the docked tab takes its place', async ($, on) => {
-  const trace = await asked($, on, { unplacedFull: 'no window to seat it in' })
+  const trace = await askedTwo($, on, { unplacedFull: 'no window to seat it in' })
 
   trace.opens.length = 0
 
@@ -170,7 +164,7 @@ test('a Reader that was not placed says why, and the docked tab takes its place'
 })
 
 test('`/work` alone opens the Reader again while it was the last seat, and the docked tab named opens the dock', async ($, on) => {
-  const trace = await asked($, on)
+  const trace = await askedTwo($, on)
 
   await runWork($, 'inbox full')
   trace.opens.length = 0
@@ -186,7 +180,7 @@ for (const [what, held] of [['that no version wrote', 'wide'], ['of another shap
   test(`a stored seat ${what} is the dock`, async ($, on) => {
     stateHolds(on, 'seat', held)
 
-    const trace = await asked($, on)
+    const trace = await askedTwo($, on)
 
     trace.opens.length = 0
     expect(await runWork($, '')).toBe('Work sidebar opened on Work.')
@@ -196,7 +190,7 @@ for (const [what, held] of [['that no version wrote', 'wide'], ['of another shap
 
 for (const args of ['inbox full now', 'work full', 'full', 'inbox wide', 'constructor']) {
   test(`\`/work ${args}\` opens nothing and says how to use it`, async ($, on) => {
-    const trace = await asked($, on)
+    const trace = await askedTwo($, on)
 
     trace.opens.length = 0
     expect(await runWork($, args)).toBe('Usage: /work [inbox | work | review | tasks | inbox full | wide | setup]')

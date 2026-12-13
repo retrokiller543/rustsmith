@@ -11,7 +11,7 @@ import { fakeEngine } from './engine-kit'
 import { row, seededGate } from './gate-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { mountInbox, openCard } from './inbox-kit'
-import { settled } from './focus-kit'
+import { focusSession, idOf, keyOf, settled } from './focus-kit'
 import { bordersOf, chips, FINDING, GATE, KEY, LONG, openReview, result } from './review-kit'
 import { labels, texts } from './session-kit'
 
@@ -209,6 +209,18 @@ test('a gate row answered or gone when its way is pressed says that it no longer
   answer('key')
   await settled()
   expect(toasts).toEqual(['Needs you could not be shown: it no longer waits in Needs you'])
+})
+
+test('the way to Needs you of a review line beside it, in the Workbench, opens its card and moves the ring to it, and opens no pane', async () => {
+  const { $, focused, opens, rings, toasts } = focusSession()
+  const { answer } = actionsOn($, planReview([]), new Map([['row', keyOf('Q2')]]), true)
+
+  answer('row')
+  await settled()
+  expect(focused()).toEqual([keyOf('Q2')])
+  expect(rings).toEqual([`answer-${idOf('Q2')}`])
+  expect(opens).toEqual([])
+  expect(toasts).toEqual([])
 })
 
 test('pressing the way of the second of two manual findings of one rule, file and text opens its own card in Needs you', async ($, on) => {
