@@ -415,3 +415,9 @@ pins the old look changes with the look; what it checks about behaviour stays.
   `view/work-plan.ts` and the render hook in `items/pane.ts`, files outside the task's list;
   `view/items.tsx` is gone.
 - T9: two stacks of a plan with the same name no longer share a key, for which the engine refused the tab.
+- T10, after the review: the band counts only agents whose checkout is one of the item's, and a forge host
+  with no login leaves the stage marked `?`.
+- T8, after the review: an item past the 60-branch limit still takes its stage and status from all its
+  branches, and a folded run of merged and green branches says how many are which.
+- The person chose on 2026-12-13 to keep T8, T9 and T10 in one pull request, though it is over the
+  guideline for its size.
