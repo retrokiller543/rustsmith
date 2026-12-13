@@ -2,14 +2,15 @@ import { expect, test } from 'claude-code/testing'
 
 import { exactBlocks } from '../view/exact-text'
 import { drawnExact, joinedBlocks, kindsOf } from './exact-text-kit'
+import { PLAN_EXCERPT } from './plan-excerpt'
 
 const PLAN = [
   '# Work items\n',
   '**Branch:** feat/workflow/42-items\n**Issue:** #42\n\n> Paths are relative to `hooks/work/`,\n> unless they say otherwise.\n\n',
   '## Approach\n\nA plan is *one* file, read as `{ id, $tasks }` and\nshown with snake_case names, ~5 lines and a < b.\n\n---\n\n',
   '1. First\n2. Second\n   - nested with `<b>`\n\n3. Third\n\n',
-  '| File | Holds |\n|---|:-:|\n| `a.ts` | one |\n| b.ts |\n\n',
-  '- [x] **T1 — Model** (GENERAL-1) — done when:\n  the checks pass\n\n    An indented paragraph of the item.\n\n- [ ] **T2 — Tab**\n',
+  '- [x] **T1 — Model** (GENERAL-1) — done when:\n  the checks pass\n\n    An indented paragraph of the item.\n\n- [ ] **T2 — Tab**\n\n',
+  '| File | Holds |\n|---|:-:|\n| `a.ts` | one |\n| b.ts |\n',
 ].join('')
 
 /** Texts with something a renderer hides, drops or changes, by what it is. */
@@ -34,8 +35,18 @@ const HIDING: Record<string, string> = {
   'role markup': '{dim:x}',
   'math': 'a $x$ b',
   'a backslash': 'C:\\.dir',
-  'stars inside a word': '2*3*4',
-  'a star that opens nothing': 'lib/*.ts and *.js',
+  'a star in a URL': '*see https://a.b/*',
+  'a bullet drawn as another one': '+ a',
+  'a star as a bullet': '* a',
+  'a list in a quote': '> - a',
+  'a quote that may be text': 'a\n    > b',
+  'a heading that may be text': 'a\n    # b',
+  'a heading in a numbered item': '1. # a',
+  'code in an item below its heading': '- # a\n      *b*',
+  'an item that may be code below a quote': '> a\n    - b',
+  'a rule in an item': '1. -----',
+  'a number that is text': 'a\n 2. b',
+  'a link that may end in a code span': '[a `](b)`',
   'underscores around a word': 'see __init__.py',
   'marked text': 'a ==b== c',
   'a percent comment': 'a %%b%% c',
@@ -62,6 +73,27 @@ const HIDING: Record<string, string> = {
   'a URL with an escape': 'https://a.b/%E2%80%8B',
   'an indented code block': 'a\n\n    [b](c)',
   'a private use character': 'a\uE000b',
+}
+
+/** Texts whose marks could be taken for plain text, or the other way round, with the Markdown drawn for each, in which every mark is written out. */
+const SEEN: Record<string, string> = {
+  'Delete *.log and cache/*': 'Delete *\\*.log and cache/\\**',
+  'Remove **/dist and build/**': 'Remove **\\*\\*/dist and build/\\*\\***',
+  'rm *.ts and foo.*': 'rm *\\*.ts and foo.\\**',
+  'Delete src/*foo and bar*': 'Delete src/*\\*foo and bar\\**',
+  '2*3*4 and lib/*.ts * 5': '2\\*3\\*4 and lib/\\*.ts \\* 5',
+  '***a*** and ****b****': '***\\*\\*\\*a\\*\\*\\**** and \\*\\*\\*\\*b\\*\\*\\*\\*',
+  '**a *b* c**': '**\\*\\*a *\\*b\\** c\\*\\***',
+  '**a *b***': '\\*\\*a \\*b\\*\\*\\*',
+  '**- *a/*/**#': '**\\*\\*- \\*a/\\*/\\*\\***#',
+  '*g-*g* a*': '*\\*g-\\*g\\** a\\*',
+  '**`*`** *[a](b*c)*': '**\\*\\*`` `*` ``\\*\\*** *\\*[\\[a\\]](b*c) `⟨b*c⟩`\\**',
+  '## **a** b': '## \\#\\# **\\*\\*a\\*\\*** b',
+  '> a\n> > *b*': '> \\> a\n> > \\>\\> *\\*b\\**',
+  '- a\n  *b*': '- a\n  *\\*b\\**',
+  '| *a | b* |\n|---|---|\n| **c** | d |': '| \\*a | b\\* |\n|---|---|\n| **\\*\\*c\\*\\*** | d |',
+  'run `a` or ``b`c``': 'run `` `a` `` or ``` ``b`c`` ```',
+  '- [x] see [a](b)`c` and [`d`](https://e.f/_g_), not `[h](i)`': '- `[x]` see [\\[a\\]](b) `⟨b⟩` `` `c` `` and [\\[`` `d` ``\\]](https://e.f/_g_) `⟨https://e.f/_g_⟩`, not `` `[h](i)` ``',
 }
 
 for (const [what, text] of Object.entries(HIDING)) {
@@ -93,10 +125,11 @@ test('a list number that does not follow the one before starts a block, so it ke
   expect(kindsOf('1. a\n\n7. b\n')).toEqual(['prose', 'prose'])
 })
 
-test('a list right below a table is a block of its own, so it is not read as a row', () => {
+test('what stands below a table is a block of its own, so it is not read as a row', () => {
   const table = '| a |\n|---|\n| b |\n'
 
   expect(exactBlocks(`${table}2. c | d\n`).map(block => block.text)).toEqual([table, '2. c | d\n'])
+  expect(exactBlocks(`${table}\t\nc | d\n`).map(block => block.text)).toEqual([`${table}\t\n`, 'c | d\n'])
 })
 
 test('a fence is drawn as code in its language below its whole info string', async ($, on) => {
@@ -143,7 +176,7 @@ test('a fence behind blank lines is a fence, so what it holds is never read as M
     { type: 'Code', text: 'a' },
     { type: 'Text', text: 'sh' },
     { type: 'Code', text: 'b\n\n# comment\nc', language: 'sh' },
-    { type: 'Markdown', text: 'After **it**.' },
+    { type: 'Markdown', text: 'After **\\*\\*it\\*\\***.' },
   ])
 })
 
@@ -154,10 +187,36 @@ test('blank lines after a fence draw nothing', async ($, on) => {
   expect(await drawnExact($, on, text)).toEqual([{ type: 'Code', text: 'a' }])
 })
 
-test('a link is drawn with its target behind it, and the box of a task as code', async ($, on) => {
-  expect(await drawnExact($, on, '- [x] see [a](b)`c` and [`d`](https://e.f/_g_), not `[h](i)`')).toEqual([
-    { type: 'Markdown', text: '- `[x]` see [a](b) `⟨b⟩` `c` and [`d`](https://e.f/_g_) `⟨https://e.f/_g_⟩`, not `[h](i)`' },
-  ])
+for (const [text, drawn] of Object.entries(SEEN)) {
+  test(`every mark of ${JSON.stringify(text)} is seen`, async ($, on) => {
+    expect(kindsOf(text)).toEqual(['prose'])
+    expect(await drawnExact($, on, text)).toEqual([{ type: 'Markdown', text: drawn }])
+  })
+}
+
+test('text far in is prose only in an item that is still open', () => {
+  expect(kindsOf('- a\n  - b\n\n    c\n')).toEqual(['prose'])
+  expect(kindsOf('- a\n\n      *b*\n')).toEqual(['prose', 'source'])
+  expect(kindsOf('- a\n\nb\n\n    *c*\n')).toEqual(['prose', 'source'])
+  expect(kindsOf('- a\n  # b\nc\n\n    *d*\n')).toEqual(['prose', 'source'])
+  expect(kindsOf('-    a\n\n  \t*b*\n')).toEqual(['prose', 'source'])
+})
+
+test('a list number below a paragraph starts a block, as it would be read as text there', () => {
+  expect(exactBlocks('1. a\n\nb\n2. c\n').map(block => block.text)).toEqual(['1. a\n\nb\n', '2. c\n'])
+})
+
+test('most of a real plan is prose or a fence, its task titles and boxes among it', () => {
+  const blocks = exactBlocks(PLAN_EXCERPT)
+  const source = blocks.filter(block => block.kind === 'source').map(block => block.text).join('')
+  const prose = blocks.filter(block => block.kind === 'prose').map(block => block.text).join('')
+  const titles = PLAN_EXCERPT.match(/- \[x\] \*\*T[\d.]+ — .+?\*\*/g) ?? []
+
+  expect(joinedBlocks(PLAN_EXCERPT)).toBe(PLAN_EXCERPT)
+  expect(new Set(blocks.map(block => block.kind))).toEqual(new Set(['prose', 'fence', 'source']))
+  expect(1 - source.length / PLAN_EXCERPT.length).toBeGreaterThan(0.94)
+  expect(titles).toHaveLength(10)
+  expect(titles.filter(title => !prose.includes(title))).toEqual([])
 })
 
 test('characters that are not seen are named in every kind of block', async ($, on) => {
