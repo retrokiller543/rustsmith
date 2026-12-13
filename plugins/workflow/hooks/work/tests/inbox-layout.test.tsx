@@ -2,9 +2,12 @@ import { expect, test } from 'claude-code/testing'
 
 import { type InboxKind, questionKey } from '../inbox/collect'
 import { type Section, sectionOf } from '../inbox/sections'
+import { itemsKey } from '../items/registry'
 import { slug } from '../view/inbox'
 import { NO_FORGE, ROOT, TREE } from './fixtures'
-import { ask, askedTab, headings, markdown, openInbox, titles } from './inbox-kit'
+import { HANDED_OVER } from './inbox-cards-kit'
+import { ask, askedTab, headings, markdown, openInbox, requestHost, titles } from './inbox-kit'
+import { GIT } from './items-kit'
 import { HOST } from './questions-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 import { labels } from './session-kit'
@@ -36,6 +39,23 @@ test('Send is there before anything is answered, and handing over to the agent c
   ])
   await ui.unmount()
 })
+
+for (const { what, host, title } of [
+  { what: 'of what was done', host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]), title: '#12 fix: typo fixed' },
+  { what: 'of work handed over', host: { commands: GIT, store: { [itemsKey(ROOT)]: { version: 1, items: [HANDED_OVER] } } }, title: `Ready for your review: ${HANDED_OVER.slug}` },
+]) {
+  test(`a tab with only a notice ${what} has nothing to send, no progress and nothing to hand to the agent`, async ($, on) => {
+    const { ui } = await askedTab($, on, [], { host })
+
+    expect(await labels(ui)).toEqual([title, 'Seen'])
+    expect(await ui.find({ key: 'send-bar' })).toBeUndefined()
+
+    await ask($, 'Which port?')
+    expect(await ui.find({ key: 'send-bar' })).toBeDefined()
+    expect(await labels(ui)).toEqual(expect.arrayContaining(['Send', 'Let the agent decide 1']))
+    await ui.unmount()
+  })
+}
 
 test('each kind of item belongs to one section', () => {
   const kinds: Record<InboxKind, Section> = {

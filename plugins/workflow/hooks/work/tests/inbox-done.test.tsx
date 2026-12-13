@@ -25,10 +25,7 @@ async function pressSeen(ui: InboxUi) {
 }
 
 test('a done entry sits under Notifications with its address as a link, and as its line once it is folded', async ($, on) => {
-  fakeHost(on, requestHost([REPLY]))
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: requestHost([REPLY]) })
   const text = await shownText(ui)
 
   expect(await titles(ui)).toEqual([TITLE])
@@ -69,12 +66,8 @@ test('a done entry arrives once as a notification, and Seen takes it away withou
 for (const [age, stored] of [['this version', (keys: string[]) => ({ version: 1, keys })], ['a version before versions', (keys: string[]) => keys]] as const) {
   test(`a done entry seen in ${age} stays away after a reload, and one no longer listed is forgotten`, async ($, on) => {
     const entry = { ...REPLY, at: `seen in ${age}` }
-    const trace = fakeHost(on, requestHost([entry]))
     const store = stateHolds(on, 'seen', stored([keyOf(entry), 'd:gone']))
-
-    await startSession($)
-
-    const ui = await openInbox($)
+    const { trace, ui } = await askedTab($, on, [], { host: requestHost([entry]) })
 
     expect(await titles(ui)).toEqual([])
     expect(trace.notifications).toEqual([])
@@ -96,13 +89,8 @@ test('a handoff that was seen stays seen while a watch, which does not list it, 
 })
 
 test('a list of seen notices of a newer version is left as it is, and the band says to update', async ($, on) => {
-  fakeHost(on, requestHost([{ ...REPLY, at: 'newer' }]))
-
   const store = stateHolds(on, 'seen', NEWER)
-
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: requestHost([{ ...REPLY, at: 'newer' }]) })
 
   expect(await titles(ui)).toEqual([TITLE])
   await pressSeen(ui)
@@ -120,12 +108,7 @@ test('a list of seen notices of a newer version is left as it is, and the band s
 })
 
 test('a done entry is not part of an answer or of Let the agent decide', async ($, on) => {
-  const trace = fakeHost(on, requestHost([{ ...REPLY, at: '2026-12-12T12:00:00Z' }]))
-
-  await startSession($)
-  await ask($, 'Name the flag?', { worktree: TREE, options: ['--tz'] })
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [['Name the flag?', { worktree: TREE, options: ['--tz'] }]], { host: requestHost([{ ...REPLY, at: '2026-12-12T12:00:00Z' }]) })
 
   expect(await labels(ui)).toContain('Let the agent decide 1')
   await ui.press({ key: 'yolo' })
@@ -137,21 +120,14 @@ test('a done entry is not part of an answer or of Let the agent decide', async (
 
 test('two entries with one summary are two items, and one without a number or summary is left out', async ($, on) => {
   const entries = [{ ...REPLY, at: '2026-12-12T13:00:00Z' }, { ...REPLY, at: '2026-12-12T13:05:00Z' }, FIX, { number: 'x', kind: 'fix', summary: 's' }, { number: 12, kind: 'fix', summary: ' ' }, 5]
-
-  fakeHost(on, requestHost(entries))
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: requestHost(entries) })
 
   expect(await titles(ui)).toEqual([TITLE, TITLE, '#12 fix: rename to parse_offset'])
   await ui.unmount()
 })
 
 test('an entry of an unknown kind or without a time is shown, since the list tells what was done unasked', async ($, on) => {
-  fakeHost(on, requestHost([{ number: 12, kind: 'merge', summary: 'merged it', at: 'a' }, { number: 12, kind: 'fix', summary: 'no time' }, { number: 12, summary: 'no kind' }]))
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: requestHost([{ number: 12, kind: 'merge', summary: 'merged it', at: 'a' }, { number: 12, kind: 'fix', summary: 'no time' }, { number: 12, summary: 'no kind' }]) })
 
   expect(await titles(ui)).toEqual(['#12 done: merged it', '#12 fix: no time', '#12 done: no kind'])
   await ui.unmount()
@@ -170,11 +146,7 @@ test('Seen takes a notice off the count in the title of the tab', async ($, on) 
 
 test('Seen on one of two entries of the same time leaves the other', async ($, on) => {
   const at = '2026-12-12T16:00:00Z'
-
-  fakeHost(on, requestHost([{ ...FIX, at, summary: 'first' }, { ...FIX, at, summary: 'second' }]))
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: requestHost([{ ...FIX, at, summary: 'first' }, { ...FIX, at, summary: 'second' }]) })
 
   await pressSeen(ui)
   expect(await titles(ui)).toEqual(['#12 fix: second'])
@@ -182,12 +154,8 @@ test('Seen on one of two entries of the same time leaves the other', async ($, o
 })
 
 test('a seen key is forgotten once its entry is no longer in the request', async ($, on) => {
-  const trace = fakeHost(on, requestHost([{ ...REPLY, at: '2026-12-12T15:00:00Z' }]))
   const store = seenStore(on)
-
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [], { host: requestHost([{ ...REPLY, at: '2026-12-12T15:00:00Z' }]) })
 
   await pressSeen(ui)
   expect(store.kept).toMatchObject({ keys: [expect.stringContaining('15:00')] })
@@ -199,12 +167,8 @@ test('a seen key is forgotten once its entry is no longer in the request', async
 
 test('a request that is half written does not forget what was seen', async ($, on) => {
   const entry = { ...REPLY, at: '2026-12-12T17:00:00Z' }
-  const trace = fakeHost(on, requestHost([entry]))
   const store = seenStore(on)
-
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [], { host: requestHost([entry]) })
 
   await pressSeen(ui)
   trace.files.set(REQUEST, BROKEN)
@@ -233,11 +197,7 @@ test('control and turning characters of an entry do not reach the tab or the not
 
 test('what waits for the person is drawn without them too, and only its draft keeps its lines', async ($, on) => {
   const pending = { number: 12, kind: 're\x1bply', summary: 'answer\nana\u{202e}', draft: 'Hi\x1b[0m ana,\r\nyes.\u{202e}', files: ['a\x1b.ts'] }
-
-  fakeHost(on, requestHost([], [pending, { ...pending, draft: undefined, summary: 'files' }]))
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: requestHost([], [pending, { ...pending, draft: undefined, summary: 'files' }]) })
   const text = await shownText(ui)
 
   expect(await titles(ui)).toEqual(['#12 reply: answer ana', '#12 reply: files'])

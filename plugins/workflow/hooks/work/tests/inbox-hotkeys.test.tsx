@@ -6,7 +6,7 @@ import { shownItems, slug } from '../view/inbox'
 import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { focusSession, open as question } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
-import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, openCard, pick, shownText } from './inbox-kit'
+import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, openCard, pick, requestHost, shownPart, shownText, THREE_PARTS } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 
 /** The element id of the card of question `at`. */
@@ -37,6 +37,16 @@ test('the hint line names the keys that work, and only while the pane has the ke
   expect(await idle.find({ key: 'hint-next' })).toBeUndefined()
   expect(await shownText(idle)).not.toContain('0: send')
   await idle.unmount()
+})
+
+test('the hint line leaves out the keys of an answer while a notice is open', async ($, on) => {
+  const { ui } = await askedTab($, on, [['Which port?']], { host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]), isFocused: true })
+  const hints = async () => ({ keys: (await hotkeys(ui)).filter(hotkey => /^[a-z]/.test(hotkey)), sends: (await shownText(ui)).includes('0: send') })
+
+  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'n: note'], sends: true })
+  await ui.press({ key: 'hint-next' })
+  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous'], sends: false })
+  await ui.unmount()
 })
 
 test('j and k open the next and the previous item, and stop at the ends', async ($, on) => {
@@ -139,15 +149,13 @@ test('two findings that share a key each open with their own text, by j and k as
 })
 
 test('a part turned to on one of two findings that share a key leaves the other at its first part', async ($, on) => {
-  const long = 'It names the zone of a time.\n'.repeat(1500)
-  const { ui, first, second } = await twoAlike($, on, [long, long.replace('\n', '\n\n')])
-  const part = async () => (await ui.find({ type: 'Text', text: /^part \d of \d$/ }))?.text
+  const { ui, first, second } = await twoAlike($, on, [THREE_PARTS, THREE_PARTS.replace('\n', '\n\n')])
 
   await ui.press({ key: `open-${second}` })
   await ui.press({ key: `next-${second}` })
   expect(await openCard(ui)).toBe(second)
-  expect(await part()).toBe('part 2 of 3')
+  expect(await shownPart(ui)).toBe('part 2 of 3')
   await ui.press({ key: `open-${first}` })
-  expect(await part()).toBe('part 1 of 3')
+  expect(await shownPart(ui)).toBe('part 1 of 3')
   await ui.unmount()
 })

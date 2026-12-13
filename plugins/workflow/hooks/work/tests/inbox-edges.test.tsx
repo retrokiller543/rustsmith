@@ -5,7 +5,7 @@ import { slug } from '../view/inbox'
 import { seededGate, WAITING } from './gate-kit'
 import { NO_FORGE, ROOT, type TestEngine, type TestOn } from './fixtures'
 import { everyKind, stateHolds } from './inbox-cards-kit'
-import { askedTab, fields, headings, listed, markdown, openCard, openItem, requestHost, shownText, titles } from './inbox-kit'
+import { askedTab, fields, listed, markdown, openCard, openItem, requestHost, shownPart, shownText, THREE_PARTS, titles } from './inbox-kit'
 
 /** Characters a pane is refused over, or that draw as nothing: an escape, a turn of the text and an image cell. */
 const ODD = '\u001B[8m\u202E\u{10EEEE}'
@@ -35,8 +35,7 @@ for (const columns of [48, 28, 24]) {
     const rules = (await ui.findAll({ type: 'Text', text: / · \d+ ─+$/ })).map(text => cellsOf(text.text))
     const ids = (await listed(ui)).map(item => item.id)
 
-    expect(await headings(ui)).toHaveLength(3)
-    expect(rules.every(cells => cells <= columns)).toBe(true)
+    expect(rules).toEqual([columns, columns, columns])
     expect(ids).toHaveLength(10)
 
     for (const id of ids) {
@@ -78,10 +77,9 @@ test('characters the engine refuses in a title, an option, a context, a draft or
 })
 
 test('a context over 20,000 characters is drawn in parts, with Back and Next between them', async ($, on) => {
-  const context = 'It names the zone of a time.\n'.repeat(1500)
-  const { ui } = await askedTab($, on, [['Which flag?', { context }]])
+  const { ui } = await askedTab($, on, [['Which flag?', { context: THREE_PARTS }]])
   const parts: string[] = []
-  const shown = async () => ({ part: (await ui.find({ type: 'Text', text: /^part \d of \d$/ }))?.text, turns: (await ui.findAll({ type: 'Button', text: /^(Back|Next)$/ })).map(button => button.text) })
+  const shown = async () => ({ part: await shownPart(ui), turns: (await ui.findAll({ type: 'Button', text: /^(Back|Next)$/ })).map(button => button.text) })
   const turn = async (way: 'back' | 'next') => {
     await ui.press({ key: `${way}-${slug(Q1)}` })
     parts.push(...(await markdown(ui)))
@@ -93,7 +91,7 @@ test('a context over 20,000 characters is drawn in parts, with Back and Next bet
   expect(await shown()).toEqual({ part: 'part 2 of 3', turns: ['Back', 'Next'] })
   await turn('next')
   expect(await shown()).toEqual({ part: 'part 3 of 3', turns: ['Back'] })
-  expect(parts.join('')).toBe(context.trim())
+  expect(parts.join('')).toBe(THREE_PARTS.trim())
   await turn('back')
   expect(parts[3]).toBe(parts[1])
   await ui.unmount()

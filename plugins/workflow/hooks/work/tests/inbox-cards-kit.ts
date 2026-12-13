@@ -24,6 +24,8 @@ export const PLAN_QUESTION_KEY = `p:${TREE}:2026-12-05-tz:${PLAN_QUESTION}`
 export const GATE_ROW_KEY = `g:${TREE}:${gateKey('F1', 'handle leaks')}`
 export const MANUAL_KEY = manualKey('GENERAL-18', 'src/tz.rs', FINDING, 7)
 export const CONSENT_KEY = `c:${ROOT}:give-up:plan:${OLD}:then`
+/** A plan that was handed over for review, whose notice in Needs you has the key `HANDOFF_KEY`. */
+export const HANDED_OVER = planItem({ slug: OLD, handedOffAt: 'then', handoff: '#11 holds **T1**' })
 export const HANDOFF_KEY = `h:plan:${OLD}:then`
 export const HELD = { number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }
 
@@ -38,7 +40,7 @@ async function everyKindHost(): Promise<Host> {
   const blocked = gateText(REPO_ROWS, 'blocked')
   const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
   const consent = { repo: ROOT, kind: 'give-up', id: `plan:${OLD}`, owner: 's1', asker: 's1', approvedAt: null, askedAt: 'then', title: 'Give up old', detail: CONSENT_DETAIL, answer: null }
-  const items = [planItem({ approved: null }), planItem({ slug: OLD, handedOffAt: 'then', handoff: '#11 holds **T1**' })]
+  const items = [planItem({ approved: null }), HANDED_OVER]
   const gates = [await gateDigest(open), await gateDigest(blocked, 'main')]
 
   return {

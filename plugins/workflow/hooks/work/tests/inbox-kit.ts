@@ -113,6 +113,14 @@ export async function hotkeys(ui: InboxUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
 }
 
+/** A context long enough to be drawn in three parts. */
+export const THREE_PARTS = 'It names the zone of a time.\n'.repeat(1500)
+
+/** Which part of a long text the open card shows, as `part 1 of 3`; undefined when it shows the whole text. */
+export async function shownPart(ui: InboxUi): Promise<string | undefined> {
+  return (await ui.find({ type: 'Text', text: /^part \d of \d$/ }))?.text
+}
+
 /** The headings of the tab's sections, in order, without their rules. */
 export async function headings(ui: InboxUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Text', text: /^(DECISIONS|QUESTIONS|NOTIFICATIONS) · / })).map(text => text.text.replace(/ ─+$/, ''))
