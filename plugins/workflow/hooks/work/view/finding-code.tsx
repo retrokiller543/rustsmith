@@ -1,6 +1,6 @@
 import type { RenderElement } from 'claude-code'
 
-import type { Excerpt } from '../findings/excerpt'
+import { type Excerpt, MAX_PATH_CHARACTERS } from '../findings/excerpt'
 import type { InboxItem } from '../inbox/collect'
 import { codeBlock } from './card'
 import { locationOf } from '../gate/model'
@@ -26,7 +26,8 @@ function caption({ Text }: Elements, label: string, isStale: boolean) {
  */
 export function findingCode(elements: Elements, { fix, place, isStale }: Pick<InboxItem, 'fix' | 'place' | 'isStale'>, excerpt: Excerpt | null): RenderElement | null {
   const { Box, Text } = elements
-  const path = place?.file ?? 'fix'
+  const isNamed = place !== null && place.file.length <= MAX_PATH_CHARACTERS
+  const path = isNamed ? place.file : 'fix'
 
   if (fix !== '') {
     return (
@@ -39,7 +40,7 @@ export function findingCode(elements: Elements, { fix, place, isStale }: Pick<In
 
   if (place === null || excerpt === null) return null
 
-  const label = locationOf(place) ?? path
+  const label = isNamed ? (locationOf(place) ?? path) : 'the finding'
 
   return (
     <Box flexDirection="column" marginTop={1}>

@@ -1,5 +1,6 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
+import { hasSameText } from '../gate/match'
 import { findingText, sameFinding, where } from '../gate/model'
 import type { GateRow, ResultStatus, ReviewResult } from '../records'
 import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
@@ -118,9 +119,17 @@ export function readReport(input: Record<string, unknown>, by: string): Report {
   }
 }
 
-/** The fix a review gave for a gate row's finding, found through `sameFinding`; empty when none did. */
-export function fixFor(row: Pick<GateRow, 'rule' | 'file'>, results: readonly ReviewResult[]): string {
-  return row.rule === null ? '' : (results.find(result => sameFinding(row, result.id, result.file) && result.fix !== '')?.fix ?? '')
+/**
+ * The fix of the review line that stands for a gate row: of its rule and file (`sameFinding`), and
+ * of the text the row was opened with when exactly one has it, else the only line of that rule and
+ * file. Empty when none can be told to stand for it, or its fix is empty.
+ */
+export function fixFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): string {
+  const same = results.filter(result => sameFinding(row, result.id, result.file))
+  const equal = same.filter(result => hasSameText(row, { rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }))
+  const standing = equal.length > 0 ? equal : same
+
+  return standing.length === 1 ? (standing[0]?.fix ?? '') : ''
 }
 
 /** Whether the person answered this manual finding: a decision of its rule and file whose question is the finding's text or its whole one-line finding. */

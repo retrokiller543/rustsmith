@@ -3,6 +3,7 @@ import { sectioned } from '../inbox/sections'
 import { fitted } from './cells'
 import { type InboxActions, type InboxView, hintLine, sendBar } from './inbox'
 import { TONE, type HeadLook, type Opened, type Shown, bodyBlock, itemAnswer, itemHead, partOf, titleOf } from './inbox-card'
+import { codeId } from './finding-code'
 import type { Goal, Reading } from './reading'
 import type { Elements } from './shared'
 import { type SourceActions, viewHint, viewSwitch } from './source'
@@ -131,7 +132,7 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
   const { Box, Text } = elements
   const { boxes, isSource, stored } = reading
   const part = partOf(opened, look)
-  const hasNoText = part === null && look.texts.size === 0
+  const hasNoText = part === null && [...look.texts.keys()].every(key => key === codeId(opened.id))
   const text = (
     <Box flexDirection="column">
       {boxes.map(({ key, text: id }, index) => <Box key={key} flexDirection="column" marginTop={index > 0 && !isSource ? 1 : undefined}>{look.texts.get(id)}</Box>)}

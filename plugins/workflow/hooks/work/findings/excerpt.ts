@@ -9,6 +9,10 @@ export type Excerpt = { kind: 'lines'; start: number; text: string } | { kind: '
 
 /** How many lines are shown on each side of a finding's line. */
 const CONTEXT_LINES = 3
+/** The most characters an excerpt may have: the engine refuses a drawing of more than 100,000 characters, and a control character is drawn as eight. */
+export const MAX_EXCERPT_CHARACTERS = 4000
+/** The longest path an excerpt is read for or a card names. */
+export const MAX_PATH_CHARACTERS = 500
 /** The most a file may weigh to be read for an excerpt, in bytes. */
 const MAX_BYTES = 1_000_000
 const MISSING_FILE = / failed: ENOENT$/
@@ -47,6 +51,8 @@ function around(text: string, line: number): Excerpt {
 export async function excerptOf($: EngineInterface, worktree: string, file: string, line: number | null): Promise<Excerpt> {
   const path = spelledInside(worktree, file)
 
+  if (file.length > MAX_PATH_CHARACTERS) return none(`the path of the finding is over ${MAX_PATH_CHARACTERS} characters`)
+
   if (path === null) return none(`${file} is not a path inside the worktree`)
 
   if (line === null || line < 1) return none('the finding names no line')
@@ -63,7 +69,9 @@ export async function excerptOf($: EngineInterface, worktree: string, file: stri
 
     if (own.size > MAX_BYTES) return none(`${file} is over 1 MB, which is too large to show`)
 
-    return around(await $.fs.read(own.realPath, { length: MAX_BYTES }), line)
+    const lines = around(await $.fs.read(own.realPath, { length: MAX_BYTES }), line)
+
+    return lines.kind === 'lines' && lines.text.length > MAX_EXCERPT_CHARACTERS ? none(`the lines around line ${line} of ${file} are too long to show`) : lines
   } catch (error) {
     const reason = MISSING_FILE.test(messageOf(error)) ? `${file} is not in the worktree` : `${file} could not be read: ${messageOf(error)}`
 

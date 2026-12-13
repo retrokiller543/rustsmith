@@ -87,14 +87,26 @@ test('a row left open and a result that does not apply read back as written', ()
   expect(review?.results[0]).toMatchObject({ id: 'GENERAL-2', status: 'not-applicable' })
 })
 
-test('a gate row finds the fix of the review line of its rule and file, and none for another file or without a rule', () => {
-  const results = [
-    { id: 'GENERAL-2', by: 'r', status: 'fail' as const, file: 'src/a.rs', line: 3, summary: '', text: '', fix: '' },
-    { id: 'GENERAL-2', by: 'r', status: 'fail' as const, file: 'src/a.rs', line: 9, summary: '', text: '', fix: '@@ -9 +9 @@\n-a\n+b' },
-    { id: 'GENERAL-2', by: 'r', status: 'fail' as const, file: 'src/b.rs', line: 1, summary: '', text: '', fix: '@@ -1 +1 @@\n-c\n+d' },
-  ]
+const found = (id: string, file: string, text: string, fix: string) => ({ id, by: 'r', status: 'fail' as const, file, line: 1, summary: '', text, fix })
+const FIRST = found('GENERAL-2', 'src/a.rs', 'flush dropped', '@@ -1 +1 @@\n-a\n+b')
+const SECOND = found('GENERAL-2', 'src/a.rs', 'open dropped', '@@ -9 +9 @@\n-c\n+d')
+const FLUSH_ROW = { rule: 'GENERAL-2', file: 'src/a.rs', finding: 'GENERAL-2 src/a.rs:1 flush dropped' }
 
-  expect(fixFor({ rule: 'GENERAL-2', file: 'src/a.rs' }, results)).toBe('@@ -9 +9 @@\n-a\n+b')
-  expect(fixFor({ rule: 'GENERAL-2', file: 'src/c.rs' }, results)).toBe('')
-  expect(fixFor({ rule: null, file: 'src/a.rs' }, results)).toBe('')
+test('a gate row takes the fix of the finding with its text, whichever order the findings come in', () => {
+  expect(fixFor(FLUSH_ROW, [FIRST, SECOND])).toBe(FIRST.fix)
+  expect(fixFor(FLUSH_ROW, [SECOND, FIRST])).toBe(FIRST.fix)
+})
+
+test('a gate row whose text no finding has takes a fix only from the only finding of its rule and file', () => {
+  const moved = { ...FLUSH_ROW, finding: 'GENERAL-2 src/a.rs:1 reworded' }
+
+  expect(fixFor(moved, [FIRST])).toBe(FIRST.fix)
+  expect(fixFor(moved, [FIRST, SECOND])).toBe('')
+  expect(fixFor(moved, [SECOND, FIRST])).toBe('')
+})
+
+test('a gate row has no fix from another file, from no rule, or from two findings with its text', () => {
+  expect(fixFor({ ...FLUSH_ROW, file: 'src/c.rs' }, [FIRST])).toBe('')
+  expect(fixFor({ ...FLUSH_ROW, rule: null }, [FIRST])).toBe('')
+  expect(fixFor(FLUSH_ROW, [FIRST, { ...FIRST, fix: 'other' }])).toBe('')
 })

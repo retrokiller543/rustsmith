@@ -7,7 +7,7 @@ import { isPutAside, type GateFinding } from './model'
 export const NEAR_LINES = 3
 
 /** Whether a finding's text is the text a row was opened with: the row's stored finding is that text, or ends with a space and that text (after its rule and place), whatever its place is now. Empty text is never the same. */
-export function hasSameText(row: GateRow, finding: GateFinding): boolean {
+export function hasSameText(row: Pick<GateRow, 'finding'>, finding: GateFinding): boolean {
   const text = oneLine(finding.text)
 
   return text !== '' && (row.finding === text || row.finding.endsWith(` ${text}`))
