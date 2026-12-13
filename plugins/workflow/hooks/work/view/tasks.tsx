@@ -88,7 +88,7 @@ export function drawTasks(elements: Elements) {
 
   return (
     <Box flexDirection="column">
-      {planned.length === 0 && <Text dimColor>No worktree has a plan. Write one with workflow:plan.</Text>}
+      {planned.length === 0 && <Text dimColor>No worktree has a plan. Write one with workflow:plan-first.</Text>}
       {planned.map(checkout => planBlock(elements, checkout))}
     </Box>
   )

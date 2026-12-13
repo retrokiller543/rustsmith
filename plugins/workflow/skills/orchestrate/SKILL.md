@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use for any request to implement, add, fix, refactor or otherwise change code that is bigger than a quick edit ("build the CSV export", "fix the timezone bug", "add a /health endpoint"), with or without a saved plan, and whenever code work should be delegated to a subagent or a model/implementer must be chosen. Routes the work to one of three implementer subagents by how much is left undecided - workflow:junior-implementer (Haiku) for fully specified small tasks, workflow:implementer (Sonnet, default) for near-complete briefs, workflow:senior-implementer (Opus) for open-ended or risky work - then writes the brief, dispatches, resolves blocks and questions, and verifies the result itself. Make one- or two-line local edits directly instead. Whole saved plans go through workflow:implement, which applies this skill per task.
+description: How to drive implementer subagents, whatever the work came from - where the project's rules come from, how to ask the user, choosing among workflow:junior-implementer (Haiku, fully specified small tasks), workflow:implementer (Sonnet, default, near-complete briefs) and workflow:senior-implementer (Opus, open-ended or risky work), writing the brief, running work in dependency waves, judging reports and verifying the result yourself. Loaded by workflow:plan-first and workflow:act-first; use it directly only when asked to delegate a piece of code work or to pick an implementer. To build a change, start from one of those two flows instead.
 argument-hint: "[work to delegate | plan path + task ID]"
 ---
 
@@ -8,14 +8,15 @@ argument-hint: "[work to delegate | plan path + task ID]"
 
 `$ARGUMENTS` is either a description of work or a reference to a plan task. You are the
 lead: subagents write the code, and you own the tier choice, the brief, the answers to
-their questions and the final verification. A whole saved plan is run by
-`workflow:implement`, which calls back into this skill for each task.
+their questions and the final verification. Where the work came from, and what happens
+before and after it, is the business of `workflow:plan-first` and `workflow:act-first`;
+both call into this skill.
 
-**Hard limits.** You and every implementer stay away from commit, push, stash, reset
-and pull requests. The `/work` mod enforces this for implementers: every git or forge
-command of an implementer that is not a read-only one (status, diff, log, issue view and
-the like) goes to the user unless a forge grant (`forge:grant`) covers it. Design calls
-that belong to the user go to the user.
+**Hard limits.** You and every implementer stay away from commit, push, stash, reset and
+pull requests. For you, the exception is what the user asked for or approved in the flow you
+are in, or what a forge grant (`forge:grant`) covers. The `/work` mod enforces this for
+implementers: every git or forge command of an implementer that is not a read-only one
+(status, diff, log, issue view and the like) goes to the user unless a grant covers it.
 
 ## Where rules come from
 
@@ -34,12 +35,39 @@ Throughout this plugin, "the project's rules" means:
 
 Refer to a rule by its ID (`GENERAL-2`, `RUST-8`, `P3`); an un-numbered convention by file
 and a short label, e.g. `AGENTS.md: typed errors`. Each rule's enforcement tag says who
-checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by the user. To put a question to them without blocking work
-that doesn't depend on it, call `mcp__workflow__ask_user`. It shows in the `/work` **Needs you**
-tab with a push notification. The user's answers come back together in one message, one line
-per item, such as `- Q3 ("…"): …`. When the message says to decide items yourself (the
-tab's Let the agent decide button), do: pick what fits the project, guided by the past answers in the
-`decisions.json` files it names, never ask about them, and list your choices in your reply.
+checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by the user.
+
+## Ask the user
+
+Design calls that belong to the user go to the user. To put a question to them without blocking
+work that doesn't depend on it, call `mcp__workflow__ask_user`. It shows in the `/work`
+**Needs you** tab with a push notification. The user's answers come back together in one
+message, one line per item, such as `- Q3 ("…"): …`. When the message says to decide items
+yourself (the tab's Let the agent decide button), do: pick what fits the project, guided by the
+past answers in the `decisions.json` files it names, never ask about them, and list your choices
+in your reply. Where work cannot go on without the answer, ask the same way and wait for it;
+where other units do not depend on it, carry on with them meanwhile.
+
+## Branch and worktree
+
+Work happens on a branch named and based as `forge:git` describes (the project's own
+instructions or branch pattern win), never on an integration or protected branch (`main`,
+`master`, `develop`, `release/*`, or whatever the project lists).
+
+- Already on it: stay.
+- Not on it: do not switch the main checkout. Work in a worktree instead, beside the project at
+  `../<project>-worktrees/<branch, / replaced by +>`, never inside it: editors index a checkout
+  inside the project as part of it (Java and Rust tooling badly so). With neither branch nor
+  worktree existing, run `git worktree add -b <branch> ../<project>-worktrees/<folder> <base>`;
+  with a branch but no worktree, `git worktree add ../<project>-worktrees/<folder> <branch>`.
+  Then `EnterWorktree` that path. With a worktree already listed by `git worktree list`, enter
+  it. Apply any worktree setup the project documents.
+
+Work that belongs to an existing branch, such as a CI fix or a review comment, stays on
+that branch, in its worktree.
+
+New branches start from the project's integration branch: whatever its instructions say, else
+`origin`'s default (`git symbolic-ref refs/remotes/origin/HEAD`).
 
 ## Choose a tier
 
@@ -69,7 +97,8 @@ tier, do that instead of escalating. Inside a plan, the `tier:` field of the tas
 ## Brief the agent
 
 For a plan task or step, the brief is the plan itself: pass the plan path, its ID, the
-worktree's absolute path, and anything earlier tasks changed that this one depends on.
+worktree's absolute path, and anything earlier units changed that this one depends on
+(deviations, renamed symbols).
 
 Without a plan, put this in the prompt:
 
@@ -87,21 +116,48 @@ Juniors get every identifier and value spelled out; seniors get the goal and the
 fences, not a design. The worktree path is always absolute, because the `/work` sidebar
 uses it to place each running implementer under its checkout.
 
-## Dispatch
+## Dispatch in waves
 
-Launch the chosen agent. Work items whose files do not overlap can go out together in a
-single message; items on different branches belong in different worktrees (see
-`workflow:plan`, "Pick the branch and checkout").
+The units of work are the steps of a plan (`T1.2`) and every task without steps, or, without
+a plan, the pieces you cut yourself. A unit joins a wave once everything it `depends on` is
+done (in a plan, done means verified and ticked), and for a step, everything its task depends
+on. Within a wave, units run side by side only when their files are disjoint, otherwise in
+sequence. Launch every ready unit, the whole wave in a single message: a wide wave of juniors
+is the point of a well-split plan. Units on different branches belong in different worktrees.
+
+With the `/work` mod (the `mcp__workflow__run_tasks` tool exists), start a plan's wave with
+one `run_tasks` call: the plan path and `notes` for what earlier units changed. It starts
+every ready unit in the background, each with the agent its `tier:` names and a brief with
+the plan path, the unit's ID and the worktree, and answers at once with the agent IDs. It
+lists the units it held back (files overlap) or that wait on a dependency; call it again once
+the wave is verified and ticked in the plan. It reads only the ticks in the plan. Pass
+`tasks` to start only some units. Reports arrive as background agents' reports do. If it
+refuses, for example when background agents are off, launch as below. Without the mod, launch
+one implementer per unit, choosing the agent from the unit's `tier:` (standard if absent).
+
+Move on only when the whole wave is done and verified.
 
 ## Act on what comes back
 
 | Report | What you do |
 |---|---|
 | `done` | Verify independently: read the diff of every listed and extra file (`git diff`, untracked files), run the done-when yourself, run the project's checks for the touched area, and compare the diff against the cited rules. |
-| `blocked` | If the plan, the code or the rules hold the answer, relaunch the same tier with it. If the task is too open for that tier, tighten the brief or step up one tier. If only the user can answer, ask. |
-| `questions` | Answer what the code and plan can; batch the rest to the user; relaunch a senior with the brief plus all answers. |
-| decisions listed | Tell the user. In a plan, record them under `## Deviations`. |
-| verification fails | Relaunch the same tier with the brief and the failure output verbatim. A junior failing twice on the same thing moves to standard; any other tier failing twice means stop and ask. |
+| `blocked` | If the plan, the code or the rules hold the answer, relaunch the same tier with it. If the task is too open for that tier, tighten the brief or step up one tier. If only the user can answer, ask as "Ask the user" says. |
+| `questions` | Answer what the code and plan can; batch the rest to the user as "Ask the user" says; relaunch a senior with the brief plus all answers. |
+| decisions listed | Tell the user. Where the work has a plan, the flow records them. |
+| verification fails | Relaunch the same tier with the brief and the failure output verbatim. A junior failing twice on the same thing moves to standard; any other tier failing twice means ask the user. |
+
+## Commit and open the pull request
+
+With the review passed, commit exactly the reviewed files as `forge:git` describes (named
+files only; any other change needs the gate again), then call `mcp__workflow__open_pr`
+(without the `/work` mod, `pulls:create-pr`) with the worktree, a Conventional Commits title,
+what and why, one line per change, and the base. A branch that already has an open pull
+request is pushed, and no second one is opened.
+
+The commit, and a push to a branch that already has a pull request, need the user's approval
+unless they asked for it or a forge grant covers it. `open_pr` asks for its own push and the
+exact title and body, so do not ask for those first.
 
 ## Summarise
 

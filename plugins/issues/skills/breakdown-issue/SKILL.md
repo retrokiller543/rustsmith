@@ -40,7 +40,7 @@ a line or two, with the reason, and stop. That is a normal outcome.
 - a change too large to review comfortably in one pull request.
 
 Fewer meaningful sub-issues beat many small ones. A sub-issue is not a plan task: tasks
-are made later by `workflow:plan`, inside one sub-issue.
+are made later by `workflow:plan-first`, inside one sub-issue.
 
 **Unclear** (the goal is missing, or a wrong split would build the wrong thing) → step 5.
 
@@ -111,4 +111,4 @@ going on.
 ## 7. Done
 
 One line per sub-issue, `Created #M: <title>` with its link and what it depends on. Offer
-`workflow:plan #M` for the first one that has no open dependency.
+`workflow:plan-first #M` for the first one that has no open dependency.

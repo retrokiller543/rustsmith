@@ -89,7 +89,7 @@ For a feature or task:
 <constraints, links, open questions>
 ```
 
-Acceptance criteria are what `workflow:plan` builds against, so make each one
+Acceptance criteria are what `workflow:plan-first` builds against, so make each one
 observable. Add `Part of #P` as the last line when there is a parent.
 
 ## 4. Approve
@@ -121,4 +121,4 @@ without that field.
 ## 6. Done
 
 `Created #N: <title>` with the link, kind and assignee. If the user is working on it now,
-offer the branch name from `forge:git` and `workflow:plan #N`.
+offer the branch name from `forge:git` and `workflow:plan-first #N`.
