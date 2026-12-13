@@ -421,3 +421,5 @@ pins the old look changes with the look; what it checks about behaviour stays.
   branches, and a folded run of merged and green branches says how many are which.
 - The person chose on 2026-12-13 to keep T8, T9 and T10 in one pull request, though it is over the
   guideline for its size.
+- T9, after the review: this session's plans stand with the newest unmerged one first, as in the Work tab,
+  and only rows that are drawn count towards the limit of 150.
