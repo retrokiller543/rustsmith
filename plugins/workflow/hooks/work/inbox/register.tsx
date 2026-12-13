@@ -1,23 +1,19 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import type { Draft } from '../../../types'
 import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
-import { board, checkoutAt, repaint } from '../state'
-import { drawInbox } from '../view/inbox'
-import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers, toggleDraft } from './answers'
-import { collectInbox, unsavedNote } from './collect'
-import { readUnfolded, toggleExpanded, turnTo } from './expanded'
-import { hydrateSeen, markSeen } from './seen'
-import { sendYolo } from './yolo'
+import { syncTitles } from '../pane-titles'
+import { INBOX_PANE } from '../panes'
+import { board, checkoutAt } from '../state'
+import { unsavedNote } from './cards'
+import { registerFocusHooks } from './focus'
 import { noticeNew } from './notify'
+import { drawInboxPane } from './pane'
 import { ASK_SCHEMA, CLOSE_SCHEMA, askQuestion, closeQuestion, readQuestions, takeNotices } from './questions'
 import { text } from './options'
 import { withStanding } from './standing'
-
-export const INBOX_PANE = 'workflow-inbox'
 
 const ASK_TOOL = 'ask_user'
 const CLOSE_TOOL = 'close_question'
@@ -31,9 +27,10 @@ function reply(text: string) {
   return { result: text }
 }
 
-/** Checks for new items needing the person and notifies about them. */
+/** Checks for new items needing the person, notifies about them and puts the counts in the titles of the tabs. */
 export async function noticeInbox($: EngineInterface) {
   await noticeNew($, await readQuestions($))
+  await syncTitles($)
 }
 
 export async function registerInboxTools($: EngineInterface) {
@@ -86,15 +83,6 @@ async function recordAsk($: EngineInterface, input: Record<string, unknown>) {
   return askQuestion($, input, await findWorktree($, input))
 }
 
-async function send($: EngineInterface, isYolo: boolean) {
-  await hydrateSeen($)
-
-  const items = collectInbox(await readQuestions($))
-
-  await (isYolo ? sendYolo($, items) : sendAnswers($, items))
-  await refreshLocal($)
-}
-
 export function registerInboxHooks(on: On) {
   on('prompt.compose', async (_, e, next) => {
     const result = await next(e)
@@ -118,6 +106,8 @@ export function registerInboxHooks(on: On) {
     const worktree = text(e.worktree) || undefined
     const wasOpen = await closeQuestion($, id, { word: 'Closed', text: reason }, { worktree, byAgent: true })
 
+    await syncTitles($)
+
     return reply(`${wasOpen ? `${id} closed.` : `${id} was not open.`}${await takeNotices($)}`)
   }).catch(($, e, next) => ({ deny: `close_question failed: ${next.error.message} The question stays on the tab.` }))
 
@@ -129,24 +119,6 @@ export function registerInboxHooks(on: On) {
     return reply(`${text}${await refreshAfter($)}`)
   }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
-  on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, async ($, e) => {
-    const book = await readQuestions($)
-    const drafts: Draft[] = await readDrafts($)
-
-    await hydrateSeen($)
-
-    const unfolded = await readUnfolded($)
-
-    return drawInbox($.ui.resolve(e), collectInbox(book), drafts, unfolded, {
-      choose: (item, option) => void (item.isMulti === true ? toggleDraft($, item.key, option) : chooseDraft($, item.key, option)),
-      note: (item, text) => void noteDraft($, item.key, text),
-      undo: item => void clearDraft($, item.key),
-      toggle: item => void toggleExpanded($, item.key),
-      turn: (item, part) => void turnTo($, item.key, part),
-      send: () => void send($, false),
-      yolo: () => void send($, true),
-      discard: () => void discardDrafts($),
-      seen: item => void markSeen($, item.key).then(() => repaint($)),
-    })
-  })
+  registerFocusHooks(on)
+  on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, ($, e) => drawInboxPane($, e))
 }

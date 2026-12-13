@@ -97,7 +97,7 @@ test('the answer field asks for a note once an option is chosen, and offers to r
 
 test('the chosen option is drawn as primary and the others are not', async ($, on) => {
   const { ui } = await askedInbox($, on, 1)
-  const variants = async () => [(await ui.find({ key: `short-${Q1_ID}-0` }))?.props.variant, (await ui.find({ key: `short-${Q1_ID}-1` }))?.props.variant]
+  const variants = async () => [(await ui.find({ key: `choice-${Q1_ID}-0` }))?.props.variant, (await ui.find({ key: `choice-${Q1_ID}-1` }))?.props.variant]
 
   expect(await variants()).toEqual([undefined, undefined])
   await pick(ui, Q1, 1)

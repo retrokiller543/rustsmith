@@ -9,6 +9,7 @@ import { texts } from './session-kit'
 import { OPTIONS, onPressOf } from './view-card-kit'
 
 const WIDTHS = [48, 24]
+const NO_DETAILS = new Map()
 
 for (const columns of WIDTHS) {
   test(`a card is a bordered box in the colour of its state, bold while focused, at ${columns} columns`, async ($, on) => {
@@ -32,9 +33,9 @@ for (const columns of WIDTHS) {
     const pane = drawingPane($, on)
     const ui = await pane.draw(columns, elements => (
       <elements.Box flexDirection="column">
-        {choiceButtons(elements, { id: 'f', options: OPTIONS, picked: [], isFocused: true, columns }, () => undefined)}
-        {choiceButtons(elements, { id: 'u', options: OPTIONS, picked: [], isFocused: false, columns }, () => undefined)}
-        {choiceButtons(elements, { id: 'p', options: OPTIONS, picked: ['Defer'], isFocused: true, columns }, () => undefined)}
+        {choiceButtons(elements, { id: 'f', options: OPTIONS, picked: [], isFocused: true, columns, details: NO_DETAILS }, () => undefined)}
+        {choiceButtons(elements, { id: 'u', options: OPTIONS, picked: [], isFocused: false, columns, details: NO_DETAILS }, () => undefined)}
+        {choiceButtons(elements, { id: 'p', options: OPTIONS, picked: ['Defer'], isFocused: true, columns, details: NO_DETAILS }, () => undefined)}
       </elements.Box>
     ))
     const button = async (key: string) => (await ui.find({ key }))?.props
@@ -44,8 +45,7 @@ for (const columns of WIDTHS) {
     expect((await button('choice-u-0'))?.hotkey).toBeUndefined()
     expect([(await button('choice-f-0'))?.variant, (await button('choice-f-1'))?.variant]).toEqual(['primary', undefined])
     expect([(await button('choice-p-0'))?.variant, (await button('choice-p-1'))?.variant]).toEqual([undefined, 'primary'])
-    expect(await ui.find({ type: 'Text', text: '1 Fix: Same rule fixed in #55.' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^2 Defer/ })).toBeUndefined()
+    expect([(await button('choice-f-0'))?.label, (await button('choice-u-0'))?.label]).toEqual(['1 Fix', 'Fix'])
 
     await ui.unmount()
   })
@@ -84,7 +84,7 @@ test('pressing a choice hands its option to the callback', async ($, on) => {
 
     return <drawing.Box />
   })
-  const tree = choiceButtons(elements!, { id: 'f', options: OPTIONS, picked: [], isFocused: true, columns: 48 }, option => picks.push(option.label))
+  const tree = choiceButtons(elements!, { id: 'f', options: OPTIONS, picked: [], isFocused: true, columns: 48, details: NO_DETAILS }, option => picks.push(option.label))
 
   onPressOf(tree, 'choice-f-1')?.()
   onPressOf(tree, 'choice-f-0')?.()
@@ -131,12 +131,12 @@ test('a path that cannot be encoded gives its label as plain text', async ($, on
 
 test('characters that draw as nothing in agent text are spelled out, and the options keep their text', async ($, on) => {
   const pane = drawingPane($, on)
-  const options = [{ label: 'a\u202Eb', detail: 'c\u202Ed', isRecommended: false }]
+  const options = [{ label: 'a\u202Eb', detail: '', isRecommended: false }]
   const picks: string[] = []
   let choices: unknown
   const ui = await pane.draw(48, elements => (
     <elements.Box flexDirection="column">
-      {(choices = choiceButtons(elements, { id: 'r', options, picked: ['a\u202Eb'], isFocused: true, columns: 48 }, option => picks.push(option.label)))}
+      {(choices = choiceButtons(elements, { id: 'r', options, picked: ['a\u202Eb'], isFocused: true, columns: 48, details: NO_DETAILS }, option => picks.push(option.label)))}
       {chip(elements, 'G\u200BA\u{10EEEE}TE', 'error')}
       {sectionRule(elements, 'P\u202Ea', 20)}
       {fileLink(elements, { label: 'x\u202Ey', target: '/x' })}
@@ -148,11 +148,10 @@ test('characters that draw as nothing in agent text are spelled out, and the opt
   ))
   const drawn = await texts(ui)
 
-  expect(drawn).toContain('1 a⟨U+202E⟩b: c⟨U+202E⟩d')
   expect(drawn).toContain(' G⟨U+200B⟩A⟨U+10EEEE⟩TE ')
   expect(drawn).toContain('#5⟨U+10EEEE⟩')
   expect([...drawn.find(text => text.startsWith('P⟨'))!]).toHaveLength(20)
-  expect((await ui.find({ key: 'choice-r-0' }))?.props).toMatchObject({ label: 'a⟨U+202E⟩b', variant: 'primary' })
+  expect((await ui.find({ key: 'choice-r-0' }))?.props).toMatchObject({ label: '1 A⟨U+202E⟩b', variant: 'primary' })
   expect((await ui.find({ type: 'Link' }))?.props.label).toBe('x⟨U+202E⟩y')
   expect((await ui.findAll({ type: 'Code' })).map(code => [code.props.path, code.props.source])).toEqual([
     ['p⟨U+001B⟩.rs', 'a⟨U+001B⟩b⟨U+202E⟩c'],
@@ -164,11 +163,19 @@ test('characters that draw as nothing in agent text are spelled out, and the opt
   await ui.unmount()
 })
 
+test('the detail of an option is drawn as it is given, under the label of its option', async ($, on) => {
+  const pane = drawingPane($, on)
+  const ui = await pane.draw(48, elements => choiceButtons(elements, { id: 'd', options: OPTIONS, picked: [], isFocused: true, columns: 48, details: new Map([[1, <elements.Text italic>later</elements.Text>]]) }, () => undefined))
+
+  expect(await texts(ui)).toEqual(['2 Defer', 'later'])
+  await ui.unmount()
+})
+
 test('an option whose button does not fit is listed in full under the buttons', async ($, on) => {
   const long = 'L'.repeat(40)
   const options = [{ label: 'Fix', detail: '', isRecommended: false }, { label: long, detail: '', isRecommended: false }]
   const pane = drawingPane($, on)
-  const ui = await pane.draw(24, elements => choiceButtons(elements, { id: 'w', options, picked: [], isFocused: true, columns: 24 }, () => undefined))
+  const ui = await pane.draw(24, elements => choiceButtons(elements, { id: 'w', options, picked: [], isFocused: true, columns: 24, details: NO_DETAILS }, () => undefined))
   const drawn = await texts(ui)
 
   expect(drawn).toContain(`2 ${long}`)
@@ -200,7 +207,7 @@ test('wide characters are measured in cells: a wide option is listed and a wide 
   const pane = drawingPane($, on)
   const ui = await pane.draw(24, elements => (
     <elements.Box flexDirection="column">
-      {choiceButtons(elements, { id: 'c', options, picked: [], isFocused: true, columns: 24 }, () => undefined)}
+      {choiceButtons(elements, { id: 'c', options, picked: [], isFocused: true, columns: 24, details: NO_DETAILS }, () => undefined)}
       {sectionRule(elements, '\u898B\u51FA\u3057\u898B\u51FA', 20)}
     </elements.Box>
   ))

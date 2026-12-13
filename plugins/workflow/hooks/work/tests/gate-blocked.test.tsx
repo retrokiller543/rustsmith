@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { sha256, startSession } from './session-kit'
 import { FAILING, gate, GATE, host, REVIEW, review } from './gate-flow-kit'
-import { ask, openInbox, shownText, titles } from './inbox-kit'
+import { ask, headings, openInbox, shownText, titles } from './inbox-kit'
 import { keptGate } from './gate-kit'
 import { gateFile } from './open-pr-kit'
 import { TREE, type TestEngine } from './fixtures'
@@ -47,7 +47,7 @@ test('a gate that closes blocked puts one item under Notifications and notifies 
   const tab = await shown($)
 
   expect(tab.titles).toEqual([BLOCKED])
-  expect(tab.text).toContain('Notifications (1)')
+  expect(tab.text).toContain('NOTIFICATIONS · 1')
   expect(tab.text).toContain('F1 GENERAL-2 src/tz.rs:88 error from flush() discarded')
   expect(trace.notifications).toEqual([NOTICE])
 })
@@ -103,10 +103,10 @@ test('the tab lists Decisions, then Questions, then Notifications', async ($, on
   await ask($, 'Which flag?', { worktree: TREE })
 
   const ui = await openInbox($)
-  const headings = (await shownText(ui)).split('\n').filter(line => /^(Decisions|Questions|Notifications) \(/.test(line))
+  const listed = await headings(ui)
 
   await ui.unmount()
-  expect(headings).toEqual(['Decisions (1)', 'Questions (1)', 'Notifications (1)'])
+  expect(listed).toEqual(['DECISIONS · 1', 'QUESTIONS · 1', 'NOTIFICATIONS · 1'])
 })
 
 test('a blocked gate.json the gate tool did not write gives no item', async ($, on) => {

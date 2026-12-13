@@ -43,7 +43,7 @@ test('the summary is one notification the person puts away with Seen, and the ag
 
   const ui = await openInbox($)
 
-  expect(await shownText(ui)).toContain('Notifications (1)')
+  expect(await shownText(ui)).toContain('NOTIFICATIONS · 1')
   expect(await shownText(ui)).toContain('Holds: T2 Button')
   expect(await titles(ui)).toEqual([`Ready for your review: ${SLUG}`])
   expect(await ui.find({ type: 'Button', text: /Let the agent decide/ })).toBeUndefined()

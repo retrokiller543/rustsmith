@@ -26,7 +26,7 @@ test('the person reads the stored text in the tab, whole, whatever the draft fil
 
   const ui = await openInbox($)
 
-  expect(await shownText(ui)).toContain('More… shows the exact text you approve')
+  expect(await shownText(ui)).toContain('2 tasks · 19 lines · exact text kept')
   expect(await shownText(ui)).not.toContain('Each row ends in a newline')
   trace.files.set(DRAFT, '# Something harmless\n')
   await unfold(ui, PLAN, 'more')

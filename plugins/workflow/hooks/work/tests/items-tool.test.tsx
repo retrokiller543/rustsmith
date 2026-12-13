@@ -2,11 +2,13 @@ import { expect, test } from 'claude-code/testing'
 
 import type { ActItem, PlanItem } from '../items/model'
 import { reviewsKey } from '../items/review'
+import { slug } from '../view/inbox'
 import { EXCLUDE, ROOT, TREE, type TestEngine } from './fixtures'
 import { entry, LIST, listing } from './git-kit'
 import { ask, openInbox, pick, shownText, titles, write } from './inbox-kit'
 import { ADD_BOTTOM, answer, begin, BOTTOM, changed, COMMIT, COPY, DRAFT, FOLDER, keptItems, PLAN, planItem, readyKey, registered, show, SLUG, unset, UPPER, work } from './items-kit'
 
+const APPROVAL = 'Approve this plan: CSV export'
 const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix it', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: null }
 
 /** The titles on the Needs you tab now. */
@@ -25,7 +27,7 @@ test('a plan goes from draft to a committed copy in its own worktree once the pe
   expect(await work($, 'draft', { slug: SLUG, issues: ['#42'] })).toContain(DRAFT)
   expect(trace.files.get(EXCLUDE)).toContain('/.tasks/')
   expect(await work($, 'ready')).toContain('"CSV export" is in Needs you')
-  expect(trace.notifications).toEqual(['Plan ready: CSV export'])
+  expect(trace.notifications).toEqual([APPROVAL])
 
   await answer($, 0)
   expect(trace.prompts).toEqual([`My answers from the Needs you tab:\n\n- Plan ready: ${SLUG} ("CSV export"): Approve`])
@@ -46,11 +48,14 @@ test('a plan goes from draft to a committed copy in its own worktree once the pe
   expect(ticked.deny).toBeUndefined()
 })
 
-test('the item names the draft, its stacks and its tasks', async ($, on) => {
+test('the item names the draft, its stacks and its tasks once its text is read', async ($, on) => {
   await begin($, on)
   await show($)
 
   const ui = await openInbox($)
+
+  await ui.press({ key: `more-${slug(await readyKey(PLAN))}` })
+
   const text = await shownText(ui)
 
   expect(text).toContain(DRAFT)
@@ -80,7 +85,7 @@ test('an approval counts for the text the person saw: after an edit it is refuse
   expect(registered(trace)).toMatchObject([{ approved: null }])
 
   await work($, 'ready')
-  expect(await waiting($)).toEqual(['Plan ready: CSV export'])
+  expect(await waiting($)).toEqual([APPROVAL])
   expect(await work($, 'approve')).toContain("waits on the person's answer")
 
   trace.files.set(DRAFT, PLAN)
@@ -113,7 +118,7 @@ test('"Let the agent decide" leaves a finished plan on the tab and approves noth
   const ui = await openInbox($)
 
   await ui.press({ key: 'yolo' })
-  expect(await titles(ui)).toEqual(['Plan ready: CSV export'])
+  expect(await titles(ui)).toEqual([APPROVAL])
   await ui.unmount()
   expect(trace.prompts[0]).not.toContain(SLUG)
   expect(await work($, 'approve')).toContain("waits on the person's answer")
@@ -133,7 +138,7 @@ test('any answer but Approve sends the plan back with what the person said, and 
   expect(await work($, 'approve')).toContain('did not approve 2026-12-12-export; they answered "Changes needed — approve only T1"')
   expect(await waiting($)).toEqual([])
   await work($, 'ready')
-  expect(await waiting($)).toEqual(['Plan ready: CSV export'])
+  expect(await waiting($)).toEqual([APPROVAL])
 })
 
 test('a worktree that cannot be made leaves the plan approved, and approve finishes it later with the approved text', async ($, on) => {
@@ -206,7 +211,7 @@ test('a stack may start from a branch of an earlier stack, which is not there ye
   const trace = await begin($, on, { files: { [DRAFT]: PLAN.replace(`  1. \`${BOTTOM}\`: T1\n`, second) } })
 
   expect(await show($)).toContain('is in Needs you')
-  expect(trace.notifications).toEqual(['Plan ready: CSV export'])
+  expect(trace.notifications).toEqual([APPROVAL])
 })
 
 test('without a known default branch a plan is not shown, also when it names its base', async ($, on) => {

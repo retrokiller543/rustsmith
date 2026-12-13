@@ -22,7 +22,7 @@ test('a similar answer from another branch is offered, not applied', async ($, o
   const ui = await openInbox($)
 
   expect(await titles(ui)).toEqual([`GENERAL-18 src/tz.rs ${QUESTION}`])
-  expect(await shownText(ui)).toContain('same rule on feat/7-sync: "retry path has no test — decide whether it needs one"')
+  expect(await shownText(ui)).toContain('Same rule on feat/7-sync: "retry path has no test — decide whether it needs one"')
   expect(trace.files.has(DECISIONS)).toBe(false)
 
   await pick(ui, MANUAL, 0)
@@ -88,6 +88,6 @@ test('a remembered question that spans lines is one line in the item detail', as
 
   const ui = await openInbox($)
 
-  expect(await shownText(ui)).toContain('rules:reviewer on feat/42-tz needs your call · same rule on feat/7-sync: "retry path has no test — decide whether it needs one"')
+  expect(await shownText(ui)).toContain('Same rule on feat/7-sync: "retry path has no test — decide whether it needs one"')
   await ui.unmount()
 })

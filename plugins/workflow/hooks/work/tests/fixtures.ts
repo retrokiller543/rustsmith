@@ -97,6 +97,8 @@ export type Host = {
   unregistrable?: string[]
   /** Values the store holds before the test, by key. */
   store?: Record<string, unknown>
+  /** A message the open panes cannot be listed with. */
+  brokenPanes?: string
   /** A message every store read fails with. */
   brokenStore?: string
   /** Another session's change to a store key: the first `times` (one) conditional writes to it miss, and the key then holds this value. */
@@ -106,7 +108,7 @@ export type Host = {
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[] }
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; /** The open panes and their titles, by id, and every open in order. */ panes: Map<string, string>; opens: { id: string; title?: string }[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -210,7 +212,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const kept = versionedStore(host.store, host.racedStore)
   const stored = kept.values
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [] }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [], panes: new Map(), opens: [] }
 
   fakeFs(on, host, trace)
 
@@ -248,7 +250,14 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.run', () => ({ text: '' }))
   on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_, e) => {
+    trace.panes.set(e.id, e.title ?? e.id)
+    trace.opens.push({ id: e.id, title: e.title })
+
+    return { value: { isPlaced: true } }
+  })
+  on('ui.panes', () => (host.brokenPanes === undefined ? { value: [...trace.panes].map(([id, title]) => ({ id, title, isShown: true, isFocused: false, isPlaced: true })) } : { deny: host.brokenPanes }))
+  on('ui.focus', { plugin: '*' }, () => ({}))
   on('agent.spawn', (_, e) => {
     trace.spawned.push(e.prompt)
     trace.spawns.push({ subagentType: typeOf(e), description: e.description ?? '', prompt: e.prompt })

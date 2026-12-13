@@ -3,7 +3,6 @@ import { expect, test } from 'claude-code/testing'
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { keptGate } from './gate-kit'
-import { slug } from '../view/inbox'
 import { ask, manualKey, openInbox, pick, shownText, titles, write } from './inbox-kit'
 
 const PLAN = [
@@ -77,7 +76,7 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
     'Q1 Name the flag --tz or --zone?',
     'Should offsets accept Z?',
   ])
-  expect((await ui.find({ type: 'Text', text: /Renamed in/ }))?.text).toBe('Renamed in the next push.')
+  expect((await ui.find({ type: 'Markdown', text: /Renamed in/ }))?.props.text).toBe('Renamed in the next push.')
   await ui.unmount()
 })
 
@@ -97,7 +96,7 @@ test('answers are drafted per item and sent together as one message', async ($, 
   await pick(ui, MANUAL, 0)
   await write(ui, GATE_ROW, 'defer it to the follow-up PR')
   expect(trace.prompts).toEqual([])
-  expect((await ui.find({ type: 'Text', text: /answered$/ }))?.text).toBe('3 of 5 answered')
+  expect(await shownText(ui)).toContain('3/5')
 
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([
@@ -179,7 +178,7 @@ test('a new item raises one notification; what was there at load does not', asyn
   expect(trace.toasts).toContain(`${BRANCH}: Q1 Ship behind a feature flag?`)
 })
 
-test('a plan question shows its bold question as the title and its background as the detail', async ($, on) => {
+test('a plan question shows its bold question as the title and its background as the Markdown it is written in', async ($, on) => {
   const bullet = '**Load on create or on mount?** (user) The plan loads on `create`.'
   const key = `p:${TREE}:2026-12-05-tz:${bullet}`
   const text = PLAN.replace('- Should offsets accept `Z`? (user)', `- ${bullet}`)
@@ -191,10 +190,8 @@ test('a plan question shows its bold question as the title and its background as
 
   expect(await titles(ui)).toEqual(['Load on create or on mount?'])
   expect((await ui.find({ type: 'Text', text: /open question in plan/ }))?.text).toBe('open question in plan 2026-12-05-tz, for user')
-  expect(await shownText(ui)).not.toContain('The plan loads on create.')
-  await ui.press({ key: `more-${slug(key)}` })
-  expect(await shownText(ui)).toContain('The plan loads on create.')
+  expect((await ui.findAll({ type: 'Markdown' })).map(drawn => drawn.props.text)).toEqual(['The plan loads on `create`.'])
   await write(ui, key, 'on create')
-  expect((await ui.find({ type: 'Text', text: /answered$/ }))?.text).toBe('1 of 1 answered')
+  expect(await shownText(ui)).toContain('1/1')
   await ui.unmount()
 })

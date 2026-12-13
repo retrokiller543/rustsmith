@@ -52,10 +52,12 @@ function seenBefore(on: TestOn, kept: unknown): { kept: unknown } {
   return store
 }
 
+/** Opens the first notice of the watcher on the tab and puts it away. */
 async function pressSeen(ui: InboxUi) {
-  const buttons = await ui.findAll({ type: 'Button' })
+  const notice = (await ui.findAll({ type: 'Button' })).find(button => String(button.props.label).startsWith('#12'))?.key ?? 'open-'
 
-  await ui.press({ key: buttons.find(button => button.props.label === 'Seen')?.key ?? 'seen' })
+  await ui.press({ key: notice })
+  await ui.press({ key: notice.replace('open-', 'seen-') })
 }
 
 test('a done entry sits under Notifications with its link as the detail', async ($, on) => {
@@ -66,7 +68,7 @@ test('a done entry sits under Notifications with its link as the detail', async 
   const text = await shownText(ui)
 
   expect(await titles(ui)).toEqual([TITLE])
-  expect(text).toContain('Notifications (1)')
+  expect(text).toContain('NOTIFICATIONS · 1')
   expect(text).toContain(REPLY.url)
   expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label)).toContain('Seen')
   await ui.unmount()
@@ -157,7 +159,7 @@ test('a done entry is not part of an answer or of Let the agent decide', async (
   const ui = await openInbox($)
   const labels = (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
 
-  expect(labels).toContain('Let the agent decide all 1')
+  expect(labels).toContain('Let the agent decide 1')
   await ui.press({ key: 'yolo' })
   expect(trace.prompts).toHaveLength(1)
   expect(trace.prompts[0]).not.toContain('rename to parse_offset')

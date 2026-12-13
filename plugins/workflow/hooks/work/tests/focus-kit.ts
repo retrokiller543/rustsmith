@@ -9,7 +9,7 @@ import { slug } from '../view/inbox'
 type FocusHook = ($: EngineInterface, e: { requestId: string; element?: string }, next: (e: unknown) => Promise<unknown>) => Promise<unknown>
 
 /** A question of the Needs you tab, with no worktree. */
-function open(id: string): Question {
+export function open(id: string): Question {
   return { id, text: `${id}?`, context: '', worktree: null, options: [], answer: 'text', askedAt: 1 }
 }
 
@@ -37,10 +37,11 @@ function focusHook(): FocusHook {
   return hook as FocusHook
 }
 
-/** The focus hook over an engine that holds the open questions numbered `numbers`, as it hands events on and writes the focus. */
+/** The focus hook over an engine that holds the open questions numbered `numbers`, as it hands events on, writes the focus and moves the ring, which the test engine does not do for a mod. */
 export function focusSession(numbers: readonly string[] = ['Q1', 'Q2'], stored: Record<string, unknown> = {}) {
   const writes: unknown[] = []
   const handed: unknown[] = []
+  const rings: string[] = []
   const held: Record<string, unknown> = { questions: { next: 3, open: numbers.map(open) }, ...stored }
   const $ = {
     state: {
@@ -53,6 +54,7 @@ export function focusSession(numbers: readonly string[] = ['Q1', 'Q2'], stored: 
         return { isSet: true, version: 2 }
       },
     },
+    ui: { focus: async ({ key }: { key: string }) => void rings.push(key) },
   } as unknown as EngineInterface
   const hook = focusHook()
 
@@ -60,6 +62,7 @@ export function focusSession(numbers: readonly string[] = ['Q1', 'Q2'], stored: 
     $,
     writes,
     handed,
+    rings,
     moveTo: (element?: string) => hook($, { requestId: 'workflow-inbox', element }, async e => void handed.push(e)),
   }
 }

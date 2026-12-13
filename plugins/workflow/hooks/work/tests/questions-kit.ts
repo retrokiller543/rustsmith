@@ -1,3 +1,4 @@
+import type { Option, Question } from '../../../types'
 import { readEntries } from '../inbox/store'
 import { ask, openInbox, pick } from './inbox-kit'
 import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
@@ -22,6 +23,11 @@ export const FILE = [
   '  Answered: yes (2026-12-10)',
   '',
 ].join('\n')
+
+/** The question `Which?` of the questions file with these options, as the mod holds it. */
+export function questionWith(options: Option[], extra: Partial<Question> = {}): Question {
+  return { id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice', askedAt: 0, file: QUESTIONS, ...extra }
+}
 
 /** A session whose held `Q1` was saved as `Q6`, because another session wrote its own `Q1` to the file first; what the host holds afterwards. */
 export async function renumbered($: TestEngine, on: TestOn) {
