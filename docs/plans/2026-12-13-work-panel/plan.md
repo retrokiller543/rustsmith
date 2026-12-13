@@ -308,7 +308,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   Three columns made of the tabs' own functions at their column's width, nothing drawn twice in code;
   from 100 to 129 columns two, and under 100 it says it needs more room and offers the dock. `w` and
   `/work wide` open it, `f` goes to the Reader, Escape back. `Seat` gets `'workbench'`.
-- [ ] **T12 — README says how the panel works now** — tier: junior; depends on: T11;
+- [x] **T12 — README says how the panel works now** — tier: junior; depends on: T11;
   files: `README.md`; copy: the section "The `/work` sidebar"; done when: that section names the
   seats (`f`, `w`, `/work inbox full`, `/work wide`), the keys `j k 1-9 n a c v 0`, that prismantis is
   used when installed and not needed, the marks `○ ● ◑ ◎ ↻ ✓` with their meaning, and the three buttons
