@@ -122,11 +122,36 @@ test('a fence that is not closed, holds nothing or stands in a quote or an item 
   expect(exactBlocks(unclosed)).toEqual([{ kind: 'source', text: unclosed, info: '' }])
   expect(kindsOf('```ts\n\n```\n')).toEqual(['source'])
   expect(exactBlocks('> ```ts hidden\n> a\n\nb\n').map(({ kind, text }) => [kind, text])).toEqual([
-    ['source', '> ```ts hidden\n> a\n'],
-    ['prose', '\nb\n'],
+    ['source', '> ```ts hidden\n> a\n\n'],
+    ['prose', 'b\n'],
   ])
   expect(kindsOf('- ```ts hidden\n  a\n  ```\n\nb\n')).toEqual(['source', 'prose'])
   expect(await drawnExact($, on, unclosed)).toEqual([{ type: 'Code', text: unclosed.trimEnd() }])
+})
+
+test('a fence behind blank lines is a fence, so what it holds is never read as Markdown', async ($, on) => {
+  const first = '```\na\n```\n\n \n'
+  const second = '```sh\nb\n\n# comment\nc\n```\n\n'
+  const text = `\n\n${first}${second}After **it**.\n`
+
+  expect(exactBlocks(text)).toEqual([
+    { kind: 'fence', text: `\n\n${first}`, info: '' },
+    { kind: 'fence', text: second, info: 'sh' },
+    { kind: 'prose', text: 'After **it**.\n', info: '' },
+  ])
+  expect(await drawnExact($, on, text)).toEqual([
+    { type: 'Code', text: 'a' },
+    { type: 'Text', text: 'sh' },
+    { type: 'Code', text: 'b\n\n# comment\nc', language: 'sh' },
+    { type: 'Markdown', text: 'After **it**.' },
+  ])
+})
+
+test('blank lines after a fence draw nothing', async ($, on) => {
+  const text = '```\na\n```\n\n'
+
+  expect(joinedBlocks(text)).toBe(text)
+  expect(await drawnExact($, on, text)).toEqual([{ type: 'Code', text: 'a' }])
 })
 
 test('a link is drawn with its target behind it, and the box of a task as code', async ($, on) => {
@@ -144,6 +169,14 @@ test('characters that are not seen are named in every kind of block', async ($, 
     { type: 'Text', text: 't⟨U+200B⟩s' },
     { type: 'Code', text: 'c⟨U+200B⟩d', language: 't' },
     { type: 'Code', text: '<i⟨U+200B⟩>' },
+  ])
+})
+
+test('a blank that is not the plain space is named, so two texts that differ never look the same', async ($, on) => {
+  expect(await drawnExact($, on, '-\u00A0a\n\n```\nb\u3000c\n```\n<i\u2800>\n\u2003')).toEqual([
+    { type: 'Markdown', text: '-⟨U+00A0⟩a' },
+    { type: 'Code', text: 'b⟨U+3000⟩c' },
+    { type: 'Code', text: '<i⟨U+2800⟩>\n⟨U+2003⟩' },
   ])
 })
 

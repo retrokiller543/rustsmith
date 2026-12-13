@@ -89,10 +89,10 @@ function fenceEnd(lines: readonly string[], start: number, fence: Fence): number
   return endsFence(shown(lines[end] ?? ''), fence) ? end + 1 : end
 }
 
-/** The lines of a fence as a block. One that is never closed, holds nothing, or stands behind a quote or list marker is source, so its marks are seen. */
+/** The lines of a fence, with the blank lines around it, as a block. One that is never closed, holds nothing, or stands behind a quote or list marker is source, so its marks are seen. */
 function fenceBlock(lines: readonly string[], fence: Fence): OpenBlock {
-  const isClosed = lines.length > 1 && endsFence(shown(lines.at(-1) ?? ''), fence)
-  const isDrawn = isClosed && isBlank(fence.prefix) && lines.slice(1, -1).some(line => !isBlank(shown(line)))
+  const seen = lines.map(shown).filter(line => !isBlank(line))
+  const isDrawn = seen.length > 2 && endsFence(seen.at(-1) ?? '', fence) && isBlank(fence.prefix)
 
   return { kind: isDrawn ? 'fence' : 'source', text: lines.join(''), info: isDrawn ? fence.info : '', firstNumber: null, lastNumber: null, hasList: false, endsInRow: false }
 }
@@ -106,13 +106,9 @@ function isWithin(line: string): boolean {
   return !isBlank(line) && !HEADING.test(line) && !TOP_ITEM.test(line) && fenceOf(line) === null
 }
 
-/** Where the piece of text opening at `start` ends: a heading, or the lines up to the next piece, with the blank lines around them. */
+/** Where the piece of text opening at `start`, a line that is not blank, ends: after a heading, or where the next piece or a blank line stands. */
 function pieceEnd(lines: readonly string[], start: number): number {
-  const first = runEnd(lines, start, isBlank)
-  const isHeading = HEADING.test(shown(lines[first] ?? ''))
-  const end = isHeading ? first + 1 : runEnd(lines, first + 1, isWithin)
-
-  return runEnd(lines, end, isBlank)
+  return HEADING.test(shown(lines[start] ?? '')) ? start + 1 : runEnd(lines, start + 1, isWithin)
 }
 
 /** Whether each run of stars opens or closes emphasis around whole words, or stands alone between spaces; any other star could vanish, as in `2*3*4`. */
@@ -243,8 +239,9 @@ function joined(open: OpenBlock, block: OpenBlock): OpenBlock {
 /**
  * An exact text cut into blocks, which joined are the whole text. Only Markdown known to be drawn in
  * full is `prose`: headings, lists, quotes, rules, even tables, and the inline marks `isInlineKnown`
- * names. Anything else is `source`, also what nobody thought of, so it is seen as written. Each block
- * is to be drawn as an element of its own, so nothing in one changes how another is read.
+ * names. Anything else is `source`, also what nobody thought of, so it is seen as written. Blank lines
+ * belong to the block above them, or to the first one where they open the text. Each block is to be
+ * drawn as an element of its own, so nothing in one changes how another is read.
  */
 export function exactBlocks(text: string): ExactBlock[] {
   const lines = text.match(LINES) ?? []
@@ -253,8 +250,9 @@ export function exactBlocks(text: string): ExactBlock[] {
 
   while (at < lines.length) {
     const open = blocks.at(-1)
-    const fence = fenceOf(shown(lines[at] ?? ''))
-    const end = fence === null ? pieceEnd(lines, at) : fenceEnd(lines, at, fence)
+    const first = runEnd(lines, at, isBlank)
+    const fence = fenceOf(shown(lines[first] ?? ''))
+    const end = runEnd(lines, fence === null ? pieceEnd(lines, first) : fenceEnd(lines, first, fence), isBlank)
     const block = fence === null ? pieceBlock(lines.slice(at, end), open) : fenceBlock(lines.slice(at, end), fence)
 
     if (open !== undefined && isContinuation(open, block)) blocks[blocks.length - 1] = joined(open, block)
@@ -281,8 +279,7 @@ function withTargets(text: string): string {
 }
 
 function drawnBlock({ Box, Text, Markdown, Code }: Elements, { kind, text, info }: ExactBlock) {
-  const whole = revealed(text)
-  const drawn = whole.trimEnd().replace(BLANK_START, '')
+  const drawn = revealed(text).trimEnd().replace(BLANK_START, '')
 
   switch (kind) {
     case 'prose':
@@ -293,7 +290,7 @@ function drawnBlock({ Box, Text, Markdown, Code }: Elements, { kind, text, info 
       return (
         <Box flexDirection="column">
           {info !== '' && <Text dimColor>{info}</Text>}
-          <Code source={whole.replace(/\n$/, '').split('\n').slice(1, -1).join('\n')} language={LANGUAGE.exec(info)?.[0]} />
+          <Code source={drawn.split('\n').slice(1, -1).join('\n')} language={LANGUAGE.exec(info)?.[0]} />
         </Box>
       )
   }
