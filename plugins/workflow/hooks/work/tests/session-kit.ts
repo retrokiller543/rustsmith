@@ -30,14 +30,33 @@ export function mountBand($: TestEngine, columns = 120) {
   })
 }
 
-export async function openTab($: TestEngine, tab: 'review' | 'tasks') {
+/** Runs `/work <tab>` and mounts that tab, in a pane `columns` wide when given. */
+export async function openTab($: TestEngine, tab: 'work' | 'review' | 'tasks', columns?: number) {
   await runWork($, tab)
 
-  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab } })
+  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab, ...(columns === undefined ? {} : { bodyColumns: columns }) } })
+}
+
+/** What the band drew in `columns` as one row; the band is mounted again for each look, as the engine draws it on every prompt. */
+export async function bandRow($: TestEngine, columns = 120): Promise<string> {
+  const band = await mountBand($, columns)
+  const row = (await band.findAll({ type: 'Text' })).map(text => text.text ?? '').join('')
+
+  await band.unmount()
+
+  return row
+}
+
+/** A mounted tab. */
+export type Mounted = Awaited<ReturnType<typeof openTab>>
+
+/** The element keys of everything a tab drew. */
+export async function keysOf(ui: Mounted): Promise<string[]> {
+  return (await ui.findAll({})).flatMap(element => (element.key === undefined ? [] : [element.key]))
 }
 
 /** What a tab drew, one entry per text, in order. */
-export async function texts(ui: Awaited<ReturnType<typeof openTab>>): Promise<string[]> {
+export async function texts(ui: Mounted): Promise<string[]> {
   return (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
 }
 

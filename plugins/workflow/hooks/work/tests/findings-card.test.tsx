@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, NO_FORGE } from './fixtures'
+import { fakeHost, NO_FORGE, RECORDS } from './fixtures'
 import { seededGate, WAITING } from './gate-kit'
 import { mountReader, openInbox } from './inbox-kit'
-import { manualReview, RECORDS, reviewHost } from './remembered-kit'
+import { manualReview, reviewHost } from './remembered-kit'
 import { startSession } from './session-kit'
 import { TREE, type TestEngine, type TestOn } from './fixtures'
 
@@ -95,11 +95,21 @@ test('a fix at the limit and a path at the limit are drawn whole in a pane that 
   expect(await codes(ui)).toEqual([{ source: fix, path: file, format: 'diff' }])
 })
 
-test('a path over the limit is not drawn as code, and the card says the finding instead', async ($, on) => {
+test('the fix of a finding whose path is over the limit is drawn as a diff named fix, not by the path', async ($, on) => {
   const file = `${'d/'.repeat(300)}f.rs`
   const ui = await cardWith($, on, { finding: { fix: HUNK, file }, files: {} })
 
   expect(await codes(ui)).toEqual([{ source: HUNK, path: 'fix', format: 'diff' }])
+})
+
+test('a path over the limit and no fix draw no code, and the card is captioned the finding with the reason', async ($, on) => {
+  const file = `${'d/'.repeat(300)}f.rs`
+  const ui = await cardWith($, on, { finding: { file }, files: {} })
+  const drawn = JSON.stringify(await ui.findAll({ type: 'Text' }))
+
+  expect(await codes(ui)).toEqual([])
+  expect(drawn).toContain('the finding')
+  expect(drawn).toContain('No code shown: the path of the finding is over 500 characters')
 })
 
 test('the Reader shows the code of the open finding rendered and as Source', async ($, on) => {

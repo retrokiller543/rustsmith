@@ -4,11 +4,10 @@ import type { ReviewActions, ReviewView } from '../view/review'
 import { planReview } from '../view/review-plan'
 import type { Checkout } from '../state'
 import type { Freshness, GateRecord, GateRow, GateState, Records, ReviewRecord, ReviewResult } from '../records'
-import { BRANCH, fakeHost, NO_FORGE, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
-import { openTab, sha256, startSession } from './session-kit'
+import { BRANCH, fakeHost, NO_FORGE, RECORDS, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { type Mounted, openTab, sha256, startSession } from './session-kit'
 
 export const HEAD = '3f2c9e1'
-export const RECORDS = `${TREE}/.tasks/feat+42-tz`
 export const LONG = 'The question text is written to the file unescaped. A newline in it breaks the format. Escape it before writing.'
 export const FINDING = { id: 'GENERAL-7', by: 'rules:reviewer', status: 'fail', file: 'src/inbox/store.ts', line: 69, text: LONG }
 export const KEY = `review:${TREE}:GENERAL-7:src/inbox/store.ts:69`
@@ -113,4 +112,14 @@ export function viewOf(checkouts: readonly Checkout[], overrides: Partial<Review
   const open = plan.blocks.flatMap(({ findings }) => findings)[0]?.key ?? null
 
   return { plan, open, parts: {}, texts: new Map<string, RenderElement>(), waits: new Set(), unread: null, columns, ...overrides }
+}
+
+/** The text of each chip drawn on a mounted tab, in order. */
+export async function chips(ui: Mounted): Promise<string[]> {
+  return (await ui.findAll({ type: 'Text' })).filter(text => text.props.inverse === true).map(text => text.text.trim())
+}
+
+/** The border style of the card of each key on a mounted tab, in order: bold for the open one, round for a folded one. */
+export async function bordersOf(ui: Mounted, keys: readonly string[]): Promise<unknown[]> {
+  return Promise.all(keys.map(async key => (await ui.find({ key: `card-${key}` }))?.props.borderStyle))
 }

@@ -1,7 +1,6 @@
-import { BRANCH, fakeHost, TREE, WORKTREE_COMMANDS, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, fakeHost, TREE, WORKTREE_COMMANDS, type Reply, type TestEngine, type TestOn, RECORDS } from './fixtures'
 import { sha256 } from './session-kit'
 import { keptGate } from './gate-kit'
-import { RECORDS } from './remembered-kit'
 
 export const GATE = `${RECORDS}/gate.json`
 export const REVIEW = `${RECORDS}/review.json`

@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE, RECORDS } from './fixtures'
 import { startSession } from './session-kit'
 import { seededGate, WAITING } from './gate-kit'
 import { ask, askedTab, manualKey, markdown, openInbox, pick, request, shownText, titles, write } from './inbox-kit'
-import { DECISIONS, manualReview, RECORDS } from './remembered-kit'
+import { DECISIONS, manualReview } from './remembered-kit'
 
 const PLAN = [
   '# Timezone offsets',

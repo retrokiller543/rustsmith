@@ -12,19 +12,16 @@ import { row, seededGate } from './gate-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { mountInbox, openCard } from './inbox-kit'
 import { settled } from './focus-kit'
-import { FINDING, GATE, KEY, LONG, openReview } from './review-kit'
+import { bordersOf, chips, FINDING, GATE, KEY, LONG, openReview, result } from './review-kit'
 import { labels, texts } from './session-kit'
 
+/** The files of a worktree whose finding has lines to show. */
+const STORE_FILES = { [`${TREE}/src/inbox/store.ts`]: Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n') }
 const SECOND = { ...FINDING, line: 70 }
 const THIRD = { ...FINDING, line: 71, text: 'Another finding of the same rule. It goes on.' }
 const KEY_70 = KEY.replace(':69', ':70')
 const KEY_71 = KEY.replace(':69', ':71')
 const MANUAL = { id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', line: 7, text: 'decide whether the retry path needs a test' }
-
-/** The text of each chip drawn on a mounted tab, in order. */
-async function chips(ui: Awaited<ReturnType<typeof openReview>>['ui']): Promise<string[]> {
-  return (await ui.findAll({ type: 'Text' })).filter(text => text.props.inverse === true).map(text => text.text.trim())
-}
 
 /** The Markdown a mounted tab drew, as it was handed to the engine. */
 async function markdown(ui: Awaited<ReturnType<typeof openReview>>['ui']): Promise<string[]> {
@@ -51,11 +48,11 @@ test('only the open finding has its text drawn as Markdown, and pressing another
   const { ui } = await openReview($, on, { results: [FINDING, SECOND, THIRD] })
 
   expect(await markdown(ui)).toEqual([LONG])
-  expect((await ui.find({ key: `card-${KEY}` }))?.props.borderStyle).toBe('bold')
+  expect(await bordersOf(ui, [KEY])).toEqual(['bold'])
 
   await ui.press({ key: KEY_71 })
   expect(await markdown(ui)).toEqual([THIRD.text])
-  expect(await Promise.all([KEY, KEY_70, KEY_71].map(async key => (await ui.find({ key: `card-${key}` }))?.props.borderStyle))).toEqual(['round', 'round', 'bold'])
+  expect(await bordersOf(ui, [KEY, KEY_70, KEY_71])).toEqual(['round', 'round', 'bold'])
   await ui.unmount()
 })
 
@@ -63,16 +60,16 @@ test('two findings of one rule, file and line are two cards, each opened on its 
   const { ui } = await openReview($, on, { results: [FINDING, SECOND, SECOND] })
 
   await ui.press({ key: `${KEY_70}-2` })
-  expect(await Promise.all([KEY, KEY_70, `${KEY_70}-2`].map(async key => (await ui.find({ key: `card-${key}` }))?.props.borderStyle))).toEqual(['round', 'round', 'bold'])
+  expect(await bordersOf(ui, [KEY, KEY_70, `${KEY_70}-2`])).toEqual(['round', 'round', 'bold'])
   await ui.unmount()
 })
 
-test('what an earlier version kept as unfolded, gate rows and several findings, reads without harm: the first finding of them in the tab is open, and pressing one keeps only it among the findings', async ($, on) => {
+test('several keys kept as unfolded by an earlier version, a gate row among them, read without harm: the first finding of them in the tab is open, and pressing one keeps only it', async ($, on) => {
   const gateRow = `review:${TREE}:gate:F2`
   const store = stateHolds(on, 'expanded', [gateRow, KEY_71, KEY_70])
   const { ui } = await openReview($, on, { results: [FINDING, SECOND, THIRD] })
 
-  expect(await Promise.all([KEY, KEY_70, KEY_71].map(async key => (await ui.find({ key: `card-${key}` }))?.props.borderStyle))).toEqual(['round', 'bold', 'round'])
+  expect(await bordersOf(ui, [KEY, KEY_70, KEY_71])).toEqual(['round', 'bold', 'round'])
   await ui.press({ key: KEY })
   expect(store.kept).toEqual([KEY])
   await ui.unmount()
@@ -106,7 +103,7 @@ test('a change to the open finding that is not kept is told, not dropped', async
   await ui.unmount()
 })
 
-test('Run again and Open gate send the lead a fixed message in the person\'s name, and Open gate is not there while a gate is open', async ($, on) => {
+test('Run again and Open gate send the lead a fixed message in the person\'s name', async ($, on) => {
   const closed = await openReview($, on, { gate: { ...GATE, state: 'pass' } })
 
   await closed.ui.press({ key: `run-${TREE}` })
@@ -184,8 +181,7 @@ test('an open manual finding that waits has a way to its card in Needs you, whic
 })
 
 test('the open finding shows the lines around its place, read from the worktree', async ($, on) => {
-  const source = Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n')
-  const { ui } = await openReview($, on, { results: [FINDING], host: { files: { [`${TREE}/src/inbox/store.ts`]: source } } })
+  const { ui } = await openReview($, on, { results: [FINDING], host: { files: STORE_FILES } })
 
   expect((await ui.findAll({ type: 'Code' })).map(code => [code.props.path, code.props.source, code.props.startLine])).toEqual([['src/inbox/store.ts', 'line 66\nline 67\nline 68\nline 69\nline 70\nline 71\nline 72', 66]])
   await ui.unmount()
@@ -232,17 +228,13 @@ test('pressing the way of the second of two manual findings of one rule, file an
 })
 
 test('a fix over the limits is not drawn in the tab, which shows the lines around the place and says the fix was too long', async ($, on) => {
-  const source = Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n')
   const huge = `@@ -69 +69 @@\n+${'x'.repeat(200_000)}`
-  const { ui } = await openReview($, on, { results: [{ ...FINDING, fix: huge }], host: { files: { [`${TREE}/src/inbox/store.ts`]: source } } })
+  const { ui } = await openReview($, on, { results: [{ ...FINDING, fix: huge }], host: { files: STORE_FILES } })
 
   expect((await ui.findAll({ type: 'Code' })).map(code => [code.props.format, code.props.startLine])).toEqual([[undefined, 66]])
   expect(await texts(ui)).toContain('The fix of the review was too long to show.')
   await ui.unmount()
 })
-
-/** The files of a worktree whose finding has lines to show. */
-const STORE_FILES = { [`${TREE}/src/inbox/store.ts`]: Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n') }
 
 test('the code of the open finding of a stale review says that the lines may have moved', async ($, on) => {
   const { ui } = await openReview($, on, { isStale: true, results: [FINDING], host: { files: STORE_FILES } })
@@ -267,10 +259,10 @@ const LONG_ROW = { id: 'F2', finding: 'The retry path has no test. '.repeat(8).t
 test('a one-sentence finding too long for its line is read whole in its body at 48 columns, and a short one draws no body', async ($, on) => {
   const cut = { ...FINDING, text: SENTENCE }
   const short = { text: 'Escape it before writing.' }
-  const result = (text: string) => ({ id: 'G', by: '', status: 'fail' as const, file: null, line: null, summary: '', text, fix: '', isFixLong: false })
+  const plain = (text: string) => result({ id: 'G', by: '', file: null, line: null, text })
 
-  expect(bodyOf(result(SENTENCE), 0, innerColumns(48))?.text).toBe(SENTENCE)
-  expect(bodyOf(result(short.text), 0, innerColumns(48))).toBeNull()
+  expect(bodyOf(plain(SENTENCE), 0, innerColumns(48))?.text).toBe(SENTENCE)
+  expect(bodyOf(plain(short.text), 0, innerColumns(48))).toBeNull()
 
   const { ui } = await openReview($, on, { results: [cut] })
 
@@ -291,8 +283,7 @@ test('pressing a gate row opens it whole, finding and reason as Markdown, and fo
   expect(await markdown(ui)).toEqual([LONG])
   await ui.press({ key: ROW_KEY })
   expect(await markdown(ui)).toEqual([LONG_ROW.finding, LONG_ROW.reason])
-  expect((await ui.find({ key: `card-${ROW_KEY}` }))?.props.borderStyle).toBe('bold')
-  expect((await ui.find({ key: `card-${KEY}` }))?.props.borderStyle).toBe('round')
+  expect(await bordersOf(ui, [ROW_KEY, KEY])).toEqual(['bold', 'round'])
   await ui.unmount()
 })
 

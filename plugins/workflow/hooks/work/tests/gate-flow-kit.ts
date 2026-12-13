@@ -1,7 +1,6 @@
 import { parseGate } from '../records'
-import { EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { EXCLUDE, fakeHost, RECORDS, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 
-export const RECORDS = `${TREE}/.tasks/feat+42-tz`
 export const REVIEW = `${RECORDS}/review.json`
 export const GATE = `${RECORDS}/gate.json`
 export const FAILING = [

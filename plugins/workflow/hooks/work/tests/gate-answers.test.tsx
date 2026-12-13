@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
 import { findingKey, gateAnswersKey, gateKey, reviewKey } from '../decisions'
-import { BRANCH, ROOT, type TestEngine } from './fixtures'
+import { BRANCH, ROOT, type TestEngine, RECORDS } from './fixtures'
 import { sha256, startSession } from './session-kit'
-import { FAILING, F2, gate, host, RECORDS, review, REVIEW, stored } from './gate-flow-kit'
+import { FAILING, F2, gate, host, review, REVIEW, stored } from './gate-flow-kit'
 import { manualKey, openInbox, pick, titles } from './inbox-kit'
 
 const MANUAL = manualKey('GENERAL-18', 'src/io.rs', 'new retry path has no test')

@@ -4,11 +4,11 @@ import { collectInbox, type InboxItem } from '../inbox/collect'
 import { actionsOn } from '../inbox/pane'
 import { shownItems, slug } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
-import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
+import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn, RECORDS } from './fixtures'
 import { focusSession, open as question, READY, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, moveRing, openCard, pick, requestHost, shownPart, shownText, THREE_PARTS } from './inbox-kit'
-import { manualReview, RECORDS } from './remembered-kit'
+import { manualReview } from './remembered-kit'
 
 /** The element id of the card of question `at`. */
 function idOf(at: number): string {
