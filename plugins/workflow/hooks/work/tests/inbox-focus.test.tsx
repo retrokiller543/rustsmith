@@ -43,12 +43,12 @@ test('moving the ring onto an element of an item gives the item the focus once, 
   expect(writes).toEqual([keyOf('Q2'), keyOf('Q1')])
 })
 
-test('an element of the second of two items sharing a key stores their common key', async () => {
+test('an element of the second of two items sharing a key gives its own card the focus', async () => {
   const { moveTo, writes } = focusSession(['Q1', 'Q1'])
 
   await moveTo(`answer-${idOf('Q1')}-2`)
 
-  expect(writes).toEqual([keyOf('Q1')])
+  expect(writes).toEqual([`${keyOf('Q1')}-2`])
 })
 
 test('every move of the ring is handed on as it came', async () => {

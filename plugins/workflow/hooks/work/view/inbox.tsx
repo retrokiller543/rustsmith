@@ -18,7 +18,7 @@ export type InboxActions = CardActions & {
   discard: () => void
 }
 
-/** What the tab is drawn from: its items in order, the drafts, the key of the item that is open, what is unfolded, the open item's texts as Markdown drawings, the pane's columns, and whether the pane has the keyboard. */
+/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as Markdown drawings, the pane's columns, and whether the pane has the keyboard. */
 export type InboxView = {
   items: readonly InboxItem[]
   drafts: readonly Draft[]
@@ -50,16 +50,22 @@ export function elementIds(items: readonly InboxItem[]): string[] {
   return uniqueKeys(items.map(item => slug(item.key)))
 }
 
-/** Each item with its element id and draft, in the order given. */
-export function shownItems(items: readonly InboxItem[], drafts: readonly Draft[]): Shown[] {
-  const ids = elementIds(items)
-
-  return items.map((item, index) => ({ item, id: ids[index] ?? slug(item.key), draft: drafts.find(draft => draft.key === item.key) }))
+/** The key of each item's card: the item's own, with a number for a repeat, so each card opens, unfolds and turns on its own. */
+export function cardKeys(items: readonly InboxItem[]): string[] {
+  return uniqueKeys(items.map(item => item.key))
 }
 
-/** The item that is open: the first with the key, since two items that share a key share their answer too. */
+/** Each item with its element id, the key of its card and its draft, in the order given. Items that share a key share their draft. */
+export function shownItems(items: readonly InboxItem[], drafts: readonly Draft[]): Shown[] {
+  const ids = elementIds(items)
+  const cards = cardKeys(items)
+
+  return items.map((item, index) => ({ item, id: ids[index] ?? slug(item.key), card: cards[index] ?? item.key, draft: drafts.find(draft => draft.key === item.key) }))
+}
+
+/** The item whose card is open. */
 export function openedItem(shown: readonly Shown[], focus: string | null): Shown | undefined {
-  return shown.find(one => one.item.key === focus)
+  return shown.find(one => one.card === focus)
 }
 
 /** How many answers are drafted of those asked for, and the buttons that send them, drop them or leave the rest to the agent. */

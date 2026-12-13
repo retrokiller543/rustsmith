@@ -9,7 +9,7 @@ import { type InboxActions, drawInbox, openedItem, shownItems } from '../view/in
 import { type Shown, firstControl, textsOf } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
 import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers, toggleDraft } from './answers'
-import { collectInbox, type InboxItem } from './collect'
+import { collectInbox } from './collect'
 import { readUnfolded, toggleExpanded, turnTo } from './expanded'
 import { focusOn, readFocus } from './focus'
 import { readQuestions } from './questions'
@@ -39,7 +39,7 @@ async function sendAndShow($: EngineInterface, isYolo: boolean) {
 }
 
 /** Puts a notice away, on the tab and in the count of its title; it is gone from both even when that cannot be kept for the next load. */
-async function putAway($: EngineInterface, item: InboxItem) {
+async function putAway($: EngineInterface, { item }: Shown) {
   await orTell($, 'The notice will come back after a reload', markSeen($, item.key))
   repaint($)
   await syncTitles($)
@@ -51,60 +51,47 @@ async function ringTo($: EngineInterface, key: string) {
 }
 
 /** Opens an item and puts the ring on an element of it. */
-async function openAt($: EngineInterface, { item }: Shown, element: string) {
-  await orTell($, 'The card could not be opened', focusOn($, item.key))
+async function openAt($: EngineInterface, { card }: Shown, element: string) {
+  await orTell($, 'The card could not be opened', focusOn($, card))
   await ringTo($, element)
 }
 
 /** Changes what is kept of an item, which gets the focus first so its card stays open. The focus is only how the tab looks, so the change is made whatever becomes of it. */
-async function changeItem($: EngineInterface, { key }: InboxItem, change: () => Promise<void>) {
-  await focusOn($, key).catch(() => undefined)
+async function changeItem($: EngineInterface, { card }: Shown, change: () => Promise<void>) {
+  await focusOn($, card).catch(() => undefined)
   await orTell($, 'Your change was not kept', change())
 }
 
-/** The keys of the items, those without an answer first: the first one is open while nothing has the focus. */
+/** The keys of the cards, those without an answer first: the first one is open while nothing has the focus. */
 function waitingFirst(shown: readonly Shown[]): string[] {
   const waits = (one: Shown) => one.draft === undefined
 
-  return [...shown.filter(waits), ...shown.filter(one => !waits(one))].map(({ item }) => item.key)
-}
-
-/** The next or previous item with another key: items that share one are open as one, so a step between them would go nowhere. */
-function neighbour(shown: readonly Shown[], opened: Shown, step: 1 | -1): Shown | undefined {
-  const at = shown.indexOf(opened)
-  const ahead = step === 1 ? shown.slice(at + 1) : shown.slice(0, at).reverse()
-  const next = ahead.find(({ item }) => item.key !== opened.item.key)
-
-  return next === undefined ? undefined : openedItem(shown, next.item.key)
+  return [...shown.filter(waits), ...shown.filter(one => !waits(one))].map(({ card }) => card)
 }
 
 /** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
 export function actionsOn($: EngineInterface, shown: readonly Shown[], opened: Shown | undefined): InboxActions {
-  const onItem = (item: InboxItem, change: () => Promise<void>) => void changeItem($, item, change)
+  const onItem = (one: Shown, change: () => Promise<void>) => void changeItem($, one, change)
 
   return {
-    open: item => {
-      const one = shown.find(other => other.item.key === item.key)
-
-      if (one !== undefined) void openAt($, one, firstControl(one.item, one.id))
-    },
+    open: one => void openAt($, one, firstControl(one)),
     move: step => {
-      const next = opened === undefined ? undefined : neighbour(shown, opened, step)
+      const next = opened === undefined ? undefined : shown[shown.indexOf(opened) + step]
 
       if (next !== undefined) void openAt($, next, `open-${next.id}`)
     },
     write: () => {
       if (opened !== undefined) void openAt($, opened, `answer-${opened.id}`)
     },
-    choose: (item, option) => onItem(item, () => (item.isMulti === true ? toggleDraft($, item.key, option) : chooseDraft($, item.key, option))),
-    note: (item, text) => onItem(item, () => noteDraft($, item.key, text)),
-    undo: item => onItem(item, () => clearDraft($, item.key)),
-    toggle: item => onItem(item, () => toggleExpanded($, item.key)),
-    turn: (item, part) => onItem(item, () => turnTo($, item.key, part)),
+    choose: (one, option) => onItem(one, () => (one.item.isMulti === true ? toggleDraft($, one.item.key, option) : chooseDraft($, one.item.key, option))),
+    note: (one, text) => onItem(one, () => noteDraft($, one.item.key, text)),
+    undo: one => onItem(one, () => clearDraft($, one.item.key)),
+    toggle: one => onItem(one, () => toggleExpanded($, one.card)),
+    turn: (one, part) => onItem(one, () => turnTo($, one.card, part)),
     send: () => void sendAndShow($, false),
     yolo: () => void sendAndShow($, true),
     discard: () => void orTell($, 'Your answers were not discarded', discardDrafts($)),
-    seen: item => void putAway($, item),
+    seen: one => void putAway($, one),
   }
 }
 

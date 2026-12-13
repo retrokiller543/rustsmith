@@ -3,10 +3,10 @@ import { expect, test } from 'claude-code/testing'
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { actionsOn } from '../inbox/pane'
 import { shownItems, slug } from '../view/inbox'
-import { NO_FORGE, ROOT, TREE, type TestEngine } from './fixtures'
+import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { focusSession, open as question } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
-import { askedFlags, askedTab, cards, listed, mountInbox, openCard, pick, shownText } from './inbox-kit'
+import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, openCard, pick, shownText } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 
 /** The element id of the card of question `at`. */
@@ -60,7 +60,7 @@ test('the ring goes to the title on j and k, to the field on n, and to the first
   const [first, second, third] = shown.map(one => one.id)
   const actions = actionsOn($, shown, shown[1])
 
-  for (const act of [() => actions.move(1), () => actions.move(-1), actions.write, ...items.map(one => () => actions.open(one))]) {
+  for (const act of [() => actions.move(1), () => actions.move(-1), actions.write, ...shown.map(one => () => actions.open(one))]) {
     act()
     await settled()
   }
@@ -102,17 +102,52 @@ for (const [what, held] of [['of an item that is gone', 'q:gone'], ['that is no 
   })
 }
 
-test('two findings that share a key are opened as one, and j goes on past both', async ($, on) => {
-  const review = manualReview('does the retry path need a test?')
-  const files = { [`${RECORDS}/review.json`]: JSON.stringify({ ...review, results: [...review.results, ...review.results] }) }
+/** The tab open on two findings of one rule in one file that read the same on one line, and so share a key, and on a question; the element ids of the cards. */
+async function twoAlike($: TestEngine, on: TestOn, texts: readonly [string, string]) {
+  const review = manualReview('')
+  const results = texts.flatMap(text => review.results.map(result => ({ ...result, text })))
+  const files = { [`${RECORDS}/review.json`]: JSON.stringify({ ...review, results }) }
   const { ui } = await askedTab($, on, [['Flag?', { worktree: TREE }]], { host: { commands: NO_FORGE, files }, isFocused: true })
-  const first = await openCard(ui)
+  const [first = '', second = '', third = ''] = (await listed(ui)).map(item => item.id)
 
-  expect(new Set((await listed(ui)).map(item => item.id)).size).toBe(3)
-  expect((await cards(ui)).filter(card => card.border === 'bold')).toHaveLength(1)
-  await ui.press({ key: 'hint-next' })
-  expect(await openCard(ui)).toBe(slug(`q:${TREE}:Q1`))
-  await ui.press({ key: 'hint-previous' })
-  expect(await openCard(ui)).toBe(first)
+  return { ui, first, second, third }
+}
+
+test('two findings that share a key each open with their own text, by j and k as by a press, and share their answer', async ($, on) => {
+  const texts = ['Does the retry path need a test?\n\n- one of `retry()`', 'Does the retry path need a test?\n- one of `retry()`'] as const
+  const { ui, first, second, third } = await twoAlike($, on, texts)
+  const seen: unknown[] = []
+  const look = async () => {
+    const keys = (await hotkeys(ui)).map(hotkey => hotkey.split(':')[0])
+
+    expect(new Set(keys).size).toBe(keys.length)
+    seen.push([await openCard(ui), ...(await markdown(ui))])
+  }
+
+  await look()
+
+  for (const key of ['hint-next', 'hint-next', 'hint-previous', 'hint-previous', `open-${second}`]) {
+    await ui.press({ key })
+    await look()
+  }
+
+  expect(seen).toEqual([[first, texts[0]], [second, texts[1]], [third], [second, texts[1]], [first, texts[0]], [second, texts[1]]])
+  await ui.press({ key: `choice-${second}-1` })
+  expect(await openCard(ui)).toBe(second)
+  expect((await ui.find({ key: `open-${first}` }))?.text).toMatch(/^✓ .* ignore$/)
+  await ui.unmount()
+})
+
+test('a part turned to on one of two findings that share a key leaves the other at its first part', async ($, on) => {
+  const long = 'It names the zone of a time.\n'.repeat(1500)
+  const { ui, first, second } = await twoAlike($, on, [long, long.replace('\n', '\n\n')])
+  const part = async () => (await ui.find({ type: 'Text', text: /^part \d of \d$/ }))?.text
+
+  await ui.press({ key: `open-${second}` })
+  await ui.press({ key: `next-${second}` })
+  expect(await openCard(ui)).toBe(second)
+  expect(await part()).toBe('part 2 of 3')
+  await ui.press({ key: `open-${first}` })
+  expect(await part()).toBe('part 1 of 3')
   await ui.unmount()
 })
