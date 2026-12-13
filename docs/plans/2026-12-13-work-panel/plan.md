@@ -426,3 +426,6 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T8 and T10, after the review: the band and the Work tab share one rule for what was read. Threads nobody
   read leave the stage marked `?` in both, and a pull request without CI counts as green and says
   "no CI result". Both count the top-level tasks without Review.
+- T8, T9 and T10, after the next review: one function says whether the stage of an item was read, and the
+  band and the Work tab both ask it. A limit on a list leaves out what matters least, such as merged
+  branches and finished agents, instead of what comes last in the list.
