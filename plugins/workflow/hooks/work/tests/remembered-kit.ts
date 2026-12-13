@@ -7,8 +7,8 @@ export const DECISIONS = `${RECORDS}/decisions.json`
 export const QUESTION = 'new retry path has no test — decide whether it needs one'
 export const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', QUESTION)
 
-/** A review of the worktree whose one line is GENERAL-18 on src/tz.rs, marked manual and asking `text`. */
-export function manualReview(text: string) {
+/** A review of the worktree whose one line is GENERAL-18 on src/tz.rs, marked manual and asking `text`, about `line` when given. */
+export function manualReview(text: string, line?: number) {
   return {
     version: 1,
     head: 'abc',
@@ -16,7 +16,7 @@ export function manualReview(text: string) {
     at: '2026-12-10T16:40:00Z',
     scope: 'working tree',
     verdict: 'failing',
-    results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', text }],
+    results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', line, text }],
   }
 }
 
