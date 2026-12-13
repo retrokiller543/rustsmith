@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { orTell, TOO_LONG } from '../errors'
-import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
+import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE, WORKBENCH_PANE } from '../panes'
 import { cardKeys, elementIds } from '../view/inbox'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
@@ -97,9 +97,9 @@ async function follow($: EngineInterface, pane: NeedsYouPane, element: string) {
   if (card !== undefined) await openIn($, pane, card)
 }
 
-/** Follows the focus ring of the panes that draw Needs you: the item an element belongs to gets the focus, by the key of its card. The ring moves whatever becomes of that, and a failure is told to the person. */
+/** Follows the focus ring of the panes that draw Needs you, the Workbench among them: the item an element belongs to gets the focus, by the key of its card. The ring moves whatever becomes of that, and a failure is told to the person. */
 export function registerFocusHooks(on: On) {
-  on('ui.focus', { requestId: [INBOX_PANE, READER_PANE] }, async ($, e, next) => {
+  on('ui.focus', { requestId: [INBOX_PANE, READER_PANE, WORKBENCH_PANE] }, async ($, e, next) => {
     if (e.element !== undefined) await orTell($, OPEN_FAILED, follow($, needsYouPane(e.requestId), e.element))
 
     return next(e)

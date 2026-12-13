@@ -1,4 +1,4 @@
-import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
+import type { EngineInterface, RenderElement, RenderInput, RenderSurface } from 'claude-code'
 
 import { reviewKey } from '../decisions'
 import { findingText } from '../gate/model'
@@ -16,7 +16,8 @@ import { board } from '../state'
 import { cardKeys } from '../view/inbox'
 import { innerColumns } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
-import { type ReviewActions, drawReview } from '../view/review'
+import type { Elements } from '../view/shared'
+import { type ReviewActions, type ReviewView, drawReview } from '../view/review'
 import { type Block, type ReviewPlan, bodyOf, bodyOfRow, openKey, openableKeys, planReview } from '../view/review-plan'
 import { withCode } from './code'
 
@@ -61,25 +62,26 @@ function waitingFor(plan: ReviewPlan, items: readonly InboxItem[]): Map<string, 
   return answers
 }
 
-/** Goes to the card in Needs you of an item and shows the tab. Rejects when the item no longer waits there, or with the engine's reason when the tab is not placed. */
-async function answerIn($: EngineInterface, itemKey: string) {
+/** Goes to the card in Needs you of an item and shows the tab, unless Needs you stands beside the review already. Rejects when the item no longer waits there, or with the engine's reason when the tab is not placed. */
+async function answerIn($: EngineInterface, itemKey: string, isBeside: boolean) {
   const items = await itemsOfInbox($)
   const card = cardKeys(items)[items.findIndex(({ key }) => key === itemKey)]
 
   if (card === undefined) throw new Error('it no longer waits in Needs you')
 
   await focusOn($, card)
-  await placed(openSeat($, 'dock', INBOX_PANE))
+
+  if (!isBeside) await placed(openSeat($, 'dock', INBOX_PANE))
 }
 
 /** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
-export function actionsOn($: EngineInterface, plan: ReviewPlan, waits: ReadonlyMap<string, string>): ReviewActions {
+export function actionsOn($: EngineInterface, plan: ReviewPlan, waits: ReadonlyMap<string, string>, isBeside = false): ReviewActions {
   const keys = openableKeys(plan)
 
   return {
     open: key => void orTell($, 'The finding could not be opened', keepOnly($, key, keys)),
     turn: (key, part) => void orTell($, 'The text could not be turned', turnTo($, key, part)),
-    answer: key => void orTell($, 'Needs you could not be shown', answerIn($, waits.get(key) ?? '')),
+    answer: key => void orTell($, 'Needs you could not be shown', answerIn($, waits.get(key) ?? '', isBeside)),
     tell: message => void orTell($, 'The lead could not be told', tellLead($, message)),
   }
 }
@@ -101,10 +103,9 @@ function openedIn(plan: ReviewPlan, key: string | null): Opened | null {
 }
 
 /** The texts of the open item as they are drawn: a finding's text, one part of it, as Markdown and its code, or a gate row's finding and reason, one part of each; none when nothing is open. */
-async function textsOf($: EngineInterface, e: RenderInput<'Pane'>, opened: Opened | null, part: number): Promise<ReadonlyMap<string, RenderElement>> {
-  const elements = $.ui.resolve(e)
-  const surface = { surface: e.surface, elements }
-  const columns = innerColumns(e.props.bodyColumns)
+async function textsOf($: EngineInterface, { elements, surface: kind, columns: width }: Drawn, opened: Opened | null, part: number): Promise<ReadonlyMap<string, RenderElement>> {
+  const surface = { surface: kind, elements }
+  const columns = innerColumns(width)
 
   if (opened === null) return new Map()
 
@@ -127,15 +128,28 @@ async function textsOf($: EngineInterface, e: RenderInput<'Pane'>, opened: Opene
   return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place, isStale }, await prepareTexts($, surface, text))
 }
 
-/** Draws the Review tab. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
-export async function drawReviewPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+/** What the tab is drawn on: the element table and the kind of the surface, the columns it has, and whether Needs you stands beside it. */
+export type Drawn = { elements: Elements; surface: RenderSurface; columns: number; isBeside: boolean }
+
+/** What the Review tab is drawn from but its columns, and what its controls do. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
+export async function reviewView($: EngineInterface, drawn: Drawn): Promise<{ view: Omit<ReviewView, 'columns'>; actions: ReviewActions }> {
   const plan = planReview(board.checkouts)
   const { open: unfolded, parts } = await readUnfolded($)
   const open = openKey(plan, unfolded)
   const opened = openedIn(plan, open)
   const waiting = await waitingIn($, plan)
-  const texts = await textsOf($, e, opened, parts[open ?? ''] ?? 0)
-  const view = { plan, open, parts, texts, waits: new Set(waiting.waits.keys()), unread: waiting.unread, columns: e.props.bodyColumns }
+  const texts = await textsOf($, drawn, opened, parts[open ?? ''] ?? 0)
 
-  return drawReview($.ui.resolve(e), view, actionsOn($, plan, waiting.waits))
+  return {
+    view: { plan, open, parts, texts, waits: new Set(waiting.waits.keys()), unread: waiting.unread },
+    actions: actionsOn($, plan, waiting.waits, drawn.isBeside),
+  }
+}
+
+/** Draws the Review tab. */
+export async function drawReviewPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+  const drawn = { elements: $.ui.resolve(e), surface: e.surface, columns: e.props.bodyColumns, isBeside: false }
+  const { view, actions } = await reviewView($, drawn)
+
+  return drawReview(drawn.elements, { ...view, columns: drawn.columns }, actions)
 }

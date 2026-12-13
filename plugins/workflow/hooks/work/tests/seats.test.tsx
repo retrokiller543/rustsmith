@@ -132,7 +132,7 @@ test('a seat is remembered only once the engine placed it', async () => {
   const unplaced = seatSession({ unplaced: 'no window' })
 
   expect(await openSeat(placed.$, 'reader', INBOX)).toEqual({ isPlaced: true })
-  expect(placed.writes).toEqual([{ key: 'seat', value: 'reader' }, { key: 'seatFrom', value: INBOX }])
+  expect(placed.writes).toEqual([{ key: 'seat', value: 'reader' }, { key: 'seatFrom', value: INBOX }, { key: 'seatBack', value: 'dock' }])
   expect(await openSeat(unplaced.$, 'reader', INBOX)).toEqual({ isPlaced: false, reason: 'no window' })
   expect(unplaced.writes).toEqual([])
 })
@@ -182,7 +182,7 @@ test('`/work` alone opens the Reader again while it was the last seat, and the d
   expect(trace.opens.at(-1)?.id).toBe('workflow-work')
 })
 
-for (const [what, held] of [['that no version wrote', 'workbench'], ['of another shape', 7], ['named like a property of every object', 'constructor'], ['missing', undefined]] as const) {
+for (const [what, held] of [['that no version wrote', 'wide'], ['of another shape', 7], ['named like a property of every object', 'constructor'], ['missing', undefined]] as const) {
   test(`a stored seat ${what} is the dock`, async ($, on) => {
     stateHolds(on, 'seat', held)
 
@@ -199,7 +199,7 @@ for (const args of ['inbox full now', 'work full', 'full', 'inbox wide', 'constr
     const trace = await asked($, on)
 
     trace.opens.length = 0
-    expect(await runWork($, args)).toBe('Usage: /work [inbox | work | review | tasks | inbox full | setup]')
+    expect(await runWork($, args)).toBe('Usage: /work [inbox | work | review | tasks | inbox full | wide | setup]')
     expect(trace.opens).toEqual([])
   })
 }

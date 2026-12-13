@@ -6,7 +6,7 @@ import { TONE, type HeadLook, type Opened, type Shown, bodyBlock, itemAnswer, it
 import { codeId } from './finding-code'
 import type { Goal, Reading } from './reading'
 import type { Elements } from './shared'
-import { type SourceActions, viewHint, viewSwitch } from './source'
+import { type SourceActions, viewHint, viewRow } from './source'
 
 /** The columns from which the list stands beside the open item; under them a line says which item it is. */
 const LIST_FROM = 100
@@ -142,10 +142,7 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
   return (
     <Box key="item" flexDirection="column" width={look.columns} flexShrink={0}>
       {itemHead(elements, opened, head, actions)}
-      <Box flexWrap="wrap" columnGap={2} marginTop={1}>
-        {viewSwitch(elements, opened, isSource, actions)}
-        {stored !== null && <Text dimColor={stored.isApproved} color={stored.isApproved ? undefined : 'error'}>{stored.line}</Text>}
-      </Box>
+      {viewRow(elements, opened, { isSource, stored }, actions)}
       {outlineOf(elements, opened, reading, actions)}
       {part !== null && bodyBlock(elements, opened, part, text, look.isExact)}
       {isSource && hasNoText && <Text dimColor>There is no text besides the title.</Text>}

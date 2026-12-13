@@ -14,7 +14,7 @@ import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './item
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
 import { openingTitles, TABS } from './pane-titles'
-import { REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
+import { REVIEW_PANE, TASKS_PANE, WORK_PANE, WORKBENCH_PANE } from './panes'
 import { COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
@@ -26,10 +26,11 @@ import { deliverReport, forgetHandBack, trackHandBack } from './tasks/report'
 import { forgetAgent } from './tasks/started'
 import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
+import { drawWorkbenchPane } from './workbench/pane'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const SETUP_ARG = 'setup'
-const ARGUMENTS = `[${[...Object.keys(TABS), SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
+const ARGUMENTS = `[${[...Object.keys(TABS), ...SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -192,6 +193,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, drawWorkPane)
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, drawReviewPane)
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, drawTasksPane)
+  on('ui.render', { component: 'Pane', requestId: WORKBENCH_PANE }, drawWorkbenchPane)
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey || !isBandWanted()) return next(e)

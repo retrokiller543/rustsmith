@@ -294,8 +294,8 @@ export function itemAnswer(elements: Elements, shown: Shown, opened: Opened, act
   )
 }
 
-/** The item that has the focus, whole: its title and place, the text to read, the answer so far, what it offers and the field for a note. */
-export function openCard(elements: Elements, shown: Shown, opened: Opened, actions: CardActions) {
+/** The item that has the focus, whole: its title and place, the switch between its two views when the pane has one, the text to read, the answer so far, what it offers and the field for a note. */
+export function openCard(elements: Elements, shown: Shown, opened: Opened, actions: CardActions, switcher?: RenderElement) {
   const { Box } = elements
   const { item, id } = shown
   const part = partOf(shown, opened)
@@ -305,6 +305,7 @@ export function openCard(elements: Elements, shown: Shown, opened: Opened, actio
     { id, tone: TONE[item.kind], isFocused: true },
     <Box flexDirection="column">
       {itemHead(elements, shown, { position: '', isListed: false, isExact: opened.isExact }, actions)}
+      {switcher}
       {part !== null && bodyBlock(elements, shown, part, opened.texts.get(`body-${id}`), opened.isExact)}
       {itemAnswer(elements, shown, opened, actions)}
     </Box>,

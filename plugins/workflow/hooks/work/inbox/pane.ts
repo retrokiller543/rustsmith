@@ -4,13 +4,13 @@ import { messageOf, orTell } from '../errors'
 import { withCode } from '../findings/code'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
-import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
+import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE, WORKBENCH_PANE } from '../panes'
 import { sha256Hex } from '../records'
 import { openSeat, placed } from '../seats'
 import { repaint } from '../state'
 import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox'
 import { type Shown, firstControl, innerColumns, partOf, textsOf } from '../view/inbox-card'
-import { prepareTexts } from '../view/markdown'
+import { type Drawing, prepareTexts } from '../view/markdown'
 import { type ReaderActions, drawReader, itemColumns } from '../view/reader'
 import { type Goal, type Stored, readingOf, storedText } from '../view/reading'
 import { sourceTexts } from '../view/source'
@@ -57,11 +57,11 @@ async function openAt($: EngineInterface, pane: NeedsYouPane, { card }: Shown, e
   await ringTo($, pane, element)
 }
 
-/** Opens the Reader on an item, from the pane `pane`. When it does not open, the person is told why and is on the tab, which takes the place of a Reader that was open already, and the text of a plan unfolds in its card there, so that it can be read all the same. */
+/** Opens the Reader on an item, from the pane `pane`. From the Workbench it takes the Workbench's place, and Escape leads back to it. When it does not open, the person is told why and stays where they are, on the tab in place of a Reader that was open already, and the text of a plan unfolds in its card there, so that it can be read all the same. */
 async function readIn($: EngineInterface, pane: NeedsYouPane, { item, card }: Shown) {
   await orTell($, OPEN_FAILED, focusOn($, card))
 
-  const refusal = await placed(openSeat($, 'reader', INBOX_PANE)).then(() => null, messageOf)
+  const refusal = await placed(openSeat($, 'reader', INBOX_PANE, pane === WORKBENCH_PANE ? 'workbench' : 'dock')).then(() => null, messageOf)
 
   if (refusal === null) return toStart($, READER_PANE)
 
@@ -121,6 +121,7 @@ export function actionsOn($: EngineInterface, pane: NeedsYouPane, shown: readonl
     yolo: () => void sendAndShow($, true),
     discard: () => void orTell($, 'Your answers were not discarded', discardDrafts($)),
     seen: one => void putAway($, one),
+    wide: () => void orTell($, 'The Workbench could not be opened', placed(openSeat($, 'workbench', INBOX_PANE))),
   }
 }
 
@@ -129,35 +130,14 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
   return item.approves === undefined ? null : storedText(item.approves, await sha256Hex(item.body))
 }
 
-/** What a pane that draws Needs you shows: the view of the tab but for the texts of the open item, and its items with the one that is open. */
-type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown }
+/** What a pane that draws Needs you shows: the view of the tab but for the texts of the open item, its items with the one that is open, the keys of the cards, those without an answer first, and the controls. */
+export type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown | undefined; keys: readonly string[]; actions: ReaderActions }
 
-/** Draws the cards of the tab, with the texts of the open one. The stored text of an open plan is checked while it is folded too, since the card offers the approval of it all the same. */
-async function drawCards($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, actions: ReaderActions): Promise<RenderElement> {
-  const elements = $.ui.resolve(e)
-  const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
-  const texts = await withCode($, elements, opened.id, opened.item, await prepareTexts($, { surface: e.surface, elements }, wanted))
-  const stored = await storedOf(opened)
+/** The room a pane gives Needs you: its columns, whether it has the keyboard, and whether a full seat can be asked for from it. */
+export type Room = { columns: number; hasKeyboard: boolean; canSeatFull: boolean }
 
-  return drawInbox(elements, { ...view, texts, isExact: stored?.isApproved ?? true }, actions)
-}
-
-/** Draws the Reader in a full seat, with the texts of the open item as Markdown or as they are stored. */
-async function drawFull($: EngineInterface, e: RenderInput<'Pane'>, { view, shown, opened }: Scene, actions: ReaderActions): Promise<RenderElement> {
-  const elements = $.ui.resolve(e)
-  const isSource = (await readSource($)).includes(opened.card)
-  const look = { columns: itemColumns(view.columns), isSource, stored: await storedOf(opened) }
-  const { reading, texts: wanted } = readingOf(opened, partOf(opened, view), look)
-  const drawn = isSource ? sourceTexts(elements, wanted) : await prepareTexts($, { surface: e.surface, elements }, wanted)
-  const texts = await withCode($, elements, opened.id, opened.item, drawn)
-
-  return drawReader(elements, { ...view, shown, opened, texts, reading, scroll: e.props.scroll }, actions)
-}
-
-/** Draws Needs you in the docked pane or in the Reader: reads what waits and what is drafted, unfolded and in focus, and has the texts of the open item drawn, and only of that one. A Reader in another seat than the full one draws the cards of the tab. One whose item is gone goes to the start of the item that took its place. */
-export async function drawInboxPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
-  const { bodyColumns: columns, isFocused: hasKeyboard, placement } = e.props
-  const pane = needsYouPane(e.requestId)
+/** Reads what waits and what is drafted, unfolded and in focus, for a pane that draws Needs you in `room`. */
+export async function readScene($: EngineInterface, pane: NeedsYouPane, { columns, hasKeyboard, canSeatFull }: Room): Promise<Scene> {
   const isReading = pane === READER_PANE
   const book = await readQuestions($)
   const drafts = await readDrafts($)
@@ -170,12 +150,51 @@ export async function drawInboxPane($: EngineInterface, e: RenderInput<'Pane'>):
   const keys = waitingFirst(shown)
   const focus = await readFocus($, keys)
   const opened = openedItem(shown, focus)
-  const actions = actionsOn($, pane, shown, opened)
-  const view = { items, drafts, focus, unfolded, columns, hasKeyboard, isReading, canSeatFull: !isReading || placement === 'dock' }
+
+  return { view: { items, drafts, focus, unfolded, columns, hasKeyboard, isReading, canSeatFull }, shown, opened, keys, actions: actionsOn($, pane, shown, opened) }
+}
+
+/** The texts of the open item, drawn as Markdown or, with `isSource`, as they are stored, with its code under it, and what is known of its stored text. */
+export async function cardTexts($: EngineInterface, drawing: Drawing, { view, opened }: { view: Scene['view']; opened: Shown }, isSource: boolean): Promise<{ texts: ReadonlyMap<string, RenderElement>; stored: Stored | null }> {
+  const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
+  const drawn = isSource ? sourceTexts(drawing.elements, wanted) : await prepareTexts($, drawing, wanted)
+
+  return { texts: await withCode($, drawing.elements, opened.id, opened.item, drawn), stored: await storedOf(opened) }
+}
+
+/** Draws the cards of the tab, with the texts of the open one. The stored text of an open plan is checked while it is folded too, since the card offers the approval of it all the same. */
+async function drawCards($: EngineInterface, e: RenderInput<'Pane'>, scene: Scene & { opened: Shown }): Promise<RenderElement> {
+  const { texts, stored } = await cardTexts($, { surface: e.surface, elements: $.ui.resolve(e) }, scene, false)
+
+  return drawInbox($.ui.resolve(e), { ...scene.view, texts, isExact: stored?.isApproved ?? true }, scene.actions)
+}
+
+/** Draws the Reader in a full seat, with the texts of the open item as Markdown or as they are stored. */
+async function drawFull($: EngineInterface, e: RenderInput<'Pane'>, { view, shown, opened, actions }: Scene & { opened: Shown }): Promise<RenderElement> {
+  const elements = $.ui.resolve(e)
+  const isSource = (await readSource($)).includes(opened.card)
+  const stored = await storedOf(opened)
+  const look = { columns: itemColumns(view.columns), isSource, stored }
+  const { reading, texts: wanted } = readingOf(opened, partOf(opened, view), look)
+  const drawn = isSource ? sourceTexts(elements, wanted) : await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const texts = await withCode($, elements, opened.id, opened.item, drawn)
+
+  return drawReader(elements, { ...view, shown, opened, texts, reading, scroll: e.props.scroll }, actions)
+}
+
+/** Draws Needs you in the docked pane or in the Reader: reads what waits and what is drafted, unfolded and in focus, and has the texts of the open item drawn, and only of that one. A Reader in another seat than the full one draws the cards of the tab. One whose item is gone goes to the start of the item that took its place. */
+export async function drawInboxPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+  const { bodyColumns: columns, isFocused: hasKeyboard, placement } = e.props
+  const pane = needsYouPane(e.requestId)
+  const isReading = pane === READER_PANE
+  const scene = await readScene($, pane, { columns, hasKeyboard, canSeatFull: !isReading || placement === 'dock' })
+  const { opened, keys, view, actions } = scene
 
   if (opened === undefined) return drawInbox($.ui.resolve(e), { ...view, texts: new Map(), isExact: true }, actions)
 
   if (isReading && (await isFocusGone($, keys))) void orTell($, OPEN_FAILED, openIn($, pane, opened.card))
 
-  return isReading && placement === 'full' ? drawFull($, e, { view, shown, opened }, actions) : drawCards($, e, { view, shown, opened }, actions)
+  const full = { ...scene, opened }
+
+  return isReading && placement === 'full' ? drawFull($, e, full) : drawCards($, e, full)
 }
