@@ -2,7 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import type { ActItem } from '../items/model'
 import { NO_FORGE, REQUEST } from './fixtures'
-import { BOTTOM, FOLDER } from './items-kit'
+import { cellsOf } from '../view/cells'
+import { BOTTOM, FOLDER, UPPER } from './items-kit'
+import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { mountBand, runWork, texts } from './session-kit'
 import { forgeOf, openWork, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
 
@@ -53,4 +55,22 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
   expect(card).toEqual(expect.arrayContaining([' GREEN ? ', '●Green ?', 'green so far, some facts not read']))
   expect(card).not.toContain('green, not handed off yet')
   expect(await bandRow($)).toContain('Green?')
+})
+
+test('a long row of a branch in an unfolded run keeps its lead, and nothing is drawn wider than the pane', async ($, on) => {
+  const commands = { ...forgeOf([pull(), pull({ number: 13, branch: UPPER })]), ...READ_THREADS }
+
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+
+  const ui = await openWork($, 24)
+  const fold = (await ui.findAll({})).find(element => element.key?.startsWith('fold-'))?.key
+
+  await ui.press({ key: fold ?? 'fold-' })
+
+  const drawn = await texts(ui)
+
+  await ui.unmount()
+  expect(drawn.some(text => text.startsWith('   ├─ #12 '))).toBe(true)
+  expect(drawn.some(text => text.startsWith('   └─ #13 '))).toBe(true)
+  expect(drawn.filter(text => /^[ ├└]/.test(text) && cellsOf(text) > 24)).toEqual([])
 })

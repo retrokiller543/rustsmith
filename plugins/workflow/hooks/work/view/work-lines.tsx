@@ -30,17 +30,18 @@ export function partsLine({ Box, Text }: Elements, key: string, parts: readonly 
   )
 }
 
-/** One line of a tree or list: a lead, a label and, at the right, the parts when they fit on the same line; otherwise the label alone, cut to the pane, and the parts under it. */
+/** One line of a tree or list: a lead, a label and, at the right, the parts when they fit on the same line; otherwise the label alone, cut to what the lead leaves of the pane, and the parts under it. The lead is drawn as it is, with its spaces. */
 export function labelRow(elements: Elements, row: { key: string; lead: string; label: string; parts: readonly Part[]; isBold: boolean; isDim: boolean }, columns: number) {
   const { Box, Text } = elements
   const { key, lead, label, parts, isBold, isDim } = row
   const words = wordsOf(parts)
   const isRoomy = cellsOf(lead) + cellsOf(shownLine(label)) + 1 + cellsOf(words) <= columns
+  const room = columns - cellsOf(lead)
 
   if (parts.length === 0 || !isRoomy) {
     return (
       <Box key={key} flexDirection="column">
-        <Text bold={isBold} dimColor={isDim}>{fit(`${lead}${label}`, columns)}</Text>
+        <Text bold={isBold} dimColor={isDim}>{fitted(`${lead}${fit(label, room)}`, columns)}</Text>
         {parts.length > 0 && partsLine(elements, `${key}-parts`, parts, Math.min(cellsOf(lead), Math.max(0, columns - 8)), isDim)}
       </Box>
     )
