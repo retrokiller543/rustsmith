@@ -1,19 +1,21 @@
 import type { RenderChildren } from 'claude-code'
 
 import type { Option } from '../../../types'
+import { revealed } from './plan-text'
 import { type Elements, type Tone } from './shared'
 
 const RULE = '─'
 const BAR = '━'
 const MAX_HREF = 2048
+const BUTTON_CHROME = '[  ]'.length
 const URL_START = /^https?:\/\//i
 const BAR_TONES = ['success', 'error', 'warning'] as const
 
 /** The facts a card is drawn from: the element id its key comes from, the colour of its state, and whether it holds the focus. */
 export type CardLook = { id: string; tone: Tone; isFocused: boolean }
 
-/** The options of one choice as they are drawn: the element id its keys come from, the labels picked so far, and whether its item holds the focus, which is when the digits press it. */
-export type Choices = { id: string; options: readonly Option[]; picked: readonly string[]; isFocused: boolean }
+/** The options of one choice as they are drawn: the element id its keys come from, the labels picked so far, whether its item holds the focus, which is when the digits press it, and the columns a row of buttons has. */
+export type Choices = { id: string; options: readonly Option[]; picked: readonly string[]; isFocused: boolean; columns: number }
 
 /** What a link draws and where it goes: the text, and a path or URL that is null when there is none. */
 export type LinkTarget = { label: string; target: string | null }
@@ -37,20 +39,20 @@ export function card({ Box }: Elements, { id, tone, isFocused }: CardLook, child
 export function chip({ Text }: Elements, label: string, tone: Tone) {
   return (
     <Text color={tone} bold inverse>
-      {` ${label} `}
+      {` ${revealed(label)} `}
     </Text>
   )
 }
 
 /** A dim heading with a rule that runs to the edge of `columns`. */
 export function sectionRule({ Text }: Elements, heading: string, columns: number) {
-  const start = `${heading} `
+  const start = `${revealed(heading)} `
 
   return <Text dimColor>{`${start}${RULE.repeat(Math.max(1, columns - [...start].length))}`}</Text>
 }
 
-/** One button per option, the digits `1` to `9` on them only while the item holds the focus. The recommended option is primary until another is picked; a picked one is primary. Options that carry a detail are listed under the buttons. */
-export function choiceButtons({ Box, Text, Button }: Elements, { id, options, picked, isFocused }: Choices, press: (option: Option) => void) {
+/** One button per option, the digits `1` to `9` on them only while the item holds the focus. The recommended option is primary until another is picked; a picked one is primary. An option with a detail, or whose button is wider than `columns`, is listed under the buttons in full. */
+export function choiceButtons({ Box, Text, Button }: Elements, { id, options, picked, isFocused, columns }: Choices, press: (option: Option) => void) {
   const isPicking = picked.length > 0
   const variantOf = (option: Option) => (isPicking ? picked.includes(option.label) : option.isRecommended) ? 'primary' : undefined
 
@@ -61,7 +63,7 @@ export function choiceButtons({ Box, Text, Button }: Elements, { id, options, pi
           <Box key={`choice-box-${id}-${index}`} flexShrink={0}>
             <Button
               key={`choice-${id}-${index}`}
-              label={option.label}
+              label={revealed(option.label)}
               variant={variantOf(option)}
               hotkey={isFocused && index < 9 ? String(index + 1) : undefined}
               onPress={() => press(option)}
@@ -69,11 +71,14 @@ export function choiceButtons({ Box, Text, Button }: Elements, { id, options, pi
           </Box>
         ))}
       </Box>
-      {options.map((option, index) =>
-        option.detail === '' ? null : (
-          <Text key={`detail-${id}-${index}`} dimColor>{`${index + 1} ${option.label}: ${option.detail}`}</Text>
-        ),
-      )}
+      {options.map((option, index) => {
+        const label = revealed(option.label)
+        const isCut = [...label].length + BUTTON_CHROME > columns
+
+        if (option.detail === '' && !isCut) return null
+
+        return <Text key={`detail-${id}-${index}`} dimColor>{[`${index + 1} ${label}`, revealed(option.detail)].filter(part => part !== '').join(': ')}</Text>
+      })}
     </Box>
   )
 }
@@ -125,17 +130,27 @@ export function codeBlock({ Code }: Elements, { source, path, startLine, isDiff 
   return isDiff ? <Code source={source} path={path} format="diff" /> : <Code source={source} path={path} startLine={startLine} />
 }
 
-/** A link on `target`, or the label as plain text when `usable` says there is nothing to open. */
+/** A link to `href` with the label; the label as plain text when `href` is null or longer than the engine takes. */
 function linkTo({ Link, Text }: Elements, { label }: LinkTarget, href: string | null) {
-  return href === null || href.length > MAX_HREF ? <Text>{label}</Text> : <Link href={href} label={label} />
+  const shown = revealed(label)
+
+  return href === null || href.length > MAX_HREF ? <Text>{shown}</Text> : <Link href={href} label={shown} />
+}
+
+/** The `file://` address of an absolute path, each segment percent-encoded; null for another path, and for one that cannot be encoded, such as a lone surrogate. */
+function fileHref(target: string | null): string | null {
+  if (target === null || !target.startsWith('/')) return null
+
+  try {
+    return `file://${target.split('/').map(encodeURIComponent).join('/')}`
+  } catch {
+    return null
+  }
 }
 
 /** A place in a file as a link to `file://` and the absolute path; plain text when the path is missing or not absolute. */
 export function fileLink(elements: Elements, link: LinkTarget) {
-  const { target } = link
-  const isAbsolute = target !== null && target.startsWith('/')
-
-  return linkTo(elements, link, isAbsolute ? `file://${target.split('/').map(encodeURIComponent).join('/')}` : null)
+  return linkTo(elements, link, fileHref(link.target))
 }
 
 /** A pull request as a link to its `http` or `https` address; plain text when there is none. */
