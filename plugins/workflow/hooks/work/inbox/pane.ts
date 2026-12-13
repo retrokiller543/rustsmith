@@ -1,5 +1,6 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
+import { messageOf } from '../errors'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
 import { INBOX_PANE } from '../panes'
@@ -16,20 +17,30 @@ import { inTabOrder } from './sections'
 import { hydrateSeen, markSeen } from './seen'
 import { sendYolo } from './yolo'
 
-/** Sends the drafts, with `isYolo` handing the rest to the agent, and shows what is left. */
+/** Waits for what a control of the tab started, which nothing else does: a failure is told to the person, who would see nothing happen. */
+async function orTell($: EngineInterface, problem: string, work: Promise<unknown>) {
+  await work.catch((error: unknown) => $.ui.toast(`${problem}: ${messageOf(error)}`))
+}
+
+/** Sends the drafts, with `isYolo` handing the rest to the agent. */
 async function send($: EngineInterface, isYolo: boolean) {
   await hydrateSeen($)
 
   const items = collectInbox(await readQuestions($))
 
   await (isYolo ? sendYolo($, items) : sendAnswers($, items))
-  await refreshLocal($)
+}
+
+/** Sends as `send` does and shows what is left, which a failed send changes too. */
+async function sendAndShow($: EngineInterface, isYolo: boolean) {
+  await orTell($, 'Your answers were not sent', send($, isYolo))
+  await orTell($, 'The tab could not refresh', refreshLocal($))
   await syncTitles($)
 }
 
-/** Puts a notice away, on the tab and in the count of its title. */
+/** Puts a notice away, on the tab and in the count of its title; it is gone from both even when that cannot be kept for the next load. */
 async function putAway($: EngineInterface, item: InboxItem) {
-  await markSeen($, item.key)
+  await orTell($, 'The notice will come back after a reload', markSeen($, item.key))
   repaint($)
   await syncTitles($)
 }
@@ -41,8 +52,14 @@ async function ringTo($: EngineInterface, key: string) {
 
 /** Opens an item and puts the ring on an element of it. */
 async function openAt($: EngineInterface, { item }: Shown, element: string) {
-  await focusOn($, item.key)
+  await orTell($, 'The card could not be opened', focusOn($, item.key))
   await ringTo($, element)
+}
+
+/** Changes what is kept of an item, which gets the focus first so its card stays open. The focus is only how the tab looks, so the change is made whatever becomes of it. */
+async function changeItem($: EngineInterface, { key }: InboxItem, change: () => Promise<void>) {
+  await focusOn($, key).catch(() => undefined)
+  await orTell($, 'Your change was not kept', change())
 }
 
 /** The keys of the items, those without an answer first: the first one is open while nothing has the focus. */
@@ -61,9 +78,9 @@ function neighbour(shown: readonly Shown[], opened: Shown, step: 1 | -1): Shown 
   return next === undefined ? undefined : openedItem(shown, next.item.key)
 }
 
-/** What the controls of the tab do. Whatever is done to an item gives it the focus first, so its card stays open after it. */
+/** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
 export function actionsOn($: EngineInterface, shown: readonly Shown[], opened: Shown | undefined): InboxActions {
-  const onItem = (item: InboxItem, change: () => Promise<void>) => void focusOn($, item.key).then(change)
+  const onItem = (item: InboxItem, change: () => Promise<void>) => void changeItem($, item, change)
 
   return {
     open: item => {
@@ -84,9 +101,9 @@ export function actionsOn($: EngineInterface, shown: readonly Shown[], opened: S
     undo: item => onItem(item, () => clearDraft($, item.key)),
     toggle: item => onItem(item, () => toggleExpanded($, item.key)),
     turn: (item, part) => onItem(item, () => turnTo($, item.key, part)),
-    send: () => void send($, false),
-    yolo: () => void send($, true),
-    discard: () => void discardDrafts($),
+    send: () => void sendAndShow($, false),
+    yolo: () => void sendAndShow($, true),
+    discard: () => void orTell($, 'Your answers were not discarded', discardDrafts($)),
     seen: item => void putAway($, item),
   }
 }
