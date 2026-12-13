@@ -3,6 +3,13 @@ import type { EngineInterface, RenderElement, RenderSurface } from 'claude-code'
 import type { Elements } from './shared'
 import { revealed } from './plan-text'
 
+declare module 'claude-code' {
+  /** The optional prismantis noun, which a build may lack: `markdown` answers a drawn tree, or undefined when it cannot draw the text. */
+  interface EngineInterface {
+    prismantis: { markdown: (args: { surface: RenderSurface; text: string; columns: number }) => Promise<RenderElement | undefined> }
+  }
+}
+
 /** The part of the engine that draws Markdown: prismantis, which a build may lack. */
 type Drawer = Pick<EngineInterface, 'prismantis'>
 

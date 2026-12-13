@@ -37,7 +37,7 @@ test('prismantis answering a tree gives that tree, asked with the surface, the r
 
 test('a character that draws as nothing is spelled out, to prismantis as well as to the engine', async $ => {
   const { engine, drawing, textOf, withPrismantis, asked } = markdownKit($)
-  const text = { id: 'q2', text: 'a‮b', columns: 24 }
+  const text = { id: 'q2', text: 'a\u202Eb', columns: 24 }
   const plain = await prepareTexts(engine, drawing, [text])
 
   await prepareTexts(withPrismantis(async args => (asked.push(args), undefined)), drawing, [text])

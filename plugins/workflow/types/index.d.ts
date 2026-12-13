@@ -43,13 +43,8 @@ export type SeenNotices = { version: 1; keys: string[] }
 export type SetupFlow = 'closed' | 'command' | 'skill' | 'woken'
 
 declare module 'claude-code' {
-  interface EngineInterface {
-    /** The optional prismantis noun: `markdown` answers a drawn tree, or undefined when it cannot draw the text. */
-    prismantis: { markdown: (args: { surface: RenderSurface; text: string; columns: number }) => Promise<RenderElement | undefined> }
-  }
-
   interface PluginState {
-    /** `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you items whose context the person unfolded, and `parts` by key the part a long plan's text was turned to. */
-    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; setup: SetupFlow }
+    /** `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you items whose context the person unfolded, `parts` by key the part a long plan's text was turned to, `focus` the key of the Needs you item that has focus, and `source` the keys of the items shown as their source text. */
+    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; setup: SetupFlow }
   }
 }
