@@ -7,6 +7,7 @@ import { ask } from './inbox-kit'
 import { BOTTOM, FOLDER, keptItems, planItem, UPPER } from './items-kit'
 import { gate, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
 import { mountBand, openSidebar, spawnImplementer } from './session-kit'
+import { READ_THREADS, watching } from './work-tab-kit'
 
 const FORGE = { 'git remote get-url origin': { stdout: 'git@github.com:acme/app.git\n' }, 'gh auth status': {} }
 const PULL = { number: 12, state: 'OPEN', isDraft: false, url: 'https://github.com/acme/app/pull/12', branch: BOTTOM, commit: 'abc', comments: 0, checks: ['FAILURE'] }
@@ -100,9 +101,17 @@ test('agents without a worktree are not counted for an item whose branches have 
 })
 
 test('a handed over item with a green pull request says it is ready for you', async ($, on) => {
-  const look = await banded($, on, { items: [HANDED], pulls: [GREEN] })
+  const look = await banded($, on, { items: [HANDED], pulls: [GREEN], commands: READ_THREADS, files: { [REQUEST]: watching(1) } })
 
   expect(await look()).toBe('● fix the typo Review · 1 PR green · ready for you  /work')
+  expect(await look.dot()).toBe('success')
+})
+
+test('a handed over item whose threads nobody read is not ready, and its dot is not green', async ($, on) => {
+  const look = await banded($, on, { items: [HANDED], pulls: [GREEN] })
+
+  expect(await look()).toBe('● fix the typo Review?  /work')
+  expect(await look.dot()).toBe('warning')
 })
 
 test('a handed over stack says the stack is ready for you', async ($, on) => {
@@ -110,13 +119,13 @@ test('a handed over stack says the stack is ready for you', async ($, on) => {
   const [first] = plan.stacks
   const stacked = { ...plan, stacks: first === undefined ? [] : [first], handedOffAt: '2026-12-12T10:00:00Z' }
   const upper = { ...GREEN, number: 13, branch: UPPER }
-  const look = await banded($, on, { items: [stacked], pulls: [GREEN, upper], ticked: ['T1', 'T2', 'T3'] })
+  const look = await banded($, on, { items: [stacked], pulls: [GREEN, upper], ticked: ['T1', 'T2', 'T3'], commands: READ_THREADS, files: { [REQUEST]: watching(2) } })
 
   expect(await look()).toBe('● 2026-12-12-export Review · 2 PRs green · stack ready for you  /work')
 })
 
 test('a handed over item whose pull request went red again is not ready', async ($, on) => {
-  const look = await banded($, on, { items: [HANDED], pulls: [PULL] })
+  const look = await banded($, on, { items: [HANDED], pulls: [PULL], commands: READ_THREADS, files: { [REQUEST]: watching(1) } })
   const row = await look()
 
   expect(row).toContain('Green · CI failed on #12')

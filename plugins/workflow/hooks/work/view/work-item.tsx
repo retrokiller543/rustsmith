@@ -5,7 +5,7 @@ import { cellsOf } from './cells'
 import { type Elements, plural } from './shared'
 import { barWidth, progressLine } from './task-row'
 import { fit, labelRow, LONG_CELLS, runLine } from './work-lines'
-import type { BranchLine, ItemCard, TreeGroup, TreeSection } from './work-plan'
+import { type BranchLine, type ItemCard, type TreeGroup, type TreeSection, isCardOpen } from './work-plan'
 
 /** What an item's controls do: unfold it or fold it by its key in the state of what is unfolded, and ask the lead to clean it up. */
 export type ItemActions = { toggle: (key: string) => void; cleanUp: (name: string) => void }
@@ -41,11 +41,6 @@ function toneOf({ stage, isSure }: Pick<ItemCard, 'stage' | 'isSure'>): CardTone
   }
 }
 
-/** Whether an item is drawn open: the one that is open by itself, or one that was unfolded. */
-function isOpen(item: ItemCard, view: ItemView): boolean {
-  return item.isDefault || view.unfolded.has(item.fold)
-}
-
 /** The issue of an item and its name, on one line that fits in what the chip leaves. */
 function head(elements: Elements, item: ItemCard, room: number, isOpened: boolean) {
   const { Box, Text } = elements
@@ -74,7 +69,7 @@ function labelOf({ stage, isSure }: Pick<ItemCard, 'stage' | 'isSure'>): string 
 /** The first line of an item: its name and, at the right, its stage. A card that is not open by itself is a button that unfolds it and folds it again. */
 function headLine(elements: Elements, item: ItemCard, view: ItemView, actions: ItemActions) {
   const { Box, Text, Button } = elements
-  const isOpened = isOpen(item, view)
+  const isOpened = isCardOpen(item, view.unfolded)
   const label = labelOf(item)
   const room = Math.max(1, view.columns - cellsOf(label) - 3)
 
@@ -217,7 +212,7 @@ function body(elements: Elements, item: ItemCard, view: ItemView, actions: ItemA
 /** One item: its name and stage, its status, and when it is open its stages, progress, branches, agents and notes. This session's items are cards in the colour of their stage; another session's are plain and dim. A closed item that has notes says how many. */
 export function drawItem(elements: Elements, item: ItemCard, view: ItemView, actions: ItemActions) {
   const { Box, Text } = elements
-  const isOpened = isOpen(item, view)
+  const isOpened = isCardOpen(item, view.unfolded)
   const inner = item.isMine ? innerColumns(view.columns) : view.columns
   const shown = { ...view, columns: inner }
 

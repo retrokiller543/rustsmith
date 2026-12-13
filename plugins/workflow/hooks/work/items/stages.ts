@@ -32,6 +32,11 @@ export function redReasons({ number, state, ci, openBotThreads, isConflicted }: 
   ].filter(reason => reason !== null)
 }
 
+/** Whether what a green pull request rests on was read: the pull request is known and its threads were read. No CI is a fact, so a null `ci` counts as read. */
+export function isPullRead(pull: PullFacts | null): boolean {
+  return pull !== null && pull.openBotThreads !== null
+}
+
 function isOpen(pull: PullFacts | null): pull is PullFacts {
   return pull !== null && (pull.state === 'open' || pull.state === 'draft')
 }

@@ -1,9 +1,20 @@
 import type { WorkItem } from '../items/model'
-import { BOTTOM, FOLDER, keptItems } from './items-kit'
+import { BOTTOM, FOLDER, keptItems, UPPER } from './items-kit'
 import { PANE } from './fixtures'
 import type { TestEngine, TestOn } from './fixtures'
 import { gate, type Extra, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
 import { runWork, texts } from './session-kit'
+import { TIP, tip } from './watch-kit'
+
+/** The answers that let the watch read the threads of a pull request: its tip, its view and no threads. */
+export const READ_THREADS = { [TIP]: tip('m1'), 'gh pr view': { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'abc', checks: ['SUCCESS'] }) }, 'gh api --hostname github.com --paginate --slurp repos/acme/app/': { stdout: '[[]]' } }
+
+/** The request file of a watch that follows the pull request of the bottom branch, and of the upper one when `count` is two. */
+export function watching(count: 1 | 2): string {
+  const pulls = [{ number: 12, branch: BOTTOM, worktree: FOLDER }, { number: 13, branch: UPPER, worktree: UPPER_FOLDER }]
+
+  return JSON.stringify({ pulls: pulls.slice(0, count), handledThrough: 0, pending: [] })
+}
 
 /** The forge answers of a GitHub repository whose pull requests are `pulls`. */
 export function forgeOf(pulls: object[]): Extra['commands'] {

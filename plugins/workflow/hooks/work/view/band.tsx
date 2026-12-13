@@ -1,6 +1,6 @@
 import { branchFacts, checkoutOfBranch, isForgeStatusRead, itemStage } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
-import { type Stage, redReasons } from '../items/stages'
+import { type Stage, isPullRead, redReasons } from '../items/stages'
 import { plain } from '../one-line'
 import { type WaitingCount, waitingCount } from '../pane-titles'
 import { safeLine } from '../ship/model'
@@ -149,13 +149,14 @@ function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const paths = new Set(branches.flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
   const agents = [...paths].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length
   const tasks = taskCount(entry.progress)
-  const isReady = stage === 'review' && !isUnknown
+  const isUnsure = (stage === 'green' || stage === 'review') && pulls.some(pull => !isPullRead(pull))
+  const isReady = stage === 'review' && !isUnknown && !isUnsure
   const awaiting = typeof waiting === 'number' ? 0 : (board.watch?.pending ?? 0)
   const ready = branches.length > 1 ? 'stack ready for you' : 'ready for you'
 
   return [
     { kind: 'name', text: nameOf(entry) },
-    { kind: 'stage', text: `${stageName(stage)}${isPullStage && isUnknown ? '?' : ''}` },
+    { kind: 'stage', text: `${stageName(stage)}${(isPullStage && isUnknown) || isUnsure ? '?' : ''}`, ...(isUnsure ? { tone: 'warning' as const } : {}) },
     ...redParts(entry),
     ...(stage === 'build' && tasks !== null ? [{ kind: 'count' as const, text: `${tasks.done}/${tasks.total} tasks` }] : []),
     ...(agents > 0 ? [{ kind: 'count' as const, text: plural(agents, 'agent') }] : []),

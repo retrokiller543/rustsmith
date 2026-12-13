@@ -22,5 +22,5 @@ export function actionsOn($: EngineInterface): WorkActions {
 export async function drawWorkPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const unfolded = new Set(await readExpanded($))
 
-  return drawWork($.ui.resolve(e), { plan: planWork(), unfolded, waiting: waitingCount(), columns: e.props.bodyColumns }, actionsOn($))
+  return drawWork($.ui.resolve(e), { plan: planWork(unfolded), unfolded, waiting: waitingCount(), columns: e.props.bodyColumns }, actionsOn($))
 }

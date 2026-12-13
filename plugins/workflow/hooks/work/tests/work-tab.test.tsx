@@ -5,23 +5,13 @@ import { ask } from './inbox-kit'
 import { BOTTOM, FOLDER, planItem, SLUG, unset, UPPER } from './items-kit'
 import { NO_FORGE, REQUEST, ROOT } from './fixtures'
 import { DOCS, registeredPlan, REGISTERED, tick, UPPER_FOLDER } from './registered-kit'
-import { TIP, tip } from './watch-kit'
 import { labels, spawnImplementer, texts } from './session-kit'
-import { drawnAt, forgeOf, openWork, pull, startWork } from './work-tab-kit'
+import { drawnAt, forgeOf, openWork, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
 
 const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix the typo', issues: ['#7'], base: 'main', branch: { name: 'fix/typo', tasks: [], worktree: null, pull: null }, handedOffAt: null }
 const BUILT_ACT: ActItem = { ...ACT, goal: 'ship the core', issues: [], branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null } }
 const OTHER = unset({ session: 's2', slug: 'their-plan', draft: `${ROOT}/.tasks/drafts/their-plan/plan.md` })
 const MERGED = 'abc'
-const WATCH = JSON.stringify({
-  pulls: [
-    { number: 12, branch: BOTTOM, worktree: FOLDER },
-    { number: 13, branch: UPPER, worktree: UPPER_FOLDER },
-  ],
-  handledThrough: 0,
-  pending: [],
-})
-const READ_THREADS = { [TIP]: tip('m1'), 'gh pr view': { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'abc', checks: ['SUCCESS'] }) }, 'gh api --hostname github.com --paginate --slurp repos/acme/app/': { stdout: '[[]]' } }
 
 /** The plan with every branch merged, as cleanup records it, and these worktrees left. */
 function mergedPlan(worktrees: { bottom: string | null; upper: string | null } = { bottom: FOLDER, upper: null }): PlanItem {
@@ -62,7 +52,7 @@ test('a stage that rests on a CI or threads nobody read is drawn with a question
   const ui = await openWork($, 60)
   const drawn = await texts(ui)
 
-  expect(drawn).toEqual(expect.arrayContaining([' GREEN ? ', '●Green ?', 'CI ?', 'threads ?', 'green so far, some facts not read']))
+  expect(drawn).toEqual(expect.arrayContaining([' GREEN ? ', '●Green ?', 'no CI result', 'threads ?', 'green so far, some facts not read']))
   expect((await ui.find({ type: 'Text', text: ' GREEN ? ' }))?.props.color).toBe('warning')
   await ui.unmount()
 })
@@ -118,7 +108,7 @@ test('green neighbours with every fact read and nothing open fold', async ($, on
   const pulls = [pull(), pull({ number: 13, branch: UPPER })]
   const commands = { ...forgeOf(pulls), ...READ_THREADS }
 
-  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: WATCH } }, { upper: tick(REGISTERED, 'T2') })
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
 
   const read = await drawnAt($, 60)
 
@@ -132,7 +122,7 @@ test('a run of merged and green branches says only what is known of each', async
   const mixed = { ...plan, stacks: plan.stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => (branch.name === BOTTOM ? { ...branch, merged: MERGED } : branch)) })) }
   const commands = { ...forgeOf([pull({ state: 'MERGED' }), pull({ number: 13, branch: UPPER })]), ...READ_THREADS }
 
-  await startWork($, on, [mixed], [], { commands, files: { [REQUEST]: WATCH } }, { upper: tick(REGISTERED, 'T2') })
+  await startWork($, on, [mixed], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
 
   const drawn = await drawnAt($, 60)
 
@@ -271,6 +261,59 @@ test('an item whose plan no copy could be found says so when open, and a folded 
   const drawn = await drawnAt($, 60)
 
   expect(drawn).toEqual(expect.arrayContaining(['No copy of its plan.md was found.', '1 note, open it to read them']))
+})
+
+test('a pull request without CI is a fact: it is not drawn as unread, and it counts as green', async ($, on) => {
+  await startWork($, on, [BUILT_ACT], [pull({ checks: [] })], { commands: { ...forgeOf([pull({ checks: [] })]), ...READ_THREADS }, files: { [REQUEST]: watching(1) } })
+
+  const ui = await openWork($, 60)
+  const drawn = await texts(ui)
+
+  expect(drawn).toEqual(expect.arrayContaining([' GREEN ', '●Green', 'no CI result', 'green, not handed off yet']))
+  expect(drawn).not.toContain('threads ?')
+  expect((await ui.find({ type: 'Text', text: ' GREEN ' }))?.props.color).toBe('success')
+  await ui.unmount()
+})
+
+test('green neighbours without CI fold and say green', async ($, on) => {
+  const commands = { ...forgeOf([pull({ checks: [] }), pull({ number: 13, branch: UPPER, checks: [] })]), ...READ_THREADS }
+
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+
+  const none = await drawnAt($, 60)
+
+  expect(none).toEqual(expect.arrayContaining(['└─ ▸ #12–#13 · 2 PRs', 'green']))
+  expect(none).not.toContain('CI ✓')
+  expect(none).not.toContain(`├─ #12 ${BOTTOM}`)
+})
+
+test('a run of green neighbours says CI passed only when it did on every one of them', async ($, on) => {
+  const commands = { ...forgeOf([pull(), pull({ number: 13, branch: UPPER, checks: [] })]), ...READ_THREADS }
+
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+
+  const some = await drawnAt($, 60)
+
+  expect(some).toEqual(expect.arrayContaining(['└─ ▸ #12–#13 · 2 PRs', 'green']))
+  expect(some).not.toContain('CI ✓')
+})
+
+test('a folded item draws no branches, so it takes none off the budget of the item that is unfolded after it', async ($, on) => {
+  const branches = (count: number, prefix: string) => Array.from({ length: count }, (_, at) => ({ name: `${prefix}/${at}`, tasks: [], worktree: null, pull: null }))
+  const folded = planItem({ slug: 'folded', stacks: [{ name: 'Stack 1', base: 'main', branches: branches(60, 'one') }] })
+  const unfolded = planItem({ slug: 'unfolded', stacks: [{ name: 'Stack 1', base: 'main', branches: branches(5, 'two') }] })
+
+  await startWork($, on, [unfolded, folded, ACT])
+
+  const ui = await openWork($, 60)
+
+  await ui.press({ key: 'toggle-item-plan:unfolded' })
+
+  const drawn = await texts(ui)
+
+  expect(drawn.filter(text => /^[├└]─ two\/\d$/.test(text))).toHaveLength(5)
+  expect(drawn.some(text => text.includes('more branches not shown'))).toBe(false)
+  await ui.unmount()
 })
 
 test('more items than the tab draws are counted, and the branches of one are bounded too', async ($, on) => {

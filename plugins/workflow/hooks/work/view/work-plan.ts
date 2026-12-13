@@ -2,7 +2,7 @@ import { waitingInReview } from '../inbox/collect'
 import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead, itemStage, openFirst } from '../items/facts'
 import type { WorkBranch, WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName } from '../items/model'
-import { type BranchFacts, type Stage, branchStage, redReasons } from '../items/stages'
+import { type BranchFacts, type Stage, branchStage, isPullRead, redReasons } from '../items/stages'
 import type { BoardItem, CiState, Checkout, ForgeStatus, ReviewState, Run } from '../state'
 import { board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
@@ -19,8 +19,8 @@ export const FOLD_PREFIX = 'work-fold:'
 /** A few words with the colour that marks them; none when they are plain. */
 export type Part = { text: string; tone: Tone | null }
 
-/** One branch of an item: its name and stage, the pull request it is known to have, what is known of it in short parts, and whether it may fold into a run of its neighbours: only a branch that is merged, or green with every fact read and nothing open, and with nothing changed or unpushed in its worktree. */
-export type BranchLine = { key: string; name: string; pull: number | null; stage: Stage; parts: Part[]; isFoldable: boolean; isHere: boolean; isHeld: boolean; isClosed: boolean; isSure: boolean; isRead: boolean }
+/** One branch of an item: its name and stage, the pull request it is known to have, what is known of it in short parts, and whether it may fold into a run of its neighbours: only a branch that is merged, or green with every fact read and nothing open, and with nothing changed or unpushed in its worktree. `isCiPassed` says that its CI passed, which a branch without CI lacks. */
+export type BranchLine = { key: string; name: string; pull: number | null; stage: Stage; parts: Part[]; isFoldable: boolean; isHere: boolean; isHeld: boolean; isClosed: boolean; isSure: boolean; isRead: boolean; isCiPassed: boolean }
 
 /** What the tree of a stack holds: a branch on a line of its own, or a run of two or more neighbours that fold to one line, named by the key it is kept under in the state of what is unfolded. */
 export type TreeGroup = { kind: 'one'; key: string; branch: BranchLine } | { kind: 'run'; key: string; fold: string; label: string; parts: Part[]; branches: BranchLine[] }
@@ -84,7 +84,7 @@ const READ_FROM: readonly Stage[] = ['green', 'review']
 
 const STATE_TONE: Record<ReviewState, Tone | null> = { open: null, draft: 'warning', merged: 'success', closed: 'error' }
 
-/** The part that tells a CI state: unknown when the forge did not say, which is no CI and not a CI that was read. */
+/** The part that tells a CI state: null is no CI, which is a fact and drawn plain. */
 function ciPart(ci: CiState | null): Part {
   switch (ci) {
     case 'passed':
@@ -94,7 +94,7 @@ function ciPart(ci: CiState | null): Part {
     case 'running':
       return { text: 'CI …', tone: 'warning' }
     case null:
-      return { text: 'CI ?', tone: null }
+      return { text: 'no CI result', tone: null }
   }
 }
 
@@ -152,10 +152,10 @@ function branchLine(entry: BoardItem, branch: WorkBranch, key: string): BranchLi
   const { pull } = facts
   const isMerged = stage === 'merged'
   const isHeld = pull !== null && stage === 'green' && redReasons(pull).length > 0
-  const isSure = !READ_FROM.includes(stage) || (pull !== null && pull.ci !== null && pull.openBotThreads !== null)
+  const isSure = !READ_FROM.includes(stage) || isPullRead(pull)
   const isClean = checkout === null || (checkout.changed === 0 && checkout.unpushed === 0 && waitingInReview(checkout) === 0)
   const isHere = checkout?.isCurrent === true
-  const isGreen = READ_FROM.includes(stage) && isSure && pull?.ci === 'passed' && !isHeld
+  const isGreen = READ_FROM.includes(stage) && isSure && !isHeld
 
   return {
     key,
@@ -169,23 +169,29 @@ function branchLine(entry: BoardItem, branch: WorkBranch, key: string): BranchLi
     isClosed: stage === 'ship' && pull?.state === 'closed',
     isSure,
     isRead: isForgeRead(checkout),
+    isCiPassed: pull?.ci === 'passed',
   }
 }
 
-/** What a run says of its branches: those that are merged and those that are green with CI passed, each counted when the run holds both kinds, so that nothing is claimed of a branch it was not read for. */
-function runParts(merged: number, green: number): Part[] {
-  if (merged === 0 || green === 0) return [merged === 0 ? { text: 'CI ✓', tone: 'success' } : { text: 'merged', tone: 'success' }]
+/** What a run says of its branches: those that are merged and those that are green, each counted when the run holds both kinds. The green ones are said to have CI passed only when it did on every one of them, so that nothing is claimed of a branch it was not read for. */
+function runParts(merged: number, green: number, isPassed: boolean): Part[] {
+  const word = isPassed ? 'CI ✓' : 'green'
 
-  return [{ text: `${merged} merged`, tone: 'success' }, { text: `${green} CI ✓`, tone: 'success' }]
+  if (merged === 0) return [{ text: word, tone: 'success' }]
+
+  if (green === 0) return [{ text: 'merged', tone: 'success' }]
+
+  return [{ text: `${merged} merged`, tone: 'success' }, { text: `${green} ${word}`, tone: 'success' }]
 }
 
 /** The run of branches as one line: the pull requests it covers, or how many branches, and that they are merged or green with nothing open. */
 function runOf(item: string, branches: BranchLine[], key: string): TreeGroup {
   const numbers = branches.flatMap(branch => branch.pull ?? [])
   const merged = branches.filter(branch => branch.stage === 'merged').length
+  const isPassed = branches.every(branch => branch.stage === 'merged' || branch.isCiPassed)
   const label = numbers.length === branches.length ? `#${Math.min(...numbers)}–#${Math.max(...numbers)} · ${plural(branches.length, 'PR')}` : `${branches.length} branches`
 
-  return { kind: 'run', key, fold: `${FOLD_PREFIX}run:${item}:${branches[0]?.name ?? ''}`, label, parts: runParts(merged, branches.length - merged), branches }
+  return { kind: 'run', key, fold: `${FOLD_PREFIX}run:${item}:${branches[0]?.name ?? ''}`, label, parts: runParts(merged, branches.length - merged, isPassed), branches }
 }
 
 /** The branches of a stack as groups: each run of two or more neighbours that may fold is one group, any other branch stands alone. */
@@ -213,8 +219,13 @@ function groupsOf(item: string, branches: readonly BranchLine[], key: string): T
   return groups
 }
 
-/** The stacks of an item with their branches, at most `budget.branches` branches in all drawn; how many were left out is counted. `lines` are the lines of every branch of the item, drawn or not. */
-function treeOf(entry: BoardItem, key: string, budget: { branches: number }): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
+/** Whether a card is drawn open: the one that is open by itself, or one that was unfolded. A card drawn closed draws no branches. */
+export function isCardOpen(card: Pick<ItemCard, 'isDefault' | 'fold'>, unfolded: ReadonlySet<string>): boolean {
+  return card.isDefault || unfolded.has(card.fold)
+}
+
+/** The stacks of an item with their branches. A card that is drawn open takes at most `budget.branches` branches in all off the budget and draws them, and how many were left out is counted; a card drawn closed takes none and draws none. `lines` are the lines of every branch of the item, drawn or not. */
+function treeOf(entry: BoardItem, key: string, budget: { branches: number }, isDrawn: boolean): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
   const { item } = entry
   const stacks = item.kind === 'plan' ? item.stacks.map(stack => ({ name: stack.name, base: stack.base, branches: stack.branches })) : [{ name: '', base: '', branches: [item.branch] }]
   const names = uniqueKeys(stacks.flatMap(stack => stack.branches.map(branch => `${key}-${branch.name}`)))
@@ -224,14 +235,14 @@ function treeOf(entry: BoardItem, key: string, budget: { branches: number }): { 
   let leftOut = 0
 
   const sections = stacks.map((stack, index): TreeSection => {
-    const kept = Math.min(stack.branches.length, Math.max(0, budget.branches))
+    const kept = isDrawn ? Math.min(stack.branches.length, Math.max(0, budget.branches)) : 0
     const all = stack.branches.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
     const lines = all.slice(0, kept)
 
     every.push(...all)
     at += stack.branches.length
     budget.branches -= kept
-    leftOut += stack.branches.length - kept
+    leftOut += isDrawn ? stack.branches.length - kept : 0
 
     return { key: sectionKeys[index] ?? `${key}-stack-${index}`, heading: item.kind === 'plan' && stacks.length > 1 ? `${shownLine(stack.name)} · on ${shownLine(stack.base)}` : null, groups: groupsOf(itemId(item), lines, sectionKeys[index] ?? key) }
   })
@@ -289,10 +300,11 @@ function workName(item: WorkItem): string {
 }
 
 /** One item of the tab. */
-function cardOf(entry: BoardItem, key: string, isDefault: boolean, budget: { branches: number }): ItemCard {
+function cardOf(entry: BoardItem, key: string, isDefault: boolean, unfolded: ReadonlySet<string>, budget: { branches: number }): ItemCard {
   const { item, isMine, progress } = entry
+  const fold = `${FOLD_PREFIX}item:${itemId(item)}`
   const stage = itemStage(entry)
-  const { sections, leftOut, lines } = treeOf(entry, key, budget)
+  const { sections, leftOut, lines } = treeOf(entry, key, budget, isCardOpen({ isDefault, fold }, unfolded))
   const atStage = lines.filter(branch => branch.stage === stage)
   const worktrees = worktreesOf(item).length
   const cleanUp = isMine && stage === 'merged' && worktrees > 0 ? { name: workName(item), worktrees } : null
@@ -302,7 +314,7 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, budget: { bra
 
   return {
     key,
-    fold: `${FOLD_PREFIX}item:${itemId(item)}`,
+    fold,
     issue: item.issues[0] ?? null,
     name: shownLine(itemName(item)),
     stage,
@@ -392,8 +404,8 @@ function forgeLines(): { lines: ForgeLine[]; leftOut: number } {
   return { lines: shown, leftOut: Math.max(0, repos.length - shown.length) }
 }
 
-/** What the Work tab draws, read from the board: this session's items, the newest with work not merged first and open, then the others, then what other sessions hold, the checkouts no item holds, the agents no worktree was found for, the watch and the forge. At most `LIMITS.items` items are kept; the rest is counted. */
-export function planWork(): WorkPlan {
+/** What the Work tab draws, read from the board: this session's items, the newest with work not merged first and open, then the others, then what other sessions hold, the checkouts no item holds, the agents no worktree was found for, the watch and the forge. At most `LIMITS.items` items are kept, and `LIMITS.branches` branches of the items drawn open; the rest is counted. */
+export function planWork(unfolded: ReadonlySet<string>): WorkPlan {
   const entries = board.items
   const keys = uniqueKeys(entries.map(({ item }) => `item-${itemId(item)}`))
   const mine = entries.flatMap((entry, at) => (entry.isMine ? [{ entry, at }] : []))
@@ -401,7 +413,7 @@ export function planWork(): WorkPlan {
   const open = mine.findLast(isOpen)
   const ordered = [...openFirst(mine, isOpen), ...entries.flatMap((entry, at) => (entry.isMine ? [] : [{ entry, at }]))]
   const budget = { branches: LIMITS.branches }
-  const kept = ordered.slice(0, LIMITS.items).map(({ entry, at }) => cardOf(entry, keys[at] ?? `item-${at}`, entry === open?.entry, budget))
+  const kept = ordered.slice(0, LIMITS.items).map(({ entry, at }) => cardOf(entry, keys[at] ?? `item-${at}`, entry === open?.entry, unfolded, budget))
   const { lines: checkouts, leftOut: checkoutsLeftOut } = checkoutLines()
   const { runs, leftOut: runsLeftOut } = someRuns(unplacedRuns())
   const { lines: forge, leftOut: forgeLeftOut } = forgeLines()
