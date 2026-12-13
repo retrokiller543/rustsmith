@@ -1,9 +1,9 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
 import { hasSameText } from '../gate/match'
-import { findingText, sameFinding, where } from '../gate/model'
+import { type GateFinding, findingText, sameFinding, where } from '../gate/model'
 import type { GateRow, ResultStatus, ReviewResult } from '../records'
-import { isReadableVersion, isTooLong, MAX_FIX_LINES, readWholeResult, RECORD_VERSION, STATUSES } from '../records'
+import { countOf, isReadableVersion, isTooLong, MAX_FIX_LINES, readWholeResult, RECORD_VERSION, STATUSES } from '../records'
 
 /** How a verification tool fared: it ran, it could not run, or the project has none. */
 export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
@@ -110,6 +110,16 @@ export function readReport(input: Record<string, unknown>, by: string): Report {
   }
 }
 
+/** A review line as the manual finding the ledger and Needs you know it by. */
+function manualOf({ id, file, line, text }: Pick<ReviewResult, 'id' | 'file' | 'line' | 'text'>): GateFinding {
+  return { rule: id, file, line, status: 'manual', text }
+}
+
+/** The one-line finding of a review line as a manual one: what a decision and a gate row of it are matched by. */
+export function manualFinding(result: Pick<ReviewResult, 'id' | 'file' | 'line' | 'text'>): string {
+  return findingText(manualOf(result))
+}
+
 /**
  * The review line that stands for a gate row: of its rule and file (`sameFinding`), and of the
  * text the row was opened with when exactly one has it, else the only line of that rule and file.
@@ -117,7 +127,7 @@ export function readReport(input: Record<string, unknown>, by: string): Report {
  */
 function standingFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): ReviewResult | null {
   const same = results.filter(result => sameFinding(row, result.id, result.file))
-  const equal = same.filter(result => hasSameText(row, { rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }))
+  const equal = same.filter(result => hasSameText(row, manualOf(result)))
   const standing = equal.length > 0 ? equal : same
 
   return standing.length === 1 ? (standing[0] ?? null) : null
@@ -135,7 +145,7 @@ export function isFixLongFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, re
 
 /** Whether the person answered this manual finding: a decision of its rule and file whose question is the finding's text or its whole one-line finding. */
 export function isDecided(result: ReviewResult, decisions: readonly Decision[]): boolean {
-  const finding = findingText({ rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text })
+  const finding = manualFinding(result)
 
   return decisions.some(decision => decision.key === reviewKey(result.id, result.file) && (decision.question === result.text || decision.question === finding))
 }
@@ -205,10 +215,6 @@ function line(result: ReviewResult): string {
   return `- ${result.id}${where(result)}${result.text === '' ? '' : ` — ${result.text}`}`
 }
 
-function count(results: readonly ReviewResult[], status: ResultStatus): number {
-  return results.filter(result => result.status === status).length
-}
-
 /**
  * What the orchestrator gets instead of a reviewer's own report: what to fix, what was not
  * checked, and the questions waiting on the user, listed so the lead knows what waits; the
@@ -218,7 +224,7 @@ export function workOrder(by: string, branch: string | null, results: readonly R
   const failing = results.filter(result => result.status === 'fail')
   const unchecked = results.filter(result => result.status === 'not-checked')
   const waiting = results.filter(result => result.status === 'manual' && !isDecided(result, decisions))
-  const summary = `${by} reviewed ${branch ?? 'the worktree'}: ${failing.length} to fix, ${count(results, 'pass')} pass.`
+  const summary = `${by} reviewed ${branch ?? 'the worktree'}: ${failing.length} to fix, ${countOf(results, 'pass')} pass.`
   const sections = [
     summary,
     failing.length > 0 ? ['Fix these:', ...failing.map(line)].join('\n') : 'Nothing to fix.',

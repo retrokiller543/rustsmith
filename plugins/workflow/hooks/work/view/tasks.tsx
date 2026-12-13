@@ -1,8 +1,7 @@
 import { sectionRule } from './card'
-import { cellsOf, fitted } from './cells'
-import { shownLine } from './plan-text'
+import { cellsOf, fit, LONG_CELLS } from './cells'
 import { type Elements, OTHER_SESSIONS, plural } from './shared'
-import { LOOK, barWidth, drawLegend, drawRow, progressLine } from './task-row'
+import { LOOK, countBar, drawLegend, drawRow } from './task-row'
 import { type BranchBlock, type PlanBlock, type ReviewLine, type TasksPlan, type WaveLine, LIMITS, foldKey, isBranchOpen } from './tasks-plan'
 
 /** What the tab is drawn from: the plans, the keys of the finished branches that are unfolded, and the columns of the pane. */
@@ -15,12 +14,6 @@ const EMPTY = 'No worktree has a plan. Write one with workflow:plan-first.'
 const NO_TASKS = 'This plan has no tasks.'
 const FOOTER = 'Status is read from ticks, agents and the gate.'
 const NO_BRANCHES = 'no branches yet'
-const NOTE_CELLS = 500
-
-/** A text as one drawn line of at most `columns` cells. */
-function fit(text: string, columns: number): string {
-  return fitted(shownLine(text), Math.max(1, columns))
-}
 
 /** The plan's issue, name and detail, on one line that fits. */
 function planHead({ Box, Text }: Elements, block: PlanBlock, columns: number) {
@@ -44,21 +37,11 @@ function planHead({ Box, Text }: Elements, block: PlanBlock, columns: number) {
 
 /** The bar and the count of tasks complete. A narrow pane drops the word, and then the bar. */
 function planCount(elements: Elements, block: PlanBlock, columns: number) {
-  const { Box, Text } = elements
-
   if (block.progress === null) return null
 
   const { done, total } = block.progress
-  const long = ` ${done}/${total} complete`
-  const label = barWidth(columns, long) > 0 ? long : ` ${done}/${total}`
-  const width = barWidth(columns, label)
 
-  return (
-    <Box key={`count-${block.key}`}>
-      {width > 0 && progressLine(elements, done, total, width, block.isDim)}
-      <Text dimColor>{width > 0 ? label : label.trim()}</Text>
-    </Box>
-  )
+  return countBar(elements, `count-${block.key}`, block.progress, columns, { long: ` ${done}/${total} complete`, short: ` ${done}/${total}` }, block.isDim)
 }
 
 /** The branch line: an arrow, its name and, at the right, how many of its rows are complete. A branch whose rows are all complete is a button that folds and unfolds it. */
@@ -148,7 +131,7 @@ function planBlock(elements: Elements, block: PlanBlock, view: TasksView, action
       {planHead(elements, block, columns)}
       {planCount(elements, block, columns)}
       {block.notes.map((note, at) => (
-        <Text key={`note-${block.key}-${at}`} dimColor>{fit(note, NOTE_CELLS)}</Text>
+        <Text key={`note-${block.key}-${at}`} dimColor>{fit(note, LONG_CELLS)}</Text>
       ))}
       {block.progress?.total === 0 && <Text dimColor>{NO_TASKS}</Text>}
       {block.sections.map(section => (

@@ -1,6 +1,6 @@
 import { waitingInReview } from '../inbox/collect'
 import { branchesOf, REVIEW_TASK } from '../items/checks'
-import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, itemStage, openFirst, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
+import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, isUnmerged, openFirst, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
 import type { PlanItem, WorkBranch } from '../items/model'
 import { type TaskStatus, taskStatus } from '../items/status'
 import type { GateRow } from '../records'
@@ -244,8 +244,8 @@ export function planTasks(unfolded: ReadonlySet<string>): TasksPlan {
   const held = new Set(plans.flatMap(({ item }) => (item.kind === 'plan' ? branchesOf(item.stacks).flatMap(branch => (branch.worktree === null ? [] : [`${branch.worktree}\n${item.slug}`])) : [])))
   const keys = uniqueKeys(plans.map(({ item }) => `plan-${item.kind === 'plan' ? item.slug : ''}`))
   const registered = plans.map((entry, at) => ({ entry, block: registeredBlock(entry, keys[at] ?? `plan-${at}`) }))
-  const mine = openFirst(registered.filter(({ entry }) => entry.isMine), ({ entry }) => itemStage(entry) !== 'merged')
-  const live = (group: PlanGroup) => ({ entry, block }: { entry: BoardItem; block: PlanBlock | null }) => (block === null ? [] : [{ block, group, isMerged: itemStage(entry) === 'merged' }])
+  const mine = openFirst(registered.filter(({ entry }) => entry.isMine), ({ entry }) => isUnmerged(entry))
+  const live = (group: PlanGroup) => ({ entry, block }: { entry: BoardItem; block: PlanBlock | null }) => (block === null ? [] : [{ block, group, isMerged: !isUnmerged(entry) }])
   const own = mine.flatMap(live('own'))
   const others = registered.filter(({ entry }) => !entry.isMine).flatMap(live('others'))
   const loose = board.checkouts.filter(checkout => checkout.plan !== null && !held.has(`${checkout.path}\n${checkout.plan.slug}`)).flatMap(checkout => checkoutBlock(checkout) ?? []).map(block => ({ block, group: 'loose' as const, isMerged: false }))

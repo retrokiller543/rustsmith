@@ -58,12 +58,12 @@ function findingCard(name: string, finding: Pick<ReviewResult, 'text' | 'summary
 }
 
 /** The place a finding names in a checkout, or null. */
-function placeIn(checkout: Checkout, { file, line }: Pick<ReviewResult, 'file' | 'line'>): InboxItem['place'] {
+export function placeIn(checkout: Checkout, { file, line }: Pick<ReviewResult, 'file' | 'line'>): InboxItem['place'] {
   return file === null ? null : { worktree: checkout.path, file, line }
 }
 
 /** Whether the last review of a checkout is stale, so that the lines it names may have moved. */
-function isStaleIn(checkout: Checkout): boolean {
+export function isStaleIn(checkout: Checkout): boolean {
   return checkout.records.review?.freshness === 'stale'
 }
 

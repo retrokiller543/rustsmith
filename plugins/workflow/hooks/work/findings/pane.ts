@@ -1,9 +1,9 @@
 import type { EngineInterface, RenderElement, RenderInput, RenderSurface } from 'claude-code'
 
 import { reviewKey } from '../decisions'
-import { findingText } from '../gate/model'
 import type { GateRow, ReviewResult } from '../records'
 import { orTell, messageOf } from '../errors'
+import { isStaleIn, placeIn } from '../inbox/cards'
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { keepOnly, readUnfolded, turnTo } from '../inbox/expanded'
 import { focusOn } from '../inbox/focus'
@@ -20,6 +20,7 @@ import type { Elements } from '../view/shared'
 import { type ReviewActions, type ReviewView, drawReview } from '../view/review'
 import { type Block, type ReviewPlan, bodyOf, bodyOfRow, openKey, openableKeys, planReview } from '../view/review-plan'
 import { withCode } from './code'
+import { manualFinding } from './model'
 
 /** What Needs you holds of the review: the item that answers each finding or gate row of the plan, by the key the tab draws it under; or why Needs you could not be read. */
 type Waiting = { waits: ReadonlyMap<string, string>; unread: string | null }
@@ -46,7 +47,7 @@ function waitingFor(plan: ReviewPlan, items: readonly InboxItem[]): Map<string, 
 
     for (const { key, subject } of findings) {
       const { id, file, line, text } = subject.kind === 'result' ? subject.result : { id: '', file: null, line: null, text: '' }
-      const finding = findingText({ rule: id, file, line, status: 'manual', text })
+      const finding = manualFinding({ id, file, line, text })
       const item = mine.find(({ kind, settles }) => kind === 'manual' && settles?.key === reviewKey(id, file) && settles.finding === finding)
 
       if (item !== undefined) answers.set(key, item.key)
@@ -96,6 +97,7 @@ function openedIn(plan: ReviewPlan, key: string | null): Opened | null {
     const gate = block.rows.find(row => row.key === key)
 
     if (found?.subject.kind === 'result') return { kind: 'finding', key: found.key, result: found.subject.result, block }
+
     if (gate !== undefined) return { kind: 'row', key: gate.key, row: gate.row }
   }
 
@@ -122,10 +124,8 @@ async function textsOf($: EngineInterface, { elements, surface: kind, columns: w
   const { key, result, block } = opened
   const body = bodyOf(result, part, columns)
   const text = body === null ? [] : [{ id: `body-${key}`, text: body.text, columns }]
-  const place = result.file === null ? null : { worktree: block.checkout.path, file: result.file, line: result.line }
-  const isStale = block.checkout.records.review?.freshness === 'stale'
 
-  return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place, isStale }, await prepareTexts($, surface, text))
+  return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place: placeIn(block.checkout, result), isStale: isStaleIn(block.checkout) }, await prepareTexts($, surface, text))
 }
 
 /** What the tab is drawn on: the element table and the kind of the surface, the columns it has, and whether Needs you stands beside it. */

@@ -123,6 +123,11 @@ export function isTooLong({ fix }: Pick<ReviewResult, 'fix'>): boolean {
   return fix.length > MAX_FIX_CHARACTERS || fix.replace(/\n$/, '').split('\n').length > MAX_FIX_LINES
 }
 
+/** How many lines of a review have a status. */
+export function countOf(results: readonly ReviewResult[], status: ResultStatus): number {
+  return results.filter(result => result.status === status).length
+}
+
 /** A line of a review as it is stored, its fix whole whatever its length; null when it is no line of a review. */
 export function readWholeResult(raw: unknown): ReviewResult | null {
   const status = isRecord(raw) ? oneOf(raw.status, STATUSES) : null

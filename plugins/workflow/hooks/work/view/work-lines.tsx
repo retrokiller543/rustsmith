@@ -1,16 +1,8 @@
 import type { Run } from '../state'
-import { cellsOf, fitted } from './cells'
-import { type Elements, RUN_TONE, age } from './shared'
+import { cellsOf, fit, fitted } from './cells'
 import { shownLine } from './plan-text'
-import type { Part } from './work-plan'
-
-/** How many cells a text that may wrap, such as a path in a note or a message of the forge, is cut at: far past any pane. */
-export const LONG_CELLS = 500
-
-/** A text as one drawn line of at most `columns` cells. */
-export function fit(text: string, columns: number): string {
-  return fitted(shownLine(text), Math.max(1, columns))
-}
+import { type Elements, RUN_TONE, age } from './shared'
+import type { Part } from './work-branches'
 
 /** The words of parts as they stand in a line, one space between. */
 function wordsOf(parts: readonly Part[]): string {

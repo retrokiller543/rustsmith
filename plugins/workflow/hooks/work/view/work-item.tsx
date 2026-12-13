@@ -1,11 +1,12 @@
-import { type Stage, STAGES } from '../items/stages'
+import { STAGES, stageName } from '../items/stages'
 import { innerColumns } from './inbox-card'
 import { type CardTone, card, chip } from './card'
-import { cellsOf } from './cells'
+import { cellsOf, fit, LONG_CELLS } from './cells'
 import { type Elements, plural } from './shared'
-import { barWidth, progressLine } from './task-row'
-import { fit, labelRow, LONG_CELLS, runLine } from './work-lines'
-import { type BranchLine, type ItemCard, type TreeGroup, type TreeSection, isCardOpen } from './work-plan'
+import { countBar } from './task-row'
+import { labelRow, runLine } from './work-lines'
+import type { BranchLine, TreeGroup, TreeSection } from './work-branches'
+import { type ItemCard, isCardOpen } from './work-plan'
 
 /** What an item's controls do: unfold it or fold it by its key in the state of what is unfolded, and ask the lead to clean it up. */
 export type ItemActions = { toggle: (key: string) => void; cleanUp: (name: string) => void }
@@ -19,11 +20,6 @@ const BRANCH_SIDE = '│  '
 const BLANK_SIDE = '   '
 const CLEAN_UP = 'Clean up'
 const BUTTON_CHROME = '[  ]'.length
-
-/** A stage as a word. */
-function wordOf(stage: Stage): string {
-  return stage.charAt(0).toUpperCase() + stage.slice(1)
-}
 
 /** The colour of an item's chip and card: a stage that rests on facts that were not all read is never green. */
 function toneOf({ stage, isSure }: Pick<ItemCard, 'stage' | 'isSure'>): CardTone {
@@ -121,7 +117,7 @@ function stageMarks({ Box, Text }: Elements, item: ItemCard) {
 
         return (
           <Text key={`mark-${item.key}-${stage}`} bold={isHere} color={index < at || (isHere && isMerged && item.isMine) ? 'success' : undefined} dimColor={index > at}>
-            {`${mark}${wordOf(stage)}${unsure}`}
+            {`${mark}${stageName(stage)}${unsure}`}
           </Text>
         )
       })}
@@ -131,20 +127,11 @@ function stageMarks({ Box, Text }: Elements, item: ItemCard) {
 
 /** The bar and the count of tasks ticked; a narrow pane drops the bar. */
 function progressRow(elements: Elements, item: ItemCard, columns: number) {
-  const { Box, Text } = elements
-
   if (item.progress === null) return null
 
   const { done, total } = item.progress
-  const long = ` ${done}/${total} ${total === 1 ? 'task' : 'tasks'}`
-  const width = barWidth(columns, long)
 
-  return (
-    <Box key={`progress-${item.key}`}>
-      {width > 0 && progressLine(elements, done, total, width, !item.isMine)}
-      <Text dimColor>{width > 0 ? long : long.trim()}</Text>
-    </Box>
-  )
+  return countBar(elements, `progress-${item.key}`, item.progress, columns, { long: ` ${done}/${total} ${total === 1 ? 'task' : 'tasks'}` }, !item.isMine)
 }
 
 /** One branch of the tree: its connector, its pull request and name and, at the right or under it, what is known of it. */
