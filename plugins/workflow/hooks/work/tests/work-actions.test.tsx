@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { settled } from './focus-kit'
 import { ask } from './inbox-kit'
 import { SLUG } from './items-kit'
 import { registeredPlan, UPPER_FOLDER } from './registered-kit'
@@ -22,7 +23,7 @@ test('Clean up that the lead cannot be sent is told to the person', async ($, on
   const ui = await openTab($, 'work', 60)
 
   await ui.press({ key: `clean-item-plan:${SLUG}` })
-  await Promise.resolve().then(() => Promise.resolve())
+  await settled()
   expect(trace.toasts.filter(toast => toast.startsWith('The lead could not be told: '))).toHaveLength(1)
   await ui.unmount()
 })
@@ -39,7 +40,7 @@ test('what waits in Needs you is one line that opens it, whatever the number of 
   expect(await texts(ui)).toEqual(expect.arrayContaining(['◆ 2 ', 'need you ›']))
   trace.opens.length = 0
   await ui.press({ key: 'open-needs-you' })
-  await Promise.resolve().then(() => Promise.resolve())
+  await settled()
   expect(trace.opens.map(open => open.id)).toEqual(['workflow-inbox'])
   await ui.unmount()
 })

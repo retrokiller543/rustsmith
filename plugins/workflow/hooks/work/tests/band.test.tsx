@@ -7,12 +7,13 @@ import { ask } from './inbox-kit'
 import { bareBranch, BOTTOM, FOLDER, planOf, SLUG, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { bandRow, mountBand, openSidebar, spawnImplementer } from './session-kit'
-import { forgeOf, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
+import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
 
 const PULL = pull({ checks: ['FAILURE'] })
 const GREEN = pull()
-const HANDED: ActItem = { kind: 'act', session: 's1', goal: 'fix the typo', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: '2026-12-12T10:00:00Z' }
+const HANDED: ActItem = { ...BUILT_ACT, goal: 'fix the typo', handedOffAt: '2026-12-12T10:00:00Z' }
 const PENDING = JSON.stringify({ number: 12, branch: BOTTOM, handledThrough: 0, pending: [{ number: 12, kind: 'reply', summary: 'yes' }] })
+
 /** What a test changes: the work the registry holds, the pull requests the forge lists, the commands the host answers, the width of the band and the host itself. */
 type Setup = { items?: WorkItem[]; pulls?: object[]; commands?: Host['commands']; columns?: number; files?: Record<string, string>; ticked?: string[] }
 
@@ -74,7 +75,7 @@ test('a character the engine refuses in a name does not take the band down', asy
 })
 
 test('a forge with no login for its host leaves the stage unclaimed', async ($, on) => {
-  const look = await banded($, on, { items: [HANDED], commands: { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } } })
+  const look = await banded($, on, { items: [HANDED], commands: UNREADABLE })
 
   expect(await look()).toContain('Ship?')
 })

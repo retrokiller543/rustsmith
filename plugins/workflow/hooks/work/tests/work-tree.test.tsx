@@ -2,15 +2,13 @@ import { expect, test } from 'claude-code/testing'
 
 import { withBranch } from '../items/model'
 import { bareBranch, BOTTOM, FOLDER, MERGED, planOf, SLUG, UPPER } from './items-kit'
-import { NO_FORGE, REQUEST, ROOT } from './fixtures'
+import { NO_FORGE, ROOT } from './fixtures'
 import { DOCS, REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { keysOf, openTab, texts } from './session-kit'
-import { BUILT_ACT, drawnAt, forgeOf, mergedPlan, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
+import { BUILT_ACT, drawnAt, mergedPlan, pull, startWatched, startWork, UNREADABLE } from './work-tab-kit'
 
 test('a forge that was not read leaves the pull request of a branch unknown, and a branch with no worktree says so', async ($, on) => {
-  const unreadable = { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } }
-
-  await startWork($, on, [BUILT_ACT, registeredPlan(UPPER_FOLDER)], [], { commands: unreadable })
+  await startWork($, on, [BUILT_ACT, registeredPlan(UPPER_FOLDER)], [], { commands: UNREADABLE })
 
   const drawn = await drawnAt($, 60)
 
@@ -54,10 +52,7 @@ test('a branch whose pull request merged but whose worktree holds changes stays 
 })
 
 test('green neighbours with every fact read and nothing open fold', async ($, on) => {
-  const pulls = [pull(), pull({ number: 13, branch: UPPER })]
-  const commands = { ...forgeOf(pulls), ...READ_THREADS }
-
-  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+  await startWatched($, on, [pull(), pull({ number: 13, branch: UPPER })])
 
   const read = await drawnAt($, 60)
 
@@ -68,9 +63,7 @@ test('green neighbours with every fact read and nothing open fold', async ($, on
 
 test('a run of merged and green branches says only what is known of each', async ($, on) => {
   const mixed = withBranch(registeredPlan(UPPER_FOLDER), BOTTOM, { merged: MERGED })
-  const commands = { ...forgeOf([pull({ state: 'MERGED' }), pull({ number: 13, branch: UPPER })]), ...READ_THREADS }
-
-  await startWork($, on, [mixed], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+  await startWatched($, on, [pull({ state: 'MERGED' }), pull({ number: 13, branch: UPPER })], mixed)
 
   const drawn = await drawnAt($, 60)
 
@@ -88,9 +81,7 @@ test('green neighbours whose threads nobody read are lines of their own', async 
 })
 
 test('green neighbours without CI fold and say green', async ($, on) => {
-  const commands = { ...forgeOf([pull({ checks: [] }), pull({ number: 13, branch: UPPER, checks: [] })]), ...READ_THREADS }
-
-  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+  await startWatched($, on, [pull({ checks: [] }), pull({ number: 13, branch: UPPER, checks: [] })])
 
   const none = await drawnAt($, 60)
 
@@ -100,9 +91,7 @@ test('green neighbours without CI fold and say green', async ($, on) => {
 })
 
 test('a run of green neighbours says CI passed only when it did on every one of them', async ($, on) => {
-  const commands = { ...forgeOf([pull(), pull({ number: 13, branch: UPPER, checks: [] })]), ...READ_THREADS }
-
-  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+  await startWatched($, on, [pull(), pull({ number: 13, branch: UPPER, checks: [] })])
 
   const some = await drawnAt($, 60)
 

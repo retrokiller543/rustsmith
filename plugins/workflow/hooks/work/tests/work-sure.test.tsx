@@ -5,9 +5,7 @@ import { cellsOf } from '../view/cells'
 import { BOTTOM, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { bandRow, openSidebar, openTab, runWork, startSession, texts } from './session-kit'
-import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
-
-const UNREADABLE = { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } }
+import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWatched, startWork, UNREADABLE, watching } from './work-tab-kit'
 
 test('a built item whose forge was not read is marked unread in the card and in the band', async ($, on) => {
   await startWork($, on, [BUILT_ACT], [], { commands: UNREADABLE })
@@ -85,9 +83,7 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
 })
 
 test('a long row of a branch in an unfolded run keeps its lead, and nothing is drawn wider than the pane', async ($, on) => {
-  const commands = { ...forgeOf([pull(), pull({ number: 13, branch: UPPER })]), ...READ_THREADS }
-
-  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
+  await startWatched($, on, [pull(), pull({ number: 13, branch: UPPER })])
 
   const ui = await openTab($, 'work', 24)
   const fold = (await ui.findAll({})).find(element => element.key?.startsWith('fold-'))?.key
