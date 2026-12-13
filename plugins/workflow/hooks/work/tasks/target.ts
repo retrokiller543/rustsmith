@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { messageOf } from '../errors'
-import { text } from '../inbox/questions'
+import { text } from '../inbox/options'
 import { refreshLocal } from '../local'
 import { findPlan, plansDir } from '../plan'
 import type { Checkout } from '../state'

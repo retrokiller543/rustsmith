@@ -2,7 +2,7 @@ import type { EngineInterface, On, ToolCallInput, ToolCallResult } from 'claude-
 
 import { messageOf } from '../errors'
 import { refreshAfter } from '../inbox/register'
-import { text } from '../inbox/questions'
+import { text } from '../inbox/options'
 import { change } from '../inbox/store'
 import { parsePlan, workUnits } from '../plan'
 import { queue } from '../queue'

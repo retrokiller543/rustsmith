@@ -28,7 +28,7 @@ export type Subject = { key: string; id: string; subject: string; question: stri
  */
 export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null; finding?: string }
 
-/** One thing the person has to answer or decide. */
+/** One thing the person has to answer or decide; with `isMulti` its shorthands are toggled, any number of them making the answer, rather than one picked. */
 export type InboxItem = {
   key: string
   kind: InboxKind
@@ -37,7 +37,6 @@ export type InboxItem = {
   detail: string
   /** One-press answers: the agent's options, or fix it / ignore and the like. */
   shorthands: string[]
-  /** Whether the shorthands are toggled, any number of them making the answer, rather than one picked. */
   isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string

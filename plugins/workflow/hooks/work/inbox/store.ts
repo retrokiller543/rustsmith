@@ -4,7 +4,8 @@ import type { Question } from '../../../types'
 import { messageOf } from '../errors'
 import { questionSection } from '../plan'
 import { queue } from '../queue'
-import { oneLine, readChoices } from './options'
+import { oneLine } from '../one-line'
+import { readChoices } from './options'
 import { recordsDir } from '../record-files'
 import type { Checkout } from '../state'
 import { checkoutAt } from '../state'
@@ -13,11 +14,13 @@ const HEADING = '## Open questions'
 const WRITE_ATTEMPTS = 5
 const OPTION_SEPARATOR = ' · '
 const HEAD = /^- \*\*Q(\d+)\*\* \(asked (\d{4}-\d{2}-\d{2})\): (.*)$/
-const FIELD = /^(Options|Details|Recommended|Answer|Context|Answered|Closed): ?(.*)$/
+const FIELDS = ['Options', 'Details', 'Recommended', 'Answer', 'Context', 'Answered', 'Closed'] as const
+const FIELD = new RegExp(`^(${FIELDS.join('|')}): ?(.*)$`)
 const MARKDOWN = /[\\`*_[\]<>#|·]/g
 const ESCAPED = /\\([\\`*_[\]<>#|·])/g
 const ESCAPED_BLOCK = /\\([\\`*_[\]<>#|·nrlp])/g
 const BREAKS: Record<string, string> = { n: '\n', r: '\r', l: '\u2028', p: '\u2029' }
+const LETTER_OF: Record<string, string> = Object.fromEntries(Object.entries(BREAKS).map(([letter, char]) => [char, letter]))
 
 /** One bullet of a questions file as read back. */
 type Entry = { n: number; question: Question; isSettled: boolean }
@@ -35,7 +38,6 @@ export const QUESTIONS_FILE = 'questions.md'
 function questionsPath(checkout: Checkout): string | null {
   return checkout.branch === null ? null : `${recordsDir(checkout.path, checkout.branch)}/${QUESTIONS_FILE}`
 }
-const LETTER_OF: Record<string, string> = Object.fromEntries(Object.entries(BREAKS).map(([letter, char]) => [char, letter]))
 
 /** A field on one line with its markdown characters backslash-escaped, so it reads back as written and cannot pass for the file's structure. */
 function escapeField(text: string): string {
@@ -84,15 +86,13 @@ function dayOf(at: number): string {
 
 /** The bullet a question is written as. */
 export function formatQuestion(question: Question): string {
-  const lines = [`- **${question.id}** (asked ${dayOf(question.askedAt)}): ${escapeField(question.text)}`]
-
   const { options } = question
+  const recommended = options.findIndex(option => option.isRecommended)
+  const lines = [`- **${question.id}** (asked ${dayOf(question.askedAt)}): ${escapeField(question.text)}`]
 
   if (options.length > 0) lines.push(`  Options: ${options.map(option => escapeField(option.label)).join(OPTION_SEPARATOR)}`)
 
   if (options.some(option => option.detail !== '')) lines.push(`  Details: ${options.map(option => escapeBlock(option.detail)).join(OPTION_SEPARATOR)}`)
-
-  const recommended = options.findIndex(option => option.isRecommended)
 
   if (recommended !== -1) lines.push(`  Recommended: ${recommended + 1}`)
 
@@ -103,11 +103,11 @@ export function formatQuestion(question: Question): string {
   return lines.join('\n')
 }
 
-/** The fields of a bullet: the question's own text (`Text`, continued over wrapped lines) and the four labelled lines below it. */
-type FieldName = 'Text' | 'Options' | 'Details' | 'Recommended' | 'Answer' | 'Context' | 'Answered' | 'Closed'
+/** The fields of a bullet: the question's own text (`Text`, continued over wrapped lines) and the labelled lines below it. */
+type FieldName = 'Text' | (typeof FIELDS)[number]
 
 function isFieldName(name: string | undefined): name is Exclude<FieldName, 'Text'> {
-  return name === 'Options' || name === 'Details' || name === 'Recommended' || name === 'Answer' || name === 'Context' || name === 'Answered' || name === 'Closed'
+  return FIELDS.some(field => field === name)
 }
 
 /** A bullet of a questions file split into its head line and its fields; the text a hand-wrapped head continues on is kept under `Text`. */

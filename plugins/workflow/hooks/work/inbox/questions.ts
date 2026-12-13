@@ -7,7 +7,7 @@ import { excludeRecords } from '../record-files'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Settling } from './store'
-import { readChoices } from './options'
+import { readChoices, text } from './options'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
 
 const NO_REPOSITORY = 'the session is not in a repository'
@@ -54,11 +54,6 @@ export const CLOSE_SCHEMA = {
   },
   required: ['id'],
 } as const
-
-/** A tool input as text: a string without its surrounding space, else empty. */
-export function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
   const book = await read($, questions)
@@ -202,11 +197,12 @@ async function writeHeld($: EngineInterface, open: readonly Question[]): Promise
  */
 export async function syncQuestions($: EngineInterface, checkouts: readonly Checkout[]): Promise<string[]> {
   return serially(async () => {
+    const stored = await read($, questions)
     const before = await readQuestions($)
     const { held, renamed } = await writeHeld($, before.open)
-    const { open, top, read, failures } = await loadQuestions($, checkouts)
+    const { open, top, read: filesRead, failures } = await loadQuestions($, checkouts)
     const known = new Set(open.map(identity))
-    const kept = held.filter(question => !known.has(identity(question)) && (question.file === undefined || !read.has(question.file)))
+    const kept = held.filter(question => !known.has(identity(question)) && (question.file === undefined || !filesRead.has(question.file)))
     const merged = [...kept, ...open].sort((a, b) => numberOf(a) - numberOf(b))
     const told = [...(before.notices ?? []), ...renamed.map(renumberNotice)]
     const knownOld = [...(before.renamed ?? []), ...renamed].filter(entry => merged.some(question => question.id === entry.to && question.worktree === entry.worktree))
@@ -215,7 +211,7 @@ export async function syncQuestions($: EngineInterface, checkouts: readonly Chec
 
     for (const entry of renamed) $.ui.toast(renumberNotice(entry))
 
-    if (JSON.stringify(book) !== JSON.stringify(before)) await update($, questions, () => book)
+    if (JSON.stringify(book) !== JSON.stringify(stored)) await update($, questions, () => book)
 
     return failures
   })

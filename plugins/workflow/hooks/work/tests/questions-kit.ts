@@ -1,3 +1,4 @@
+import { readEntries } from '../inbox/store'
 import { ask, openInbox } from './inbox-kit'
 import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { startSession } from './session-kit'
@@ -34,4 +35,18 @@ export async function renumbered($: TestEngine, on: TestOn) {
   await openInbox($).then(ui => ui.unmount())
 
   return trace
+}
+
+/** A session that asks each question in the worktree, one after the other; the host, the text of the questions file afterwards and the entries it reads back as. */
+export async function askedInFile($: TestEngine, on: TestOn, asks: readonly (readonly [string, Record<string, unknown>])[]) {
+  const trace = fakeHost(on, HOST)
+
+  await startSession($)
+  await openInbox($).then(ui => ui.unmount())
+
+  for (const [question, extra] of asks) await ask($, question, { worktree: TREE, ...extra })
+
+  const text = trace.files.get(QUESTIONS) ?? ''
+
+  return { trace, text, entries: readEntries(text, TREE, QUESTIONS) }
 }

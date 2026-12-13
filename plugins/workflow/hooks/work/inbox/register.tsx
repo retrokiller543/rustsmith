@@ -1,7 +1,6 @@
-import { read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import type { Draft, QuestionBook } from '../../../types'
+import type { Draft } from '../../../types'
 import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
@@ -14,7 +13,8 @@ import { readUnfolded, toggleExpanded, turnTo } from './expanded'
 import { hydrateSeen, markSeen } from './seen'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
-import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions, takeNotices, text } from './questions'
+import { ASK_SCHEMA, CLOSE_SCHEMA, askQuestion, closeQuestion, readQuestions, takeNotices } from './questions'
+import { text } from './options'
 import { withStanding } from './standing'
 
 export const INBOX_PANE = 'workflow-inbox'
@@ -130,7 +130,7 @@ export function registerInboxHooks(on: On) {
   }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
   on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, async ($, e) => {
-    const book: QuestionBook = (await read($, { plugin: 'workflow', key: 'questions' })) ?? EMPTY_QUESTIONS
+    const book = await readQuestions($)
     const drafts: Draft[] = await readDrafts($)
 
     await hydrateSeen($)

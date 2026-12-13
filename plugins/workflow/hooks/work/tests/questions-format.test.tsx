@@ -1,25 +1,21 @@
 import { expect, test } from 'claude-code/testing'
 
+import { loadDrafts } from '../inbox/answers'
 import { readOptions } from '../inbox/options'
 import { formatQuestion, readEntries } from '../inbox/store'
 import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
-import { ask, close, openInbox, pick, titles } from './inbox-kit'
-import { QUESTIONS, HOST } from './questions-kit'
+import { slug } from '../view/inbox'
+import { ask, close, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { askedInFile, QUESTIONS, HOST } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
 const TRICKY_CONTEXT = 'see Closed: never'
 
 test('text, options and context that look like the file structure are written escaped and read back as asked', async ($, on) => {
-  const trace = fakeHost(on, HOST)
-
-  await startSession($)
-  await openInbox($).then(ui => ui.unmount())
-  await ask($, TRICKY, { worktree: TREE, options: TRICKY_OPTIONS, context: TRICKY_CONTEXT })
-
-  const text = trace.files.get(QUESTIONS) ?? ''
-  const [entry] = readEntries(text, TREE, QUESTIONS)
+  const { text, entries } = await askedInFile($, on, [[TRICKY, { options: TRICKY_OPTIONS, context: TRICKY_CONTEXT }]])
+  const [entry] = entries
 
   expect(text).toContain('\\*\\*Q9\\*\\*')
   expect(text).toContain('\\[x\\]')
@@ -93,19 +89,17 @@ const MARKDOWN_CONTEXT = [
 ].join('\n')
 
 test('a table, a nested list and a fenced block read back from the file character for character', async ($, on) => {
-  const trace = fakeHost(on, HOST)
-
-  await startSession($)
-  await openInbox($).then(ui => ui.unmount())
-  await ask($, 'Which shape?', {
-    worktree: TREE,
-    context: MARKDOWN_CONTEXT,
-    answer: 'multi',
-    options: [{ label: 'Wide', detail: '| x |\n|---|\n- a\n  - b', recommended: true }, 'Narrow', { label: 'Tall', recommended: true }, { label: 'Flat', detail: '```\nx\n```' }],
-  })
-
-  const text = trace.files.get(QUESTIONS) ?? ''
-  const [entry] = readEntries(text, TREE, QUESTIONS)
+  const { text, entries } = await askedInFile($, on, [
+    [
+      'Which shape?',
+      {
+        context: MARKDOWN_CONTEXT,
+        answer: 'multi',
+        options: [{ label: 'Wide', detail: '| x |\n|---|\n- a\n  - b', recommended: true }, 'Narrow', { label: 'Tall', recommended: true }, { label: 'Flat', detail: '```\nx\n```' }],
+      },
+    ],
+  ])
+  const [entry] = entries
 
   expect(text.split('\n').filter(line => line.startsWith('  Context:'))).toHaveLength(1)
   expect(entry?.question.context).toBe(MARKDOWN_CONTEXT)
@@ -119,15 +113,11 @@ test('a table, a nested list and a fenced block read back from the file characte
 })
 
 test('an empty detail at the end and in the middle is kept, and a question without details writes none', async ($, on) => {
-  const trace = fakeHost(on, HOST)
-
-  await startSession($)
-  await openInbox($).then(ui => ui.unmount())
-  await ask($, 'First?', { worktree: TREE, options: [{ label: 'a', detail: 'x' }, 'b', 'c'] })
-  await ask($, 'Second?', { worktree: TREE, options: ['a', 'b'] })
-
-  const text = trace.files.get(QUESTIONS) ?? ''
-  const [first, second] = readEntries(text, TREE, QUESTIONS)
+  const { text, entries } = await askedInFile($, on, [
+    ['First?', { options: [{ label: 'a', detail: 'x' }, 'b', 'c'] }],
+    ['Second?', { options: ['a', 'b'] }],
+  ])
+  const [first, second] = entries
 
   expect(first?.question.options.map(option => option.detail)).toEqual(['x', '', ''])
   expect(second?.question.options.map(option => option.detail)).toEqual(['', ''])
@@ -146,15 +136,11 @@ test('options are read as strings and objects: four kept, one recommendation, a 
 })
 
 test('a file from before details has options without detail or recommendation, and yes or no gets its options', async ($, on) => {
-  const trace = fakeHost(on, HOST)
-
-  await startSession($)
-  await openInbox($).then(ui => ui.unmount())
-  await ask($, 'Ship it?', { worktree: TREE, answer: 'confirm' })
-  await ask($, 'Why?', { worktree: TREE })
-
-  const text = trace.files.get(QUESTIONS) ?? ''
-  const [ship, why] = readEntries(text, TREE, QUESTIONS)
+  const { entries } = await askedInFile($, on, [
+    ['Ship it?', { answer: 'confirm' }],
+    ['Why?', {}],
+  ])
+  const [ship, why] = entries
 
   expect(ship?.question.options.map(option => option.label)).toEqual(['Yes', 'No'])
   expect(ship?.question.answer).toBe('confirm')
@@ -206,4 +192,81 @@ test('long labels with the same start stay distinct, and a repeated label is dro
   expect(labels.every(label => label.length <= 60)).toBe(true)
   expect(options[0]?.detail).toBe(`${start}1`)
   expect(readOptions(options)).toEqual(options)
+})
+
+test('two labels cut to the same start, and a literal label equal to a cut one, stay distinct and are read the same again', () => {
+  const start = 'y'.repeat(70)
+  const cut = `${'y'.repeat(59)}…`
+  const options = readOptions([cut, `${start}1`, `${start}2`])
+
+  expect(new Set(options.map(option => option.label)).size).toBe(3)
+  expect(options.every(option => [...option.label].length <= 60)).toBe(true)
+  expect(options[0]?.label).toBe(cut)
+  expect(readOptions(options)).toEqual(options)
+})
+
+test('a label is cut by characters, so a character outside the basic plane is never split', () => {
+  const [option] = readOptions([`${'x'.repeat(58)}${'😀'.repeat(5)}`])
+
+  expect(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(option?.label ?? '')).toBe(false)
+  expect([...(option?.label ?? '')]).toHaveLength(60)
+  expect(option?.label.endsWith('😀…')).toBe(true)
+})
+
+test('the tab over a question stored by the previous version, with string options and no answer kind, draws it and its options', async ($, on) => {
+  fakeHost(on, HOST)
+  on('state.get', { key: 'questions' }, () => ({ value: { value: { next: 2, open: [{ id: 'Q1', text: 'Old one?', context: '', worktree: ROOT, options: ['--tz', '--zone'], askedAt: 0 }] } as never, version: 1 } }))
+
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  expect(await titles(ui)).toEqual(['Q1 Old one?'])
+  await pick(ui, `q:${ROOT}:Q1`, 1)
+  expect(await shownText(ui)).toContain('→ --zone')
+  await ui.unmount()
+})
+
+test('Undo clears the picks of a multiple choice', async ($, on) => {
+  fakeHost(on, HOST)
+  await startSession($)
+  await ask($, 'Which flags?', { answer: 'multi', options: ['--tz', '--zone'] })
+
+  const ui = await openInbox($)
+
+  await pick(ui, `q:${ROOT}:Q1`, 0)
+  await pick(ui, `q:${ROOT}:Q1`, 1)
+  expect(await shownText(ui)).toContain('→ --tz, --zone')
+  await ui.press({ key: `undo-${slug(`q:${ROOT}:Q1`)}` })
+  expect(await shownText(ui)).not.toContain('→')
+  await ui.unmount()
+})
+
+test('a multiple choice answered with a note sends the labels joined with a comma, a dash and the note', async ($, on) => {
+  const trace = fakeHost(on, HOST)
+
+  await startSession($)
+  await ask($, 'Which flags?', { answer: 'multi', options: ['a', 'b', 'c'] })
+
+  const ui = await openInbox($)
+
+  await pick(ui, `q:${ROOT}:Q1`, 0)
+  await pick(ui, `q:${ROOT}:Q1`, 1)
+  await write(ui, `q:${ROOT}:Q1`, 'note')
+  await ui.press({ key: 'send' })
+  expect(trace.prompts.flat().join('\n')).toContain('- Q1 ("Which flags?"): a, b — note')
+  await ui.unmount()
+})
+
+test('stored drafts keep valid picks and drop malformed ones', () => {
+  expect(
+    loadDrafts([
+      { key: 'k1', choice: null, note: '', picks: ['a', 7, '', 'b', null] },
+      { key: 'k2', picks: 'a' },
+      { key: 'k3', picks: [1, ''], note: 'x' },
+    ]),
+  ).toEqual([
+    { key: 'k1', choice: null, note: '', picks: ['a', 'b'] },
+    { key: 'k3', choice: null, note: 'x' },
+  ])
 })

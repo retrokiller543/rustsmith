@@ -1,4 +1,5 @@
 import type { AnswerKind, Option } from '../../../types'
+import { oneLine } from '../one-line'
 
 const MAX_OPTIONS = 4
 const MAX_LABEL = 60
@@ -10,30 +11,28 @@ const YES_NO: readonly Option[] = [
   { label: 'No', detail: '', isRecommended: false },
 ]
 
-/** A text on one line, its runs of white space made single spaces. */
-export function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-function stringOf(value: unknown): string {
+/** A tool input as text: a string without its surrounding space, else empty. */
+export function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
 /** One option from a bare label or an object; `recommended` and `isRecommended` both say it is recommended. The label is whole here: a long one is cut by `readOptions`. */
 function readOption(raw: unknown): Option | null {
   const { label, detail, recommended, isRecommended } = (typeof raw === 'object' && raw !== null ? raw : { label: raw }) as Record<string, unknown>
-  const whole = oneLine(stringOf(label))
+  const whole = oneLine(text(label))
 
-  return whole === '' ? null : { label: whole, detail: stringOf(detail), isRecommended: recommended === true || isRecommended === true }
+  return whole === '' ? null : { label: whole, detail: text(detail), isRecommended: recommended === true || isRecommended === true }
 }
 
-/** A label of at most 60 characters, cut with `…` and numbered when another label already has it; whole labels are kept as they are. */
+/** A label of at most 60 characters (counted as characters, not UTF-16 units) that no other label has: a whole one that is free, else cut with `…` and numbered until it is. */
 function fit(whole: string, taken: ReadonlySet<string>): string {
-  if (whole.length <= MAX_LABEL) return whole
+  const chars = [...whole]
+
+  if (chars.length <= MAX_LABEL && !taken.has(whole)) return whole
 
   for (let number = 1; ; number += 1) {
     const tail = number === 1 ? '…' : `… ${number}`
-    const label = `${whole.slice(0, MAX_LABEL - tail.length)}${tail}`
+    const label = `${chars.slice(0, MAX_LABEL - [...tail].length).join('')}${tail}`
 
     if (!taken.has(label)) return label
   }
@@ -53,8 +52,6 @@ export function readOptions(raw: unknown): Option[] {
     wholes.add(option.label)
 
     const label = fit(option.label, labels)
-
-    if (labels.has(label)) continue
 
     labels.add(label)
     read.push({ ...option, label, detail: label === option.label ? option.detail : [option.label, option.detail].filter(part => part !== '').join('\n\n') })
