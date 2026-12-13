@@ -1,5 +1,5 @@
 import { waitingInReview } from '../inbox/collect'
-import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead, itemStage, openFirst } from '../items/facts'
+import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead, isStageRead, itemStage, openFirst } from '../items/facts'
 import type { WorkBranch, WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName } from '../items/model'
 import { type BranchFacts, type Stage, branchStage, isPullRead, redReasons } from '../items/stages'
@@ -20,7 +20,7 @@ export const FOLD_PREFIX = 'work-fold:'
 export type Part = { text: string; tone: Tone | null }
 
 /** One branch of an item: its name and stage, the pull request it is known to have, what is known of it in short parts, and whether it may fold into a run of its neighbours: only a branch that is merged, or green with every fact read and nothing open, and with nothing changed or unpushed in its worktree. `isCiPassed` says that its CI passed, which a branch without CI lacks. */
-export type BranchLine = { key: string; name: string; pull: number | null; stage: Stage; parts: Part[]; isFoldable: boolean; isHere: boolean; isHeld: boolean; isClosed: boolean; isSure: boolean; isRead: boolean; isCiPassed: boolean }
+export type BranchLine = { key: string; name: string; pull: number | null; stage: Stage; parts: Part[]; isFoldable: boolean; isHere: boolean; isHeld: boolean; isClosed: boolean; isRead: boolean; isCiPassed: boolean }
 
 /** What the tree of a stack holds: a branch on a line of its own, or a run of two or more neighbours that fold to one line, named by the key it is kept under in the state of what is unfolded. */
 export type TreeGroup = { kind: 'one'; key: string; branch: BranchLine } | { kind: 'run'; key: string; fold: string; label: string; parts: Part[]; branches: BranchLine[] }
@@ -152,10 +152,9 @@ function branchLine(entry: BoardItem, branch: WorkBranch, key: string): BranchLi
   const { pull } = facts
   const isMerged = stage === 'merged'
   const isHeld = pull !== null && stage === 'green' && redReasons(pull).length > 0
-  const isSure = !READ_FROM.includes(stage) || isPullRead(pull)
   const isClean = checkout === null || (checkout.changed === 0 && checkout.unpushed === 0 && waitingInReview(checkout) === 0)
   const isHere = checkout?.isCurrent === true
-  const isGreen = READ_FROM.includes(stage) && isSure && !isHeld
+  const isGreen = READ_FROM.includes(stage) && isPullRead(pull) && isForgeRead(checkout) && !isHeld
 
   return {
     key,
@@ -167,7 +166,6 @@ function branchLine(entry: BoardItem, branch: WorkBranch, key: string): BranchLi
     isHere,
     isHeld,
     isClosed: stage === 'ship' && pull?.state === 'closed',
-    isSure,
     isRead: isForgeRead(checkout),
     isCiPassed: pull?.ci === 'passed',
   }
@@ -271,8 +269,7 @@ function closedStatus(closed: number, branches: number): string {
 }
 
 /** The sentence under an item's name: where it stands, and what it waits on. */
-function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], cleanUp: CleanUp | null): string {
-  const unread = lines.some(branch => !branch.isRead)
+function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], isSure: boolean, cleanUp: CleanUp | null): string {
   const held = lines.filter(branch => branch.isHeld).length
   const closed = lines.filter(branch => branch.isClosed).length
 
@@ -284,11 +281,11 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
     case 'build':
       return 'being built'
     case 'ship':
-      return closed > 0 ? closedStatus(closed, lines.length) : unread ? 'built, pull requests not read yet' : 'built, no pull request yet'
+      return closed > 0 ? closedStatus(closed, lines.length) : isSure ? 'built, no pull request yet' : 'built, pull requests not read yet'
     case 'green':
-      return held > 0 ? `${held} of ${plural(lines.length, 'pull request')} held` : lines.every(branch => branch.isSure) ? 'green, not handed off yet' : 'green so far, some facts not read'
+      return held > 0 ? `${held} of ${plural(lines.length, 'pull request')} held` : isSure ? 'green, not handed off yet' : 'green so far, some facts not read'
     case 'review':
-      return lines.every(branch => branch.isSure) ? 'with you for review' : 'with you for review, some facts not read'
+      return isSure ? 'with you for review' : 'with you for review, some facts not read'
     case 'merged':
       return 'merged'
   }
@@ -306,6 +303,7 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, unfolded: Rea
   const stage = itemStage(entry)
   const { sections, leftOut, lines } = treeOf(entry, key, budget, isCardOpen({ isDefault, fold }, unfolded))
   const atStage = lines.filter(branch => branch.stage === stage)
+  const isSure = isStageRead(entry, stage)
   const worktrees = worktreesOf(item).length
   const cleanUp = isMine && stage === 'merged' && worktrees > 0 ? { name: workName(item), worktrees } : null
   const paths = new Set(branchesIn(item).flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
@@ -318,10 +316,10 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, unfolded: Rea
     issue: item.issues[0] ?? null,
     name: shownLine(itemName(item)),
     stage,
-    isSure: atStage.every(branch => branch.isSure),
+    isSure,
     isMine,
     isDefault,
-    status: statusOf(entry, stage, atStage, cleanUp),
+    status: statusOf(entry, stage, atStage, isSure, cleanUp),
     progress: taskCount(progress),
     sections,
     branchesLeftOut: leftOut,

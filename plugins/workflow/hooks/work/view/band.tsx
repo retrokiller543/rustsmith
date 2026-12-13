@@ -1,12 +1,12 @@
-import { branchFacts, checkoutOfBranch, isForgeStatusRead, itemStage } from '../items/facts'
+import { branchFacts, checkoutOfBranch, forgeOf, isStageRead, itemStage } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
-import { type Stage, isPullRead, redReasons } from '../items/stages'
+import { type Stage, redReasons } from '../items/stages'
 import { plain } from '../one-line'
 import { type WaitingCount, waitingCount } from '../pane-titles'
-import { safeLine } from '../ship/model'
 import { type BoardItem, type ForgeStatus, board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
 import { cellsOf, fitted } from './cells'
+import { shownLine } from './plan-text'
 import { taskCount } from './tasks-plan'
 import { type Elements, type Tone, FORGE_NAME, activeRuns, plural, pullParts, reviewSummary, runsIn, watchTone } from './shared'
 
@@ -96,16 +96,7 @@ function newestItem(): BoardItem | null {
 
 /** A text from the registry or the forge as one safe, plain line of at most `cells` cells. */
 function line(text: string, cells: number): string {
-  return fitted(plain(safeLine(text)), cells)
-}
-
-/** The last read of the forge of each repository the item has a worktree in, or of every repository when it has none; a repository not read yet is waiting. */
-function forgeOf(entry: BoardItem): ForgeStatus[] {
-  const repos = new Set(branchesIn(entry.item).flatMap(branch => checkoutOfBranch(branch)?.repo ?? []))
-
-  if (repos.size === 0) return [...board.forge.values()]
-
-  return [...repos].map((repo): ForgeStatus => board.forge.get(repo) ?? { kind: 'waiting' })
+  return fitted(shownLine(plain(text)), cells)
 }
 
 /** What names the item: its first issue, else its plan's slug or its act's goal. */
@@ -142,21 +133,19 @@ function waitingPart(waiting: WaitingCount): Part[] {
 function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const stage = itemStage(entry)
   const branches = branchesIn(entry.item)
-  const isUnknown = forgeOf(entry).some(status => !isForgeStatusRead(status))
-  const isPullStage = stage === 'ship' || stage === 'green' || stage === 'review'
+  const isSure = isStageRead(entry, stage)
   const pulls = branches.flatMap(branch => branchFacts(entry, branch).pull ?? []).filter(pull => pull.state === 'open' || pull.state === 'draft')
   const green = pulls.filter(pull => redReasons(pull).length === 0).length
   const paths = new Set(branches.flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
   const agents = [...paths].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length
   const tasks = taskCount(entry.progress)
-  const isUnsure = (stage === 'green' || stage === 'review') && pulls.some(pull => !isPullRead(pull))
-  const isReady = stage === 'review' && !isUnknown && !isUnsure
+  const isReady = stage === 'review' && isSure
   const awaiting = typeof waiting === 'number' ? 0 : (board.watch?.pending ?? 0)
   const ready = branches.length > 1 ? 'stack ready for you' : 'ready for you'
 
   return [
     { kind: 'name', text: nameOf(entry) },
-    { kind: 'stage', text: `${stageName(stage)}${(isPullStage && isUnknown) || isUnsure ? '?' : ''}`, ...(isUnsure ? { tone: 'warning' as const } : {}) },
+    { kind: 'stage', text: `${stageName(stage)}${isSure ? '' : '?'}`, ...(isSure ? {} : { tone: 'warning' as const }) },
     ...redParts(entry),
     ...(stage === 'build' && tasks !== null ? [{ kind: 'count' as const, text: `${tasks.done}/${tasks.total} tasks` }] : []),
     ...(agents > 0 ? [{ kind: 'count' as const, text: plural(agents, 'agent') }] : []),

@@ -298,6 +298,7 @@ for (const columns of [24, 48, 130]) {
     expect(drawn.filter(one => cellsOf(one) > columns)).toEqual([])
     expect(drawn.filter(one => one.includes('T2'))).not.toHaveLength(0)
     for (const id of ['T1', 'T2', 'T3', 'T4', 'T5']) expect(await row(ui, id)).toMatch(new RegExp(`^[○●◑◎↻✓] ${id} `))
+
     await ui.unmount()
   })
 }

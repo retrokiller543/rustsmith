@@ -10,7 +10,7 @@ import { branchesOf } from './checks'
 import type { PlanItem, WorkBranch } from './model'
 import { branchesIn } from './model'
 import type { BranchFacts, PullFacts, Stage } from './stages'
-import { branchStage, planStage } from './stages'
+import { branchStage, isPullRead, planStage } from './stages'
 import type { TaskFacts } from './status'
 import { taskStatus } from './status'
 
@@ -117,6 +117,28 @@ export function branchFacts(entry: BoardItem, branch: WorkBranch): BranchFacts {
 /** The stage of a whole item as the board knows it: the earliest of its branches. */
 export function itemStage(entry: BoardItem): Stage {
   return planStage(branchesIn(entry.item).map(branch => branchStage(branchFacts(entry, branch))))
+}
+
+/** The last read of the forge of each repository the item has a worktree in, or of every repository when it has none; a repository not read yet is waiting. */
+export function forgeOf(entry: BoardItem): ForgeStatus[] {
+  const repos = new Set(branchesIn(entry.item).flatMap(branch => checkoutOfBranch(branch)?.repo ?? []))
+
+  if (repos.size === 0) return [...board.forge.values()]
+
+  return [...repos].map((repo): ForgeStatus => board.forge.get(repo) ?? { kind: 'waiting' })
+}
+
+/** Whether every fact the stage of an item rests on was read, which the band and the Work tab both ask. At ship, green and review the forge of the item's repositories was read; at green and review the threads of the pull requests of the branches at that stage were read too. Other stages rest on nothing the forge says. */
+export function isStageRead(entry: BoardItem, stage: Stage): boolean {
+  if (stage !== 'ship' && stage !== 'green' && stage !== 'review') return true
+
+  if (!forgeOf(entry).every(status => isForgeStatusRead(status))) return false
+
+  if (stage === 'ship') return true
+
+  const facts = branchesIn(entry.item).map(branch => branchFacts(entry, branch))
+
+  return facts.filter(one => branchStage(one) === stage).every(one => isPullRead(one.pull))
 }
 
 /** The rows of a checkout's gate that are not settled and name a file that one of `files` can be: the open rows in a unit's files. A checkout that is none, or has no gate the gate tool wrote, has none. */

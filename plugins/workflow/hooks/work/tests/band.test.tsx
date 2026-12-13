@@ -27,7 +27,7 @@ async function banded($: TestEngine, on: TestOn, { items = [registeredPlan(UPPER
   return Object.assign((width = columns) => rowOf($, width), { dot: (width = columns) => dotOf($, width) })
 }
 
-/** What the band drew in `columns` as one row; the band is mounted again for each look, as the engine draws it on every prompt. */
+/** The colour of the dot of the band drawn in `columns`; the band is mounted again for each look. */
 async function dotOf($: TestEngine, columns: number): Promise<unknown> {
   const band = await mountBand($, columns)
   const dot = (await band.find({ type: 'Text', text: '● ' }))?.props.color
@@ -37,10 +37,12 @@ async function dotOf($: TestEngine, columns: number): Promise<unknown> {
   return dot
 }
 
+/** What the band drew in `columns` as one row; the band is mounted again for each look, as the engine draws it on every prompt. */
 async function rowOf($: TestEngine, columns: number): Promise<string> {
   const band = await mountBand($, columns)
   const row = (await band.findAll({ type: 'Text' })).map(text => text.text ?? '').join('')
 
+  await band.unmount()
 
   return row
 }
@@ -76,6 +78,12 @@ test('a forge that cannot be read is red, and the stage is not claimed as known'
 
   expect(row).toContain('Ship? · GitHub cannot be read')
   expect(row).not.toContain('ready for you')
+})
+
+test('a character the engine refuses in a name does not take the band down', async ($, on) => {
+  const look = await banded($, on, { items: [{ ...HANDED, goal: 'fix\u{10EEEE} it' }], commands: NO_FORGE })
+
+  expect(await look()).toContain('fix⟨U+10EEEE⟩ it')
 })
 
 test('a forge with no login for its host leaves the stage unclaimed', async ($, on) => {
