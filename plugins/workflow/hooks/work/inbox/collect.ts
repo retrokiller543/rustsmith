@@ -37,6 +37,8 @@ export type InboxItem = {
   detail: string
   /** One-press answers: the agent's options, or fix it / ignore and the like. */
   shorthands: string[]
+  /** Whether the shorthands are toggled, any number of them making the answer, rather than one picked. */
+  isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string
   /** The agent's question this item answers: its id and the worktree it is about. */
@@ -297,7 +299,8 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     branch: branchOf(question.worktree),
     title: `${question.id} ${relativeTo(question.worktree, question.text)}`,
     detail: [relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '),
-    shorthands: question.options,
+    shorthands: question.options.map(option => option.label),
+    ...(question.answer === 'multi' ? { isMulti: true } : {}),
     prompt: `${question.id} ("${question.text}")`,
     question: { id: question.id, worktree: question.worktree },
     settles: null,

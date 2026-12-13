@@ -4,6 +4,7 @@ import type { Question } from '../../../types'
 import { messageOf } from '../errors'
 import { questionSection } from '../plan'
 import { queue } from '../queue'
+import { oneLine, readChoices } from './options'
 import { recordsDir } from '../record-files'
 import type { Checkout } from '../state'
 import { checkoutAt } from '../state'
@@ -12,9 +13,10 @@ const HEADING = '## Open questions'
 const WRITE_ATTEMPTS = 5
 const OPTION_SEPARATOR = ' · '
 const HEAD = /^- \*\*Q(\d+)\*\* \(asked (\d{4}-\d{2}-\d{2})\): (.*)$/
-const FIELD = /^(Options|Context|Answered|Closed): ?(.*)$/
+const FIELD = /^(Options|Details|Recommended|Answer|Context|Answered|Closed): ?(.*)$/
 const MARKDOWN = /[\\`*_[\]<>#|·]/g
 const ESCAPED = /\\([\\`*_[\]<>#|·])/g
+const ESCAPED_BLOCK = /\\([\\`*_[\]<>#|·n])/g
 
 /** One bullet of a questions file as read back. */
 type Entry = { n: number; question: Question; isSettled: boolean }
@@ -33,10 +35,6 @@ function questionsPath(checkout: Checkout): string | null {
   return checkout.branch === null ? null : `${recordsDir(checkout.path, checkout.branch)}/${QUESTIONS_FILE}`
 }
 
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-
 /** A field on one line with its markdown characters backslash-escaped, so it reads back as written and cannot pass for the file's structure. */
 function escapeField(text: string): string {
   return oneLine(text).replace(MARKDOWN, '\\$&')
@@ -44,6 +42,38 @@ function escapeField(text: string): string {
 
 function unescapeField(text: string): string {
   return text.replace(ESCAPED, '$1')
+}
+
+/** Markdown on one line of the file: escaped like a field, with each line break written `\n`, which no escaped text holds since a backslash is written `\\`. */
+function escapeBlock(text: string): string {
+  return text.trim().replace(MARKDOWN, '\\$&').replace(/\r?\n/g, '\\n')
+}
+
+function unescapeBlock(text: string): string {
+  return text.replace(ESCAPED_BLOCK, (_, char: string) => (char === 'n' ? '\n' : char))
+}
+
+/** The parts of a line of `·`-separated texts: a bare `·` separates, an escaped one belongs to its text, and each part gives back the space around the separator. */
+function splitParts(line: string): string[] {
+  const parts = ['']
+  let index = 0
+
+  while (index < line.length) {
+    const char = line.charAt(index)
+
+    if (char === '\\') {
+      parts[parts.length - 1] += line.slice(index, index + 2)
+      index += 2
+    } else if (char === '·') {
+      parts.push('')
+      index += 1
+    } else {
+      parts[parts.length - 1] += char
+      index += 1
+    }
+  }
+
+  return parts.map((part, at) => part.slice(at === 0 ? 0 : Number(part.startsWith(' ')), part.endsWith(' ') && at < parts.length - 1 ? -1 : undefined))
 }
 
 function dayOf(at: number): string {
@@ -54,18 +84,28 @@ function dayOf(at: number): string {
 export function formatQuestion(question: Question): string {
   const lines = [`- **${question.id}** (asked ${dayOf(question.askedAt)}): ${escapeField(question.text)}`]
 
-  if (question.options.length > 0) lines.push(`  Options: ${question.options.map(escapeField).join(OPTION_SEPARATOR)}`)
+  const { options } = question
 
-  if (question.context !== '') lines.push(`  Context: ${escapeField(question.context)}`)
+  if (options.length > 0) lines.push(`  Options: ${options.map(option => escapeField(option.label)).join(OPTION_SEPARATOR)}`)
+
+  if (options.some(option => option.detail !== '')) lines.push(`  Details: ${options.map(option => escapeBlock(option.detail)).join(OPTION_SEPARATOR)}`)
+
+  const recommended = options.findIndex(option => option.isRecommended)
+
+  if (recommended !== -1) lines.push(`  Recommended: ${recommended + 1}`)
+
+  if (question.answer !== readChoices(options, undefined).answer) lines.push(`  Answer: ${question.answer}`)
+
+  if (question.context !== '') lines.push(`  Context: ${escapeBlock(question.context)}`)
 
   return lines.join('\n')
 }
 
 /** The fields of a bullet: the question's own text (`Text`, continued over wrapped lines) and the four labelled lines below it. */
-type FieldName = 'Text' | 'Options' | 'Context' | 'Answered' | 'Closed'
+type FieldName = 'Text' | 'Options' | 'Details' | 'Recommended' | 'Answer' | 'Context' | 'Answered' | 'Closed'
 
 function isFieldName(name: string | undefined): name is Exclude<FieldName, 'Text'> {
-  return name === 'Options' || name === 'Context' || name === 'Answered' || name === 'Closed'
+  return name === 'Options' || name === 'Details' || name === 'Recommended' || name === 'Answer' || name === 'Context' || name === 'Answered' || name === 'Closed'
 }
 
 /** A bullet of a questions file split into its head line and its fields; the text a hand-wrapped head continues on is kept under `Text`. */
@@ -105,6 +145,13 @@ function splitBullets(section: string): Bullet[] {
 
 function readEntry({ head, fields }: Bullet, worktree: string, file: string): Entry {
   const n = Number(head[1])
+  const labels = splitParts(fields.get('Options') ?? '').map(unescapeField)
+  const details = splitParts(fields.get('Details') ?? '').map(unescapeBlock)
+  const recommended = Number(fields.get('Recommended'))
+  const { options, answer } = readChoices(
+    (fields.has('Options') ? labels : []).flatMap((label, index) => (label === '' ? [] : [{ label, detail: details[index] ?? '', recommended: recommended === index + 1 }])),
+    fields.get('Answer'),
+  )
 
   return {
     n,
@@ -112,12 +159,10 @@ function readEntry({ head, fields }: Bullet, worktree: string, file: string): En
     question: {
       id: `Q${n}`,
       text: unescapeField(joinWords(head[3], fields.get('Text'))),
-      context: unescapeField(fields.get('Context') ?? ''),
+      context: unescapeBlock(fields.get('Context') ?? ''),
       worktree,
-      options: (fields.get('Options') ?? '')
-        .split(OPTION_SEPARATOR)
-        .filter(option => option !== '')
-        .map(unescapeField),
+      options,
+      answer,
       askedAt: Date.parse(head[2] ?? ''),
       file,
     },

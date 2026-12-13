@@ -16,14 +16,14 @@ export const drafts = atom({ plugin: 'workflow', key: 'drafts' } as const, EMPTY
 
 export const HEADING = 'My answers from the Needs you tab:'
 
-/** The text of a draft as it is shown and sent: `<choice> — <note>`, or whichever of the two there is. */
-export function draftText({ choice, note }: Pick<Draft, 'choice' | 'note'>): string {
-  return [choice ?? '', note].filter(part => part !== '').join(' — ')
+/** The text of a draft as it is shown and sent: `<choice> — <note>`, or whichever of the two there is; the picks of a multiple choice are joined with `, ` in place of the choice. */
+export function draftText({ choice, picks = [], note }: Pick<Draft, 'choice' | 'note' | 'picks'>): string {
+  return [picks.length > 0 ? picks.join(', ') : (choice ?? ''), note].filter(part => part !== '').join(' — ')
 }
 
-/** Whether a draft holds neither a choice nor a note, so there is nothing to keep. */
-function isEmptyDraft({ choice, note }: Pick<Draft, 'choice' | 'note'>): boolean {
-  return choice === null && note === ''
+/** Whether a draft holds no choice, pick or note, so there is nothing to keep. */
+function isEmptyDraft({ choice, picks = [], note }: Pick<Draft, 'choice' | 'note' | 'picks'>): boolean {
+  return choice === null && picks.length === 0 && note === ''
 }
 
 /** Reads drafts as stored, a draft kept before choices existed (`{ key, answer }`) as a note; what is not a draft is left out. */
@@ -31,13 +31,15 @@ export function loadDrafts(raw: unknown): Draft[] {
   if (!Array.isArray(raw)) return []
 
   return raw.flatMap((one: unknown) => {
-    const { key, choice, note, answer } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
+    const { key, choice, note, answer, picks } = (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>
     const picked = typeof choice === 'string' && choice !== '' ? choice : null
     const text = (typeof note === 'string' ? note : typeof answer === 'string' ? answer : '').trim()
 
-    if (typeof key !== 'string' || isEmptyDraft({ choice: picked, note: text })) return []
+    const kept = Array.isArray(picks) ? picks.filter((pick: unknown): pick is string => typeof pick === 'string' && pick !== '') : []
 
-    return [{ key, choice: picked, note: text }]
+    if (typeof key !== 'string' || isEmptyDraft({ choice: picked, picks: kept, note: text })) return []
+
+    return [{ key, choice: picked, note: text, ...(kept.length > 0 ? { picks: kept } : {}) }]
   })
 }
 
@@ -56,6 +58,15 @@ export async function chooseDraft($: EngineInterface, key: string, option: strin
   await changeDraft($, key, draft => ({ ...draft, choice: draft.choice === option ? null : option }))
 }
 
+/** Toggles an option of a multiple choice in an item's picks, keeping its note and the order the options were picked in. */
+export async function toggleDraft($: EngineInterface, key: string, option: string) {
+  await changeDraft($, key, draft => {
+    const picks = draft.picks ?? []
+
+    return { ...draft, picks: picks.includes(option) ? picks.filter(pick => pick !== option) : [...picks, option] }
+  })
+}
+
 /** Sets an item's note, keeping its choice; an empty note clears it. */
 export async function noteDraft($: EngineInterface, key: string, note: string) {
   await changeDraft($, key, draft => ({ ...draft, note: note.trim() }))
@@ -63,7 +74,7 @@ export async function noteDraft($: EngineInterface, key: string, note: string) {
 
 /** Drops the unsent answer to one item, choice and note. */
 export async function clearDraft($: EngineInterface, key: string) {
-  await changeDraft($, key, draft => ({ ...draft, choice: null, note: '' }))
+  await changeDraft($, key, draft => ({ ...draft, choice: null, picks: [], note: '' }))
 }
 
 export async function readDrafts($: EngineInterface): Promise<Draft[]> {

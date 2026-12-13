@@ -8,7 +8,7 @@ import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
 import { board, checkoutAt, repaint } from '../state'
 import { drawInbox } from '../view/inbox'
-import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers } from './answers'
+import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers, toggleDraft } from './answers'
 import { collectInbox, unsavedNote } from './collect'
 import { readUnfolded, toggleExpanded, turnTo } from './expanded'
 import { hydrateSeen, markSeen } from './seen'
@@ -138,7 +138,7 @@ export function registerInboxHooks(on: On) {
     const unfolded = await readUnfolded($)
 
     return drawInbox($.ui.resolve(e), collectInbox(book), drafts, unfolded, {
-      choose: (item, option) => void chooseDraft($, item.key, option),
+      choose: (item, option) => void (item.isMulti === true ? toggleDraft($, item.key, option) : chooseDraft($, item.key, option)),
       note: (item, text) => void noteDraft($, item.key, text),
       undo: item => void clearDraft($, item.key),
       toggle: item => void toggleExpanded($, item.key),

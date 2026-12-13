@@ -7,6 +7,7 @@ import { excludeRecords } from '../record-files'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Settling } from './store'
+import { readChoices } from './options'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
 
 const NO_REPOSITORY = 'the session is not in a repository'
@@ -18,9 +19,27 @@ export const ASK_SCHEMA = {
   type: 'object',
   properties: {
     question: { type: 'string', description: 'The question, answerable on its own' },
-    context: { type: 'string', description: 'What it is about and why it matters. The first line says what is being decided and why it matters; references such as paths and commits come last, because the tab shows only the first line until More… is pressed' },
+    context: { type: 'string', description: 'Markdown: what it is about and why it matters; tables, lists and fenced blocks are kept as written. The first line says what is being decided and why it matters; references such as paths and commits come last, because the tab shows only the first line until More… is pressed' },
     worktree: { type: 'string', description: 'The worktree path it concerns, if any' },
-    options: { type: 'array', items: { type: 'string' }, description: 'Up to four answers to offer. Each is a complete answer the person can pick as it is; never one that needs typing to finish, such as "Changes needed (say which)", because the person can add a note to any option' },
+    options: {
+      type: 'array',
+      items: {
+        anyOf: [
+          { type: 'string' },
+          {
+            type: 'object',
+            properties: {
+              label: { type: 'string', description: 'The answer in one line of at most 60 characters' },
+              detail: { type: 'string', description: 'Markdown that explains the option' },
+              recommended: { type: 'boolean', description: 'Whether you recommend it; only the first one counts' },
+            },
+            required: ['label'],
+          },
+        ],
+      },
+      description: 'Up to four answers to offer, in the order given. Each is a complete answer the person can pick as it is; never one that needs typing to finish, such as "Changes needed (say which)", because the person can add a note to any option',
+    },
+    answer: { type: 'string', enum: ['choice', 'multi', 'confirm', 'text'], description: 'How it is answered: one option (choice, the default with options), several (multi), yes or no (confirm), or free text (text, the default without options)' },
   },
   required: ['question'],
 } as const
@@ -36,15 +55,15 @@ export const CLOSE_SCHEMA = {
   required: ['id'],
 } as const
 
-const MAX_OPTIONS = 4
-
 /** A tool input as text: a string without its surrounding space, else empty. */
 export function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
 export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
-  return read($, questions)
+  const book = await read($, questions)
+
+  return { ...book, open: book.open.map(question => ({ ...question, ...readChoices(question.options, question.answer) })) }
 }
 
 /** The base checkout of the repository the session is in, where a question without a worktree is kept; null when the session is in none. */
@@ -74,7 +93,7 @@ async function tryAppend($: EngineInterface, file: string | null, question: Ques
 /** Records a question from the tool's input and, in a worktree, writes it to the project's questions file; null when it has no question text. `lookupFailure` is why the worktree could not be found, which then explains why it is not saved. */
 export async function askQuestion($: EngineInterface, input: Record<string, unknown>, lookupFailure?: string): Promise<Question | null> {
   const asked = text(input.question)
-  const options = Array.isArray(input.options) ? input.options.map(text).filter(option => option !== '').slice(0, MAX_OPTIONS) : []
+  const { options, answer } = readChoices(input.options, input.answer)
   const askedAt = await $.clock.now()
   const worktree = worktreeOf(text(input.worktree) || null)
   const file = fileFor(worktree)
@@ -83,7 +102,7 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
 
   return serially(async () => {
     const book = await readQuestions($)
-    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, askedAt }
+    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, answer, askedAt }
     const { written, cause } = await tryAppend($, file, draft, book.next)
     const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure ?? (worktree === null ? NO_REPOSITORY : undefined) }
 
