@@ -31,6 +31,11 @@ export const finding = (overrides: Partial<GateFinding>): GateFinding => ({
 /** A ledger of a code gate for #42, or of a plan gate. */
 export const ledger = (state: GateState, rows: GateRow[], kind: Ledger['kind'] = 'code'): Ledger => ({ kind, issue: '#42', state, rows })
 
+/** A `gate.json` of a code gate with these rows, each as little or as much of a row as the test needs. */
+export function gateText(rows: readonly object[], state: GateState = 'ledger'): string {
+  return JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: '2026-12-10T16:55:00Z', state, rows })
+}
+
 /** The mod's store holding the digest of `text` as the `gate.json` the gate tool last wrote for the test branch, so a test can seed that file as the tool's own. */
 export async function keptGate(text: string): Promise<Record<string, unknown>> {
   return { [gateDigestsKey(ROOT)]: { version: 1, gates: [{ key: GATE_RECORD, branch: BRANCH, digest: await sha256(text) }] } }

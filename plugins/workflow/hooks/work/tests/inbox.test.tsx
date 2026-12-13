@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
-import { keptGate } from './gate-kit'
+import { gateText, keptGate } from './gate-kit'
 import { ask, manualKey, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
 
 const PLAN = [
@@ -30,15 +30,6 @@ const REVIEW = {
   verdict: 'failing',
   results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', text: 'decide whether the retry path needs a test' }],
 }
-const GATE = {
-  version: 1,
-  kind: 'code',
-  head: 'abc',
-  fingerprint: 'f',
-  at: '2026-12-10T16:55:00Z',
-  state: 'ledger',
-  rows: [{ id: 'F1', finding: 'GENERAL-4 unwrap in parse', disposition: 'needs-decision', verification: null }],
-}
 const WATCH = {
   pulls: [{ number: 12, branch: BRANCH, worktree: TREE }],
   handledThrough: 0,
@@ -47,7 +38,7 @@ const WATCH = {
 
 /** A host with a plan question, a watch draft, a manual review line and a gate the gate tool wrote; `files` adds to its files. */
 async function host(files: Record<string, string> = {}) {
-  const gate = JSON.stringify(GATE)
+  const gate = gateText([{ id: 'F1', finding: 'GENERAL-4 unwrap in parse', disposition: 'needs-decision', verification: null }])
 
   return {
     commands: NO_FORGE,

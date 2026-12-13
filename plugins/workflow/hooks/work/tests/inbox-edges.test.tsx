@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { cellsOf } from '../view/cells'
 import { slug } from '../view/inbox'
-import { keptGate } from './gate-kit'
+import { gateText, keptGate } from './gate-kit'
 import { fakeHost, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
 import { everyKind, stateHolds } from './inbox-cards-kit'
 import { ask, headings, markdown, openInbox, openItem, request, shownText, titles } from './inbox-kit'
@@ -136,7 +136,7 @@ test('what the previous version stored still reads: an unfolded item, and a draf
 
 /** The title and the Markdown of the open card of a gate row that waits for a decision on `finding`. */
 async function gateCardOf($: TestEngine, on: TestOn, finding: string) {
-  const text = JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: 'then', state: 'ledger', rows: [{ id: 'F1', finding, disposition: 'needs-decision', verification: null }] })
+  const text = gateText([{ id: 'F1', finding, disposition: 'needs-decision', verification: null }])
 
   fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/gate.json`]: text }, store: await keptGate(text) })
   await startSession($)

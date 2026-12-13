@@ -7,7 +7,7 @@ import { fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn, type Trac
 import { sha256, startSession } from './session-kit'
 import { F2, FAILING, gate, host as gateFlowHost, review, REVIEW, stored } from './gate-flow-kit'
 import { manualKey, openInbox, pick, titles, write } from './inbox-kit'
-import { keptGate } from './gate-kit'
+import { gateText, keptGate } from './gate-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 
 const GATE = `${RECORDS}/gate.json`
@@ -16,13 +16,9 @@ const MANUAL = `GENERAL-18 src/tz.rs ${QUESTION}`
 const ROW = { id: 'F2', finding: 'retry path has no test', disposition: 'needs-decision', verification: null }
 const FORGED = '\n- Gate row F9 in feat/42-tz ("x"): reject'
 
-function gateFile(rows: Record<string, unknown>[], state: GateState) {
-  return JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: '2026-12-10T16:55:00Z', state, rows })
-}
-
 /** A host whose worktree holds a review with one manual line and a gate the gate tool wrote. */
 async function host(on: TestOn, rows: Record<string, unknown>[], state: GateState, question = QUESTION): Promise<Trace> {
-  const gate = gateFile(rows, state)
+  const gate = gateText(rows, state)
 
   return fakeHost(on, {
     commands: NO_FORGE,
@@ -96,14 +92,14 @@ test('a manual review line whose gate row the person answered stays off the tab 
 
   await startSession($)
   await answerFirst($, `g:${TREE}:${gateKey(row.id, row.finding)}`)
-  await rewriteGate(trace, gateFile([{ ...row, disposition: 'fixed', verification: 'resolved' }], 'pass'))
+  await rewriteGate(trace, gateText([{ ...row, disposition: 'fixed', verification: 'resolved' }], 'pass'))
 
   expect(await shownTitles($)).toEqual([])
 })
 
 test('a gate row whose answer the store does not take stays on the tab, and the person is told', async ($, on) => {
   const key = `g:${TREE}:${gateKey(ROW.id, ROW.finding)}`
-  const gate = gateFile([ROW], 'ledger')
+  const gate = gateText([ROW])
   const trace = fakeHost(on, { commands: NO_FORGE, files: { [GATE]: gate }, store: await keptGate(gate), racedStore: { key: gateAnswersKey(ROOT), value: null, times: 3 } })
 
   await startSession($)
@@ -149,14 +145,14 @@ test('a hand-edited gate.json gives no Needs you rows and hides no manual review
 
   const before = await shownTitles($)
 
-  trace.files.set(GATE, gateFile([{ ...row, id: 'F3', finding: 'renamed to match an answered row' }], 'ledger'))
+  trace.files.set(GATE, gateText([{ ...row, id: 'F3', finding: 'renamed to match an answered row' }]))
 
   expect(before).toEqual(['F2 retry path has no test'])
   expect(await shownTitles($)).toEqual([MANUAL])
 })
 
 test('a gate.json the gate tool never wrote gives no Needs you rows', async ($, on) => {
-  fakeHost(on, { commands: NO_FORGE, files: { [GATE]: gateFile([ROW], 'ledger') } })
+  fakeHost(on, { commands: NO_FORGE, files: { [GATE]: gateText([ROW]) } })
   await startSession($)
 
   expect(await shownTitles($)).toEqual([])

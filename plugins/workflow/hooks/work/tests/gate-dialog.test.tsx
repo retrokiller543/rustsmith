@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { gateAnswersKey } from '../decisions'
 import { gateDigestsKey } from '../gate/digest'
 import { host as gateFlowHost, gate, stored } from './gate-flow-kit'
-import { keptGate } from './gate-kit'
+import { gateText, keptGate } from './gate-kit'
 import { RECORDS } from './remembered-kit'
 import { sha256, startSession } from './session-kit'
 import { BRANCH, fakeHost, NO_FORGE, ROOT, TREE } from './fixtures'
@@ -13,13 +13,9 @@ const GATE = `${RECORDS}/gate.json`
 const ROW = { id: 'F2', finding: 'retry path has no test', disposition: 'needs-decision', verification: null }
 const ASKED = 'Gate row F2 in feat/42-tz ("retry path has no test"): fix, defer or reject?'
 
-function gateText(finding: string): string {
-  return JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: '2026-12-10T16:55:00Z', state: 'ledger', rows: [{ ...ROW, finding }] })
-}
-
 /** A session whose gate holds one row waiting on the person; the dialog answers what `answered` says. */
 async function open($: TestEngine, on: TestOn, answered: Record<string, unknown>, extra: Record<string, unknown> = {}) {
-  const text = gateText(ROW.finding)
+  const text = gateText([ROW])
   const trace = gateFlowHost(on, { [GATE]: text }, { store: await keptGate(text), ...extra })
 
   on('tool.run', { tool: 'AskUserQuestion' }, () => ({ result: answered }))
@@ -139,8 +135,8 @@ const IN_LIB: Record<string, Reply> = { 'git worktree list --porcelain': { stdou
 
 /** Two repositories, each with a worktree on the same branch and a gate row F2 on the findings given. */
 async function twoRepos($: TestEngine, on: TestOn, appFinding: string, libFinding: string, answered: Record<string, unknown>): Promise<Trace> {
-  const app = gateText(appFinding)
-  const lib = gateText(libFinding)
+  const app = gateText([{ ...ROW, finding: appFinding }])
+  const lib = gateText([{ ...ROW, finding: libFinding }])
   const trace = fakeHost(on, {
     cwd: PARENT,
     engineRepo: null,

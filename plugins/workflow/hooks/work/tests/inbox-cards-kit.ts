@@ -4,6 +4,7 @@ import { consentsKey } from '../items/consent'
 import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
 import { BRANCH, fakeHost, lines, REQUEST, ROOT, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { gateText } from './gate-kit'
 import { ask, type InboxSize, manualKey, openInbox, request } from './inbox-kit'
 import { DRAFT, GIT, PLAN, planItem, readyKey, SLUG } from './items-kit'
 import { sha256, startSession } from './session-kit'
@@ -25,14 +26,10 @@ export const CONSENT_KEY = `c:${ROOT}:give-up:plan:${OLD}:then`
 export const HANDOFF_KEY = `h:plan:${OLD}:then`
 export const HELD_KEY = 'a:12:reply:rename it'
 
-function gateOf(state: string, rows: readonly object[]): string {
-  return JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: '2026-12-10T16:55:00Z', state, rows })
-}
-
 /** A host on which one item of every kind waits: a question asked in the session is added by `everyKind`. */
 async function everyKindHost(): Promise<Host> {
-  const open = gateOf('ledger', TREE_ROWS)
-  const blocked = gateOf('blocked', REPO_ROWS)
+  const open = gateText(TREE_ROWS)
+  const blocked = gateText(REPO_ROWS, 'blocked')
   const review = { version: 1, head: 'abc', fingerprint: 'f', at: '2026-12-10T16:40:00Z', scope: 'working tree', verdict: 'failing', results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', line: 7, text: FINDING }] }
   const pending = [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }]
   const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
