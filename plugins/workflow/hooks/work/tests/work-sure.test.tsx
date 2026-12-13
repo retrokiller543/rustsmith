@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { ActItem } from '../items/model'
-import { NO_FORGE, REQUEST } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE, REQUEST } from './fixtures'
 import { cellsOf } from '../view/cells'
 import { BOTTOM, FOLDER, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
-import { mountBand, runWork, texts } from './session-kit'
+import { mountBand, openSidebar, runWork, startSession, texts } from './session-kit'
 import { forgeOf, openWork, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
 
 const BUILT: ActItem = { kind: 'act', session: 's1', goal: 'ship the core', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: null }
@@ -73,4 +73,15 @@ test('a long row of a branch in an unfolded run keeps its lead, and nothing is d
   expect(drawn.some(text => text.startsWith('   ├─ #12 '))).toBe(true)
   expect(drawn.some(text => text.startsWith('   └─ #13 '))).toBe(true)
   expect(drawn.filter(text => /^[ ├└]/.test(text) && cellsOf(text) > 24)).toEqual([])
+})
+
+test('without registered work the tab draws only its checkouts and the forge line', async ($, on) => {
+  fakeHost(on, { commands: NO_FORGE })
+  await startSession($)
+
+  const ui = await openSidebar($)
+  const drawn = await texts(ui)
+
+  await ui.unmount()
+  expect(drawn).toEqual([`OTHER CHECKOUTS · 2 ${'─'.repeat(40)}`, 'main', '← here', BRANCH, '← here', 'no origin remote'])
 })

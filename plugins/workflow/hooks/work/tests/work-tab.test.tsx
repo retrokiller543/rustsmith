@@ -46,13 +46,13 @@ test('the newest item that is not merged is a card with its stages, progress and
   expect(await texts(await openWork($, 60))).toContain('└─ fix/typo')
 })
 
-test('a stage that rests on a CI or threads nobody read is drawn with a question mark, never as green', async ($, on) => {
-  await startWork($, on, [BUILT_ACT], [pull({ checks: [] })])
+test('a stage that rests on threads nobody read is drawn with a question mark, never as green', async ($, on) => {
+  await startWork($, on, [BUILT_ACT], [pull()])
 
   const ui = await openWork($, 60)
   const drawn = await texts(ui)
 
-  expect(drawn).toEqual(expect.arrayContaining([' GREEN ? ', '●Green ?', 'no CI result', 'threads ?', 'green so far, some facts not read']))
+  expect(drawn).toEqual(expect.arrayContaining([' GREEN ? ', '●Green ?', 'CI ✓', 'threads ?', 'green so far, some facts not read']))
   expect((await ui.find({ type: 'Text', text: ' GREEN ? ' }))?.props.color).toBe('warning')
   await ui.unmount()
 })
@@ -160,7 +160,7 @@ test('several branches built with closed pull requests say how many were closed'
 
   const drawn = await drawnAt($, 60)
 
-  expect(drawn.some(text => text.includes('closed without merging'))).toBe(true)
+  expect(drawn).toContain('built, 2 pull requests closed without merging')
   expect(drawn).not.toContain('built, no pull request yet')
 })
 
@@ -175,10 +175,10 @@ test('an item reached after the branches are used up is not drawn as green when 
   expect(failed).not.toContain('green, not handed off yet')
 })
 
-test('an item reached after the branches are used up says its facts were not read when its CI was not', async ($, on) => {
+test('an item reached after the branches are used up says its facts were not read when its threads were not', async ($, on) => {
   const many = planItem({ slug: 'many', stacks: [{ name: 'Stack 1', base: 'main', branches: Array.from({ length: 60 }, (_, at) => ({ name: `feat/${at}`, tasks: [], worktree: null, pull: null })) }] })
 
-  await startWork($, on, [BUILT_ACT, many], [pull({ checks: [] })])
+  await startWork($, on, [BUILT_ACT, many], [pull()])
 
   const unread = await drawnAt($, 60)
 
