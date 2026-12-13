@@ -397,3 +397,4 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T7: from the review of branch 4, a last seat that cannot be read is told in a toast (`seats.ts`).
 - T6: a fix over 20 lines or 4,000 characters in a `review.json` is marked `isFixLong`, and the card says
   so. The file stays at version 2, and `skills/review/references/records.md` describes `fix`.
+- T7: a gate row opens like a finding, and one finding or gate row of the tab is open at a time.
