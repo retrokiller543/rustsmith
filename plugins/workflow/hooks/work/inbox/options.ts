@@ -19,26 +19,47 @@ function stringOf(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/** One option from a bare label or an object; `recommended` and `isRecommended` both say it is recommended. A label too long for one line is cut and goes whole to the start of the detail. */
+/** One option from a bare label or an object; `recommended` and `isRecommended` both say it is recommended. The label is whole here: a long one is cut by `readOptions`. */
 function readOption(raw: unknown): Option | null {
   const { label, detail, recommended, isRecommended } = (typeof raw === 'object' && raw !== null ? raw : { label: raw }) as Record<string, unknown>
   const whole = oneLine(stringOf(label))
-  const rest = stringOf(detail)
 
-  if (whole === '') return null
+  return whole === '' ? null : { label: whole, detail: stringOf(detail), isRecommended: recommended === true || isRecommended === true }
+}
 
-  const isCut = whole.length > MAX_LABEL
+/** A label of at most 60 characters, cut with `…` and numbered when another label already has it; whole labels are kept as they are. */
+function fit(whole: string, taken: ReadonlySet<string>): string {
+  if (whole.length <= MAX_LABEL) return whole
 
-  return {
-    label: isCut ? `${whole.slice(0, MAX_LABEL - 1)}…` : whole,
-    detail: isCut ? [whole, rest].filter(part => part !== '').join('\n\n') : rest,
-    isRecommended: recommended === true || isRecommended === true,
+  for (let number = 1; ; number += 1) {
+    const tail = number === 1 ? '…' : `… ${number}`
+    const label = `${whole.slice(0, MAX_LABEL - tail.length)}${tail}`
+
+    if (!taken.has(label)) return label
   }
 }
 
-/** Reads the options a tool or a stored question holds: strings and `{ label, detail?, recommended? }`; keeps four, in order, and only the first recommendation. */
+/** Reads the options a tool or a stored question holds: strings and `{ label, detail?, recommended? }`; keeps four, in order, drops a repeat of an earlier label, and keeps only the first recommendation. */
 export function readOptions(raw: unknown): Option[] {
-  const read = Array.isArray(raw) ? raw.flatMap((one: unknown) => readOption(one) ?? []).slice(0, MAX_OPTIONS) : []
+  const wholes = new Set<string>()
+  const labels = new Set<string>()
+  const read: Option[] = []
+
+  for (const one of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const option = readOption(one)
+
+    if (option === null || wholes.has(option.label) || read.length === MAX_OPTIONS) continue
+
+    wholes.add(option.label)
+
+    const label = fit(option.label, labels)
+
+    if (labels.has(label)) continue
+
+    labels.add(label)
+    read.push({ ...option, label, detail: label === option.label ? option.detail : [option.label, option.detail].filter(part => part !== '').join('\n\n') })
+  }
+
   const first = read.findIndex(option => option.isRecommended)
 
   return read.map((option, index) => ({ ...option, isRecommended: index === first }))

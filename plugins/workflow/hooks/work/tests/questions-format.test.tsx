@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { readOptions } from '../inbox/options'
-import { readEntries } from '../inbox/store'
+import { formatQuestion, readEntries } from '../inbox/store'
 import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, titles } from './inbox-kit'
@@ -180,4 +180,30 @@ test('pressing options of a multiple choice toggles them, and the answer joins t
   await ui.press({ key: 'send' })
   expect(trace.prompts.flat().join('\n')).toContain('- Q1 ("Which flags?"): --tz, --utc')
   await ui.unmount()
+})
+
+for (const breakChar of ['\r', '\u2028', '\u2029', '\n']) {
+  test(`a line break ${JSON.stringify(breakChar)} in a context or a detail keeps every field of the question`, () => {
+    const options = readOptions([{ label: 'a', detail: `one${breakChar}two`, recommended: true }, 'b'])
+    const question = { id: 'Q1', text: 'Which?', context: `one${breakChar}two`, worktree: TREE, options, answer: 'choice' as const, askedAt: 0 }
+    const file = ['## Open questions', '', formatQuestion(question), ''].join('\n')
+    const [entry] = readEntries(file, TREE, QUESTIONS)
+
+    expect(entry?.question.text).toBe('Which?')
+    expect(entry?.question.context).toBe(`one${breakChar}two`)
+    expect(entry?.question.options).toEqual(options)
+    expect(entry?.question.options[0]?.isRecommended).toBe(true)
+  })
+}
+
+test('long labels with the same start stay distinct, and a repeated label is dropped', () => {
+  const start = 'y'.repeat(70)
+  const options = readOptions([`${start}1`, `${start}2`, 'same', 'same', `${start}1`])
+  const labels = options.map(option => option.label)
+
+  expect(new Set(labels).size).toBe(labels.length)
+  expect(labels).toHaveLength(3)
+  expect(labels.every(label => label.length <= 60)).toBe(true)
+  expect(options[0]?.detail).toBe(`${start}1`)
+  expect(readOptions(options)).toEqual(options)
 })

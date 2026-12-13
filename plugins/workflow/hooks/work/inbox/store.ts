@@ -16,7 +16,8 @@ const HEAD = /^- \*\*Q(\d+)\*\* \(asked (\d{4}-\d{2}-\d{2})\): (.*)$/
 const FIELD = /^(Options|Details|Recommended|Answer|Context|Answered|Closed): ?(.*)$/
 const MARKDOWN = /[\\`*_[\]<>#|·]/g
 const ESCAPED = /\\([\\`*_[\]<>#|·])/g
-const ESCAPED_BLOCK = /\\([\\`*_[\]<>#|·n])/g
+const ESCAPED_BLOCK = /\\([\\`*_[\]<>#|·nrlp])/g
+const BREAKS: Record<string, string> = { n: '\n', r: '\r', l: '\u2028', p: '\u2029' }
 
 /** One bullet of a questions file as read back. */
 type Entry = { n: number; question: Question; isSettled: boolean }
@@ -34,6 +35,7 @@ export const QUESTIONS_FILE = 'questions.md'
 function questionsPath(checkout: Checkout): string | null {
   return checkout.branch === null ? null : `${recordsDir(checkout.path, checkout.branch)}/${QUESTIONS_FILE}`
 }
+const LETTER_OF: Record<string, string> = Object.fromEntries(Object.entries(BREAKS).map(([letter, char]) => [char, letter]))
 
 /** A field on one line with its markdown characters backslash-escaped, so it reads back as written and cannot pass for the file's structure. */
 function escapeField(text: string): string {
@@ -44,13 +46,13 @@ function unescapeField(text: string): string {
   return text.replace(ESCAPED, '$1')
 }
 
-/** Markdown on one line of the file: escaped like a field, with each line break written `\n`, which no escaped text holds since a backslash is written `\\`. */
+/** Markdown on one line of the file: escaped like a field, with each line break written `\n` (and a lone carriage return, U+2028 and U+2029 `\r`, `\l`, `\p`), which no escaped text holds since a backslash is written `\\`. */
 function escapeBlock(text: string): string {
-  return text.trim().replace(MARKDOWN, '\\$&').replace(/\r?\n/g, '\\n')
+  return text.trim().replace(MARKDOWN, '\\$&').replace(/\r\n/g, '\n').replace(/[\n\r\u2028\u2029]/g, char => `\\${LETTER_OF[char]}`)
 }
 
 function unescapeBlock(text: string): string {
-  return text.replace(ESCAPED_BLOCK, (_, char: string) => (char === 'n' ? '\n' : char))
+  return text.replace(ESCAPED_BLOCK, (_, char: string) => (BREAKS[char] ?? char))
 }
 
 /** The parts of a line of `·`-separated texts: a bare `·` separates, an escaped one belongs to its text, and each part gives back the space around the separator. */
