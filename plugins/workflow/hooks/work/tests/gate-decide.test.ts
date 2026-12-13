@@ -144,3 +144,39 @@ test("the person's note is the reason when the agent gives none, whatever they c
 
   expect(step).toMatchObject({ ok: true, ledger: { rows: [{ id: 'F1' }, { id: 'F2', disposition: 'deferred', reason: 'tracked in #50' }] } })
 })
+
+test('decide never sets open, which a row only starts as', () => {
+  expect(decide(ledger('ledger', openRows()), { row: 'F1', disposition: 'open', reason: '' }, unanswered)).toMatchObject({
+    ok: false,
+    reason: expect.stringContaining('Unknown disposition "open"'),
+  })
+})
+
+test('fixing accepts open rows', () => {
+  const rows = [row({ id: 'F1', disposition: 'open' })]
+
+  expect(startFixing(ledger('ledger', rows))).toEqual({ ok: true, ledger: ledger('fixing', rows) })
+})
+
+test('close with an open row is refused before verify, naming it', () => {
+  const rows = [row({ id: 'F1', disposition: 'fixed', verification: 'resolved' }), row({ id: 'F2', disposition: 'open' })]
+
+  expect(closeLedger(ledger('fixing', rows))).toMatchObject({ ok: false, reason: expect.stringContaining('Still open: F2.') })
+  expect(closeLedger(ledger('ledger', rows))).toMatchObject({ ok: false })
+})
+
+test('an open row the verifying review still found blocks the gate', () => {
+  const rows = [row({ id: 'F2', disposition: 'open', verification: 'not-addressed' })]
+
+  expect(closeLedger(ledger('verifying', rows))).toEqual({ ok: true, ledger: ledger('blocked', rows) })
+})
+
+test('a gate with no rows passes when it is opened and then closed', () => {
+  expect(closeLedger(ledger('ledger', []))).toEqual({ ok: true, ledger: ledger('pass', []) })
+})
+
+test('an old row that starts as fixed still closes once verified', () => {
+  const rows = [row({ id: 'F1', disposition: 'fixed', verification: 'resolved' })]
+
+  expect(closeLedger(ledger('verifying', rows))).toEqual({ ok: true, ledger: ledger('pass', rows) })
+})

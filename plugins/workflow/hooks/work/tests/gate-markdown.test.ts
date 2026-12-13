@@ -6,7 +6,7 @@ import type { GateRow } from '../records'
 import { row } from './gate-kit'
 
 const gate = (overrides: Partial<GateFile>): GateFile => ({
-  version: 1,
+  version: 2,
   kind: 'code',
   branch: 'feat/42-tz',
   head: 'abc1234def',
@@ -72,6 +72,19 @@ test('the summary gives the state, the counts, the path and each row', () => {
   expect(lines[1]).toBe('- F1 resolved GENERAL-2 src/tz.rs:88 a | b')
   expect(lines[2]).toBe('- F2 deferred GENERAL-18 src/tz.rs retry untested')
   expect(lines).toHaveLength(3)
+})
+
+test('open rows are counted first and apart from the fixed ones', () => {
+  const rows: GateRow[] = [
+    row({ id: 'F1', finding: 'GENERAL-2 src/tz.rs:88 a', disposition: 'open' }),
+    row({ id: 'F2', finding: 'GENERAL-18 src/tz.rs retry untested', disposition: 'open' }),
+    row({ id: 'F3', finding: 'GENERAL-7 src/tz.rs:12 b', disposition: 'fixed', verification: 'resolved' }),
+  ]
+  const lines = ledgerSummary(gate({ rows }), '/t/review-findings.md').split('\n')
+
+  expect(lines[0]).toBe('Gate fixing: open 2 · fixed 1. Ledger: /t/review-findings.md')
+  expect(lines[1]).toBe('- F1 open GENERAL-2 src/tz.rs:88 a')
+  expect(renderLedger(gate({ rows })).endsWith('open 2 · fixed 1\n')).toBe(true)
 })
 
 test('the summary of a gate without rows says there are no findings', () => {

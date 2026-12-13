@@ -15,10 +15,11 @@ const result = (overrides: Partial<ReviewResult>): ReviewResult => ({
   ...overrides,
 })
 
-test('a review keeps every result that did not pass, in order', () => {
+test('a review keeps every result that neither passed nor does not apply, in order', () => {
   const results = [
     result({ id: 'GENERAL-2', status: 'fail', file: 'src/tz.rs', line: 88, text: 'error discarded' }),
     result({ id: 'GENERAL-13', status: 'pass' }),
+    result({ id: 'GENERAL-14', status: 'not-applicable' }),
     result({ id: 'GENERAL-18', status: 'manual', file: 'src/tz.rs', text: 'retry untested' }),
     result({ id: 'P5', status: 'not-checked', text: 'reviewer not installed' }),
   ]
@@ -36,6 +37,7 @@ test('a code ledger opens one row per finding, numbered in order', () => {
   const findings = findingsOf([
     result({ id: 'GENERAL-2', status: 'fail', file: 'src/tz.rs', line: 88, text: 'error discarded' }),
     result({ id: 'GENERAL-13', status: 'pass' }),
+    result({ id: 'GENERAL-14', status: 'not-applicable' }),
     result({ id: 'GENERAL-18', status: 'manual', file: 'src/tz.rs', text: 'retry untested' }),
     result({ id: 'P5', status: 'not-checked', text: 'reviewer not installed' }),
   ])
@@ -54,7 +56,7 @@ test('a code ledger opens one row per finding, numbered in order', () => {
         line: 88,
         status: 'fail',
         finding: 'GENERAL-2 src/tz.rs:88 error discarded',
-        disposition: 'fixed',
+        disposition: 'open',
         reason: '',
         verification: null,
       },
@@ -84,7 +86,7 @@ test('a code ledger opens one row per finding, numbered in order', () => {
   })
 })
 
-test('a plan ledger incorporates a failed finding that has no rule', () => {
+test('a plan ledger opens a failed finding that has no rule', () => {
   const findings = [finding({ status: 'fail', text: 'T3 has no done-when' })]
 
   const ledger = openLedger('plan', null, findings)
@@ -97,7 +99,7 @@ test('a plan ledger incorporates a failed finding that has no rule', () => {
       line: null,
       status: 'fail',
       finding: 'T3 has no done-when',
-      disposition: 'incorporated',
+      disposition: 'open',
       reason: '',
       verification: null,
     },

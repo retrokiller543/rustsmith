@@ -1,7 +1,7 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
 import type { ResultStatus, ReviewResult } from '../records'
-import { readResult, STATUSES } from '../records'
+import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
 
 /** How a verification tool fared: it ran, it could not run, or the project has none. */
 export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
@@ -14,7 +14,7 @@ export type Report = { results: ReviewResult[]; tools: ToolRun[]; worktree: stri
 
 /** `review.json` as the mod writes it. */
 export type ReviewFile = {
-  version: 1
+  version: typeof RECORD_VERSION
   branch: string | null
   head: string
   fingerprint: string
@@ -39,7 +39,7 @@ export const REPORT_SCHEMA = {
         type: 'object',
         properties: {
           id: { type: 'string', description: 'Rule ID (GENERAL-2, RUST-8, P3), a labelled rule, or tool:<name> lint id' },
-          status: { type: 'string', enum: [...STATUSES] },
+          status: { type: 'string', enum: [...STATUSES], description: 'not-applicable: the rule has nothing to check in this change' },
           file: { type: 'string' },
           line: { type: 'integer' },
           summary: {
@@ -137,7 +137,7 @@ export function mergeReview(previous: ReviewFile | null, report: Report, state: 
   const tools = [...(base?.tools ?? []).filter(tool => !reportedTools.has(tool.name)), ...report.tools]
 
   return {
-    version: 1,
+    version: RECORD_VERSION,
     ...state,
     scope: report.scope ?? base?.scope ?? DEFAULT_SCOPE,
     verdict: verdictOf(results, tools, decisions),
@@ -149,12 +149,12 @@ export function mergeReview(previous: ReviewFile | null, report: Report, state: 
 export function readReviewFile(raw: unknown): ReviewFile | null {
   const file = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null
 
-  if (file === null || file.version !== 1 || typeof file.head !== 'string' || typeof file.fingerprint !== 'string') return null
+  if (file === null || !isReadableVersion(file.version) || typeof file.head !== 'string' || typeof file.fingerprint !== 'string') return null
 
   const report = readReport({ findings: file.results, tools: file.tools }, '')
 
   return {
-    version: 1,
+    version: RECORD_VERSION,
     branch: typeof file.branch === 'string' ? file.branch : null,
     head: file.head,
     fingerprint: file.fingerprint,

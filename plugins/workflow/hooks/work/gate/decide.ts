@@ -1,6 +1,6 @@
 import { type GateReply, YOLO_ANSWER } from '../decisions'
-import { DISPOSITIONS, type GateRow } from '../records'
-import { closedRefusal, missingRow, type GateStep, type Ledger } from './model'
+import type { GateRow } from '../records'
+import { closedRefusal, DECIDABLE, isPutAside, missingRow, type GateStep, type Ledger } from './model'
 
 /** The disposition, row and reason the agent gives in one `decide` call. */
 export type Choice = { row: string; disposition: string; reason: string }
@@ -21,7 +21,7 @@ function reasonFor(given: string, answer: GateReply | null): string {
 export function decide(ledger: Ledger, choice: Choice, answerOf: AnswerOf): GateStep {
   const closed = closedRefusal(ledger.state)
   const target = ledger.rows.find(candidate => candidate.id === choice.row)
-  const disposition = DISPOSITIONS.find(candidate => candidate === choice.disposition)
+  const disposition = DECIDABLE.find(candidate => candidate === choice.disposition)
   const answer = target === undefined ? null : answerOf(target)
   const reason = reasonFor(choice.reason, answer)
 
@@ -32,7 +32,7 @@ export function decide(ledger: Ledger, choice: Choice, answerOf: AnswerOf): Gate
   if (disposition === undefined) {
     return {
       ok: false,
-      reason: `Unknown disposition "${choice.disposition}"; use one of ${DISPOSITIONS.join(', ')}.`,
+      reason: `Unknown disposition "${choice.disposition}"; use one of ${DECIDABLE.join(', ')}.`,
     }
   }
 
@@ -77,18 +77,23 @@ export function startFixing(ledger: Ledger): GateStep {
   return { ok: true, ledger: { ...ledger, state: 'fixing' } }
 }
 
-/** Closes a ledger as pass or blocked, once its rows are settled. */
+/** Closes a ledger as pass or blocked, once its rows are settled; refused before verify while a row is still open, and blocked after it. A ledger without rows closes as pass. */
 export function closeLedger(ledger: Ledger): GateStep {
   const closed = closedRefusal(ledger.state)
   const settled = ledger.rows.every(
     row =>
-      row.disposition === 'deferred' ||
-      row.disposition === 'rejected' ||
+      isPutAside(row) ||
       ((row.disposition === 'fixed' || row.disposition === 'incorporated') && row.verification === 'resolved'),
   )
-  const state = ledger.state === 'verifying' && settled ? 'pass' : 'blocked'
+  const open = ledger.rows.filter(row => row.disposition === 'open').map(row => row.id)
+  const isClear = ledger.rows.length === 0 && (ledger.state === 'ledger' || ledger.state === 'fixing')
+  const state = (ledger.state === 'verifying' && settled) || isClear ? 'pass' : 'blocked'
 
   if (closed !== null) return { ok: false, reason: closed }
+
+  if (open.length > 0 && ledger.state !== 'verifying') {
+    return { ok: false, reason: `Still open: ${open.join(', ')}. Fix each and call verify, or decide it as deferred or rejected, before close.` }
+  }
 
   return { ok: true, ledger: { ...ledger, state } }
 }

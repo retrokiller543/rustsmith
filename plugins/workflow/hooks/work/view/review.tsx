@@ -7,6 +7,7 @@ import { type Elements, type Tone, ageOf, baseName, briefOf, reviewSummary, uniq
 const STATUS_LOOK: Record<ResultStatus, { mark: string; tone: Tone | undefined }> = {
   fail: { mark: '✗', tone: 'error' },
   manual: { mark: '?', tone: 'warning' },
+  'not-applicable': { mark: '·', tone: undefined },
   'not-checked': { mark: '–', tone: 'warning' },
   pass: { mark: '✓', tone: 'success' },
 }
@@ -70,7 +71,11 @@ function resultRow(elements: Elements, { item: result, key }: Keyed<ReviewResult
 }
 
 function isOpenRow(row: GateRow): boolean {
-  return row.disposition === 'needs-decision' || (row.verification !== null && OPEN_VERIFICATION.has(row.verification))
+  return (
+    row.disposition === 'open' ||
+    row.disposition === 'needs-decision' ||
+    (row.verification !== null && OPEN_VERIFICATION.has(row.verification))
+  )
 }
 
 function gateRow(elements: Elements, { item: row, key }: Keyed<GateRow>, expanded: readonly string[], toggle: Toggle) {
