@@ -5,6 +5,7 @@ import { cellsOf } from '../view/cells'
 import { card, chip, choiceButtons, codeBlock, fileLink, progressBar, pullLink, sectionRule, splitBar } from '../view/card'
 import type { Elements } from '../view/shared'
 import { drawingPane } from './drawing-kit'
+import { texts } from './session-kit'
 import { OPTIONS, onPressOf } from './view-card-kit'
 
 const WIDTHS = [48, 24]
@@ -92,7 +93,7 @@ test('pressing a choice hands its option to the callback', async ($, on) => {
 })
 
 test('progress, code and links draw the engine elements, and a link without a usable target is plain text', async ($, on) => {
-    const pane = drawingPane($, on)
+  const pane = drawingPane($, on)
   const long = `https://example.com/${'a'.repeat(2100)}`
   const ui = await pane.draw(48, elements => (
     <elements.Box flexDirection="column">
@@ -109,13 +110,13 @@ test('progress, code and links draw the engine elements, and a link without a us
   ))
   const codes = await ui.findAll({ type: 'Code' })
   const hrefs = (await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])
-  const plain = (await ui.findAll({ type: 'Text' })).map(text => text.text)
+  const drawn = await texts(ui)
 
   expect(await ui.find({ type: 'Text', text: '3/10' })).toBeDefined()
   expect(codes.map(code => code.props.format)).toEqual(['diff', undefined])
   expect(codes[1]?.props.startLine).toBe(40)
   expect(hrefs).toEqual([['io.rs:41', 'file:///work/my%20tree/io.rs'], ['#55', 'https://github.com/acme/app/pull/55']])
-  expect(plain.slice(-4)).toEqual(['src/io.rs:7', 'nowhere', '#56', '#57'])
+  expect(drawn.slice(-4)).toEqual(['src/io.rs:7', 'nowhere', '#56', '#57'])
   await ui.unmount()
 })
 
@@ -132,26 +133,34 @@ test('characters that draw as nothing in agent text are spelled out, and the opt
   const pane = drawingPane($, on)
   const options = [{ label: 'a\u202Eb', detail: 'c\u202Ed', isRecommended: false }]
   const picks: string[] = []
+  let choices: unknown
   const ui = await pane.draw(48, elements => (
     <elements.Box flexDirection="column">
-      {choiceButtons(elements, { id: 'r', options, picked: ['a\u202Eb'], isFocused: true, columns: 48 }, option => picks.push(option.label))}
-      {chip(elements, 'G\u200BATE', 'error')}
+      {(choices = choiceButtons(elements, { id: 'r', options, picked: ['a\u202Eb'], isFocused: true, columns: 48 }, option => picks.push(option.label)))}
+      {chip(elements, 'G\u200BA\u{10EEEE}TE', 'error')}
       {sectionRule(elements, 'P\u202Ea', 20)}
       {fileLink(elements, { label: 'x\u202Ey', target: '/x' })}
+      {pullLink(elements, { label: '#5\u{10EEEE}', target: null })}
       {codeBlock(elements, { source: 'a\u001Bb\u202Ec', path: 'p\u001B.rs', startLine: 1, isDiff: false })}
       {codeBlock(elements, { source: '@@ -1 +1 @@\n-a\u001B\n+b', path: 'p\u202E.rs', startLine: 1, isDiff: true })}
       {progressBar(elements, 'T\u001Bt', 1, 2)}
     </elements.Box>
   ))
-  const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
+  const drawn = await texts(ui)
 
-  expect(texts).toContain('1 a⟨U+202E⟩b: c⟨U+202E⟩d')
-  expect(texts).toContain(' G⟨U+200B⟩ATE ')
-  expect([...texts.find(text => text.startsWith('P⟨'))!]).toHaveLength(20)
+  expect(drawn).toContain('1 a⟨U+202E⟩b: c⟨U+202E⟩d')
+  expect(drawn).toContain(' G⟨U+200B⟩A⟨U+10EEEE⟩TE ')
+  expect(drawn).toContain('#5⟨U+10EEEE⟩')
+  expect([...drawn.find(text => text.startsWith('P⟨'))!]).toHaveLength(20)
   expect((await ui.find({ key: 'choice-r-0' }))?.props).toMatchObject({ label: 'a⟨U+202E⟩b', variant: 'primary' })
   expect((await ui.find({ type: 'Link' }))?.props.label).toBe('x⟨U+202E⟩y')
-  expect((await ui.findAll({ type: 'Code' })).map(code => code.props.source)).toEqual(['a⟨U+001B⟩b⟨U+202E⟩c', '@@ -1 +1 @@\n-a⟨U+001B⟩\n+b'])
-  expect(texts.some(text => text.includes('T⟨U+001B⟩t'))).toBe(true)
+  expect((await ui.findAll({ type: 'Code' })).map(code => [code.props.path, code.props.source])).toEqual([
+    ['p⟨U+001B⟩.rs', 'a⟨U+001B⟩b⟨U+202E⟩c'],
+    ['p⟨U+202E⟩.rs', '@@ -1 +1 @@\n-a⟨U+001B⟩\n+b'],
+  ])
+  expect(drawn.some(text => text.includes('T⟨U+001B⟩t'))).toBe(true)
+  onPressOf(choices, 'choice-r-0')?.()
+  expect(picks).toEqual(['a\u202Eb'])
   await ui.unmount()
 })
 
@@ -160,10 +169,10 @@ test('an option whose button does not fit is listed in full under the buttons', 
   const options = [{ label: 'Fix', detail: '', isRecommended: false }, { label: long, detail: '', isRecommended: false }]
   const pane = drawingPane($, on)
   const ui = await pane.draw(24, elements => choiceButtons(elements, { id: 'w', options, picked: [], isFocused: true, columns: 24 }, () => undefined))
-  const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
+  const drawn = await texts(ui)
 
-  expect(texts).toContain(`2 ${long}`)
-  expect(texts.some(text => text.startsWith('1 '))).toBe(false)
+  expect(drawn).toContain(`2 ${long}`)
+  expect(drawn.some(text => text.startsWith('1 '))).toBe(false)
   await ui.unmount()
 })
 
@@ -195,14 +204,14 @@ test('wide characters are measured in cells: a wide option is listed and a wide 
       {sectionRule(elements, '\u898B\u51FA\u3057\u898B\u51FA', 20)}
     </elements.Box>
   ))
-  const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
+  const drawn = await texts(ui)
 
-  expect(texts).toContain(`1 ${wide}`)
-  expect(cellsOf(texts.find(text => text.startsWith('\u898B\u51FA'))!)).toBe(20)
+  expect(drawn).toContain(`1 ${wide}`)
+  expect(cellsOf(drawn.find(text => text.startsWith('\u898B\u51FA'))!)).toBe(20)
   await ui.unmount()
 })
 
-test('figures that are no figures leave the pane drawn', async ($, on) => {
+test('figures that are no figures, a line number the engine does not take and a blank label leave the pane drawn', async ($, on) => {
   const pane = drawingPane($, on)
   const ui = await pane.draw(48, elements => (
     <elements.Box flexDirection="column">
@@ -210,13 +219,15 @@ test('figures that are no figures leave the pane drawn', async ($, on) => {
       {splitBar(elements, { ok: 1.5, error: -2, warning: Number.NaN }, 5.5)}
       {splitBar(elements, { ok: 0, error: 0, warning: 0 }, -3)}
       {codeBlock(elements, { source: 'x', path: 'a.rs', startLine: 0, isDiff: false })}
+      {codeBlock(elements, { source: 'x', path: 'a.rs', startLine: 1_000_000_001, isDiff: false })}
       {fileLink(elements, { label: '', target: '/a' })}
+      {fileLink(elements, { label: '  ', target: '/b' })}
       {sectionRule(elements, 'Plan', Number.NaN)}
     </elements.Box>
   ))
 
-  expect((await ui.find({ type: 'Code' }))?.props.startLine).toBe(1)
-  expect(await ui.find({ type: 'Link' })).toBeDefined()
+  expect((await ui.findAll({ type: 'Code' })).map(code => code.props.startLine)).toEqual([1, 1_000_000_000])
+  expect((await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])).toEqual([[undefined, 'file:///a'], [undefined, 'file:///b']])
   expect(await ui.find({ type: 'Progress' })).toBeDefined()
   await ui.unmount()
 })

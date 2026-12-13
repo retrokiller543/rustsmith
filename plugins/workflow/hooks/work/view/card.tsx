@@ -8,6 +8,7 @@ import { type Elements, type Tone } from './shared'
 const RULE = '─'
 const BAR = '━'
 const MAX_HREF = 2048
+const MAX_START_LINE = 1_000_000_000
 const BUTTON_CHROME = '[  ]'.length
 const URL_START = /^https?:\/\//i
 const BLANK_LABEL = '–'
@@ -92,9 +93,10 @@ export function choiceButtons({ Box, Text, Button }: Elements, { id, options, pi
 
 /** The engine's own progress bar. The label is never blank, and a value or maximum that is no number, or a maximum of zero or less, leaves the bar running without an end and without a figure. */
 export function progressBar({ Progress }: Elements, label: string, value: number, max: number) {
+  const shown = revealed(label).trim() || BLANK_LABEL
   const isKnown = Number.isFinite(value) && Number.isFinite(max) && max > 0
 
-  return isKnown ? <Progress label={revealed(label).trim() || BLANK_LABEL} value={value} max={max} valueText={`${value}/${max}`} /> : <Progress label={revealed(label).trim() || BLANK_LABEL} />
+  return isKnown ? <Progress label={shown} value={value} max={max} valueText={`${value}/${max}`} /> : <Progress label={shown} />
 }
 
 /** The widths of the parts of a bar `width` cells wide, in proportion to the counts: every state that has a count gets a cell, and the rest goes by the largest remainders. */
@@ -135,18 +137,18 @@ export function splitBar({ Box, Text }: Elements, split: Split, width: number) {
   )
 }
 
-/** Code with its lines numbered, or a diff drawn as hunks. */
+/** Code with its lines numbered, from the highest number the engine takes when `startLine` is past it, or a diff drawn as hunks. */
 export function codeBlock({ Code }: Elements, { source, path, startLine, isDiff }: CodeSource) {
   const shown = { source: revealed(source), path: revealed(path) }
 
-  return isDiff ? <Code {...shown} format="diff" /> : <Code {...shown} startLine={whole(startLine, 1)} />
+  return isDiff ? <Code {...shown} format="diff" /> : <Code {...shown} startLine={Math.min(MAX_START_LINE, whole(startLine, 1))} />
 }
 
-/** A link to `href` with the label; the label as plain text when `href` is null or longer than the engine takes. */
+/** A link to `href` with the label, or with its address when the label is blank; the label as plain text when `href` is null or longer than the engine takes. */
 function linkTo({ Link, Text }: Elements, { label }: LinkTarget, href: string | null) {
   const shown = revealed(label)
 
-  return href === null || href.length > MAX_HREF ? <Text>{shown}</Text> : <Link href={href} label={shown === '' ? undefined : shown} />
+  return href === null || href.length > MAX_HREF ? <Text>{shown}</Text> : <Link href={href} label={shown.trim() === '' ? undefined : shown} />
 }
 
 /** The `file://` address of an absolute path, each segment percent-encoded; null for another path, and for one that cannot be encoded, such as a lone surrogate. */

@@ -30,7 +30,7 @@ test('prismantis answering undefined or throwing gives the same Markdown element
 
 test('prismantis answering a tree gives that tree, asked with the surface, the text and the columns', async $ => {
   const { drawing, tree, withPrismantis, asked } = markdownKit($)
-  const drawn = await prepareTexts(withPrismantis(async args => (asked.push(args), tree)), drawing, [TEXT])
+  const drawn = await prepareTexts(withPrismantis(async () => tree), drawing, [TEXT])
 
   expect(drawn.get('q1')).toBe(tree)
   expect(asked).toEqual([{ surface: drawing.surface, text: 'a **b**', columns: 48 }])
@@ -42,7 +42,7 @@ test('what draws as nothing stays as it is stored, for prismantis as well as for
   const text = { id: 'q2', text: stored, columns: 24 }
   const plain = await prepareTexts(engine, drawing, [text])
 
-  await prepareTexts(withPrismantis(async args => (asked.push(args), undefined)), drawing, [text])
+  await prepareTexts(withPrismantis(async () => undefined), drawing, [text])
 
   expect(textOf(plain.get('q2'))).toBe(stored)
   expect(asked[0]?.text).toBe(stored)
@@ -57,7 +57,7 @@ test('a character the engine refuses is left out when the engine draws, so the p
     return <elements.Box>{drawn.get('q2')}</elements.Box>
   })
 
-  await prepareTexts(withPrismantis(async args => (asked.push(args), undefined)), drawing, [text])
+  await prepareTexts(withPrismantis(async () => undefined), drawing, [text])
 
   expect((await ui.find({ key: 'markdown-q2' }))?.props).toMatchObject({ text: 'a\tb\r\nc de' })
   expect(asked[0]?.text).toBe(text.text)
@@ -65,8 +65,8 @@ test('a character the engine refuses is left out when the engine draws, so the p
 })
 
 test('every text is kept under its id', async $ => {
-  const { engine, drawing } = markdownKit($)
+  const { engine, drawing, textOf } = markdownKit($)
   const drawn = await prepareTexts(engine, drawing, [TEXT, { id: 'q2', text: 'x', columns: 24 }])
 
-  expect([...drawn.keys()]).toEqual(['q1', 'q2'])
+  expect([...drawn].map(([id, element]) => [id, textOf(element)])).toEqual([['q1', 'a **b**'], ['q2', 'x']])
 })
