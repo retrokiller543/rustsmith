@@ -1,3 +1,5 @@
+import { columns, HEADING, inlineRuns, ITEM_MARK, splitLine, TABLE_LINE } from './exact-lines'
+import { isInlineKnown, withShownMarks } from './exact-marks'
 import { revealed } from './plan-text'
 import type { Elements } from './shared'
 
@@ -13,60 +15,27 @@ type OpenBlock = ExactBlock & { firstNumber: number | null; lastNumber: number |
 /** A fence's opening line: what stands before it, its run of backticks or tildes, and its info string. */
 type Fence = { prefix: string; run: string; info: string }
 
-/** A line as Markdown reads it: the quote and list markers it opens with, and what follows them. */
-type SplitLine = { prefix: string; content: string }
-
-/** A paragraph, item, heading or quoted line: the marks it opens with, those of them to be written out, and its inline Markdown. */
-type InlineRun = { lead: string; marks: string; text: string }
-
 const LINES = /[^\n]*\n|[^\n]+/g
 const BLANK = /^[ \t]*$/
-const CONTAINERS = /^[ \t]*(?:(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$))[ \t]*)*/
 const FENCE = /^(`{3,}(?=[^`]*$)|~{3,})(.*)$/
 const FENCE_END = /^([ \t>]*)(`{3,}|~{3,})[ \t]*$/
 const LANGUAGE = /^[\w+#.-]+/
-const HEADING = /^#{1,6}(?:[ \t]+|$)/
 const HEADING_END = /(?:^|[ \t])#+[ \t]*$/
 const TOP_ITEM = /^(?:[-*+]|\d{1,9}[.)])[ \t]/
 const TOP_NUMBER = /^ ?([1-9]\d{0,8})\.[ \t]+$/
 const QUOTED = /^[ \t]*>/
-const ITEM_MARK = /[^ \t>]/
 const INDENT = /^[ \t]*/
 const INDENTED = /^(?: {4}| {0,3}\t)/
 const MARKS_ONLY = /^[ \t>]*[-=*_+:|][-=*_+:| \t]*$/
 const BLOCK_START = /^(?:<|`{3}|~{3})/
 const RULE = /^-{3,}[ \t]*$/
-const TABLE_LINE = /^\|.*\|[ \t]*$/
 const TABLE_MARKS = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$/
-const ENTITY = /&#?[\p{L}\p{N}]+;/u
-const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g
-const MASK = '\0'
-const MASKS = /\0/g
-const LINK_MASK = '\x01'
-const LINK_MASKS = /\x01/g
-const LABEL_MARKS = /[[\]\x01]/g
-const LINK = /\[(?=\s*[^\s[\]])([^[\]]*)\]\(([^\s()<>\0]+)\)/g
-const UNKNOWN = /[`\\${}^\p{Co}]|<(?![\s\d=-]|$)|!\[|\[!|\]:|(?<=\S)~|~~|%%|==(?=\S)/u
-const URL_START = /(?:https?|ftp):\/\/|www\./i
-const URL_BREAK = /[\0[*]|%[\da-f]{2}/i
-const EDGE_UNDERSCORE = /(?<![\p{L}\p{N}_])_|_(?![\p{L}\p{N}_])/u
-const STARS = /\*+/g
-const TICKS = /`+/g
-const SPACE = /^\s?$/
-const EDGE = /^[\s\p{P}$+<=>^`|~\0\x01]?$/u
 const KNOWN_PREFIX = /^[ \t]*(?:(?:> {0,4})+|(?:- {1,4})+| ?\d+\. {1,4})?$/
-const TASK_BOX = /^\[[ xX]\](?=[ \t]|$)/
 const BLANK_START = /^(?:[ \t]*\n)+/
 
 /** A line as it is drawn, without its line break. */
 function shown(line: string): string {
   return revealed(line).replace(/\n$/, '')
-}
-
-function splitLine(line: string): SplitLine {
-  const prefix = CONTAINERS.exec(line)?.[0] ?? ''
-
-  return { prefix, content: line.slice(prefix.length) }
 }
 
 function fenceOf(line: string): Fence | null {
@@ -121,35 +90,6 @@ function pieceEnd(lines: readonly string[], start: number): number {
   return HEADING.test(shown(lines[start] ?? '')) ? start + 1 : runEnd(lines, start + 1, isWithin)
 }
 
-/** Whether a bare URL runs into a code span or a link, whose marks it swallows, holds an escape, which may be drawn decoded, or a star, which cannot be told from one that ends emphasis. */
-function hasUnclearUrl(masked: string): boolean {
-  return masked.replace(LINK, '[').split(/[\s<]/).some(word => URL_BREAK.test(word.slice(URL_START.exec(word)?.index ?? word.length)))
-}
-
-/** Whether a code span that holds `](` stands behind a bracket that is still open, as a renderer may end a link inside it. */
-function hasUnclearLabel(text: string): boolean {
-  const marks = text.replace(CODE_SPAN, span => (span.includes('](') ? LINK_MASK : MASK)).match(LABEL_MARKS) ?? []
-  let depth = 0
-
-  for (const mark of marks) {
-    if (mark === LINK_MASK && depth > 0) return true
-
-    if (mark !== LINK_MASK) depth = Math.max(0, depth + (mark === '[' ? 1 : -1))
-  }
-
-  return false
-}
-
-/** Whether a paragraph, heading or table cell holds only inline Markdown known to be drawn in full: text, code spans, links without a title, and stars, which `withStars` writes out. */
-function isInlineKnown(text: string): boolean {
-  const masked = text.replace(CODE_SPAN, MASK)
-  const unlinked = masked.replace(LINK, '$1')
-
-  if (ENTITY.test(text) || UNKNOWN.test(masked) || hasUnclearUrl(masked) || hasUnclearLabel(text)) return false
-
-  return !unlinked.includes('](') && !EDGE_UNDERSCORE.test(unlinked)
-}
-
 /** Whether the lines are a table with rows, none of which has more cells than the header, since those are dropped. */
 function isTableKnown(lines: readonly string[]): boolean {
   const cells = lines.map(line => line.trim().slice(1, -1).split('|'))
@@ -173,11 +113,6 @@ function isLineKnown(line: string): boolean {
   if (INDENTED.test(line) && QUOTED.test(line)) return false
 
   return KNOWN_PREFIX.test(prefix) && (!/\d/.test(prefix) || TOP_NUMBER.test(prefix))
-}
-
-/** How many columns a line's opening blanks and markers take, with a tab reaching to the next fourth one. */
-function columns(prefix: string): number {
-  return Array.from(prefix).reduce((column, char) => column + (char === '\t' ? 4 - (column % 4) : 1), 0)
 }
 
 function indentOf(line: string): number {
@@ -218,32 +153,6 @@ function isCodeLike(line: string, at: number, lines: readonly string[]): boolean
   const { content } = splitLine(above)
 
   return at > 0 && INDENTED.test(line) && (content === '' || HEADING.test(content) || QUOTED.test(above))
-}
-
-/** Lines as the paragraphs, items, headings and quoted lines whose inline Markdown is read on its own, which joined by line breaks are the lines. A line indented less than the item it goes on with is read alone, as renderers differ on where such an item ends. */
-function inlineRuns(lines: readonly string[]): InlineRun[] {
-  const runs: InlineRun[] = []
-  let margin = Number.POSITIVE_INFINITY
-
-  for (const line of lines) {
-    const { prefix, content } = splitLine(line)
-    const heading = HEADING.exec(content)?.[0] ?? ''
-    const width = columns(prefix)
-    const isPlain = prefix.trim() === '' && heading === ''
-    const last = runs.at(-1)
-
-    if (last !== undefined && isPlain && content !== '' && width >= margin) {
-      runs[runs.length - 1] = { ...last, text: `${last.text}\n${line}` }
-      continue
-    }
-
-    runs.push({ lead: prefix + heading, marks: prefix.replace(/[^>]/g, '') + heading.trim(), text: content.slice(heading.length) })
-    margin = isPlain ? 0 : width
-
-    if (heading !== '' || content === '') margin = Number.POSITIVE_INFINITY
-  }
-
-  return runs
 }
 
 /** The top-level list numbers of a piece, in order. */
@@ -322,77 +231,6 @@ export function exactBlocks(text: string): ExactBlock[] {
   }
 
   return blocks.map(({ kind, text: drawn, info }) => ({ kind, text: drawn, info }))
-}
-
-function escaped(marks: string): string {
-  return marks.replace(/./g, '\\$&')
-}
-
-/** The runs of stars in a text that open or close emphasis, by where they stand. Only a run no renderer can read otherwise counts: it stands at a space or a punctuation mark, and inside other emphasis only a space can come before an opening one or after a closing one. */
-function emphasisIn(text: string): ReadonlyMap<number, 'open' | 'close'> {
-  const found = new Map<number, 'open' | 'close'>()
-  let open: { index: number; length: number }[] = []
-
-  for (const { 0: run, index } of text.matchAll(STARS)) {
-    const before = text.charAt(index - 1)
-    const after = text.charAt(index + run.length)
-    const opener = open.findLast(one => one.length === run.length)
-
-    if (opener !== undefined && !SPACE.test(before) && (open[0] === opener ? EDGE : SPACE).test(after)) {
-      found.set(opener.index, 'open').set(index, 'close')
-      open = open.slice(0, open.indexOf(opener))
-    } else if (run.length <= 3 && !SPACE.test(after) && (open.length === 0 ? EDGE : SPACE).test(before)) {
-      open.push({ index, length: run.length })
-    }
-  }
-
-  return found
-}
-
-/** A text with every star written out. Emphasis keeps its stars and shows them inside it, as `*\\*a\\**`, since two globs on a line read as emphasis too. */
-function withStars(text: string): string {
-  const emphasis = emphasisIn(text)
-
-  return text.replace(STARS, (run, index: number) => {
-    const role = emphasis.get(index)
-
-    return `${role === 'open' ? run : ''}${escaped(run)}${role === 'close' ? run : ''}`
-  })
-}
-
-/** A code span with its backticks shown inside it, as a command in backticks reads as code too. */
-function withTicks(span: string): string {
-  const longest = Math.max(...(span.match(TICKS) ?? []).map(run => run.length))
-  const ticks = '`'.repeat(longest + 1)
-
-  return `${ticks} ${span} ${ticks}`
-}
-
-/** Inline Markdown, its code spans masked, with the marks that would not be seen written out: stars, the brackets of a link, its target as code behind it, and the box of a task as code. */
-function withMarks({ lead, marks, text }: InlineRun): string {
-  const links: string[] = []
-  const masked = text.replace(LINK, (link, label: string, target: string, at: number) => {
-    const gap = text.charAt(at + link.length) === MASK ? ' ' : ''
-
-    links.push(`[\\[${withStars(label)}\\]](${target}) \`⟨${target}⟩\`${gap}`)
-
-    return LINK_MASK
-  })
-  const isRow = TABLE_LINE.test(masked.split('\n')[0] ?? '')
-  const drawn = isRow ? masked.split('|').map(withStars).join('|') : withStars(masked)
-  const boxed = ITEM_MARK.test(lead.replace(/#/g, '')) ? drawn.replace(TASK_BOX, '`$&`') : drawn
-  let next = 0
-
-  return `${lead}${marks === '' ? '' : `${escaped(marks)} `}${boxed.replace(LINK_MASKS, () => links[next++] ?? '')}`
-}
-
-/** A prose block as the Markdown to draw, in which every character of the block is seen or stands as the bullet, number, rule or table it can only be. */
-function withShownMarks(text: string): string {
-  const spans = text.match(CODE_SPAN) ?? []
-  const runs = inlineRuns(text.replace(CODE_SPAN, MASK).split('\n'))
-  let next = 0
-
-  return runs.map(withMarks).join('\n').replace(MASKS, () => withTicks(spans[next++] ?? ''))
 }
 
 function drawnBlock({ Box, Text, Markdown, Code }: Elements, { kind, text, info }: ExactBlock) {
