@@ -8,11 +8,13 @@ import type { CiState, ReviewState } from './state'
 const PUBLIC_HOST = 'github.com'
 const LIMIT = '100'
 const FIELDS = 'number,state,isDraft,headRefName,headRefOid,comments,statusCheckRollup,url'
-export const CHECKS_PROJECTION = [
-  'checks: [.statusCheckRollup[]? | if .__typename == "CheckRun"',
+const CHECK_STATE = [
+  'if .__typename == "CheckRun"',
   'then (if .status == "COMPLETED" then .conclusion else "PENDING" end)',
-  'else .state end]',
+  'else .state end',
 ].join(' ')
+export const CHECKS_PROJECTION = `checks: [.statusCheckRollup[]? | ${CHECK_STATE}]`
+export const NAMED_CHECKS_PROJECTION = `named: [.statusCheckRollup[]? | {name: (.name // .context), state: (${CHECK_STATE})}]`
 const PROJECTION = [
   '[.[] | {number, state, isDraft, url,',
   'branch: .headRefName, commit: .headRefOid, comments: (.comments | length),',
@@ -33,14 +35,23 @@ export type GitHubPullRequest = {
   checks: (string | null)[]
 }
 
+/** The CI state one check's conclusion or status stands for. */
+export function ciFromCheck(check: string): CiState {
+  const upper = check.toUpperCase()
+
+  if (FAILING.has(upper)) return 'failed'
+
+  return PENDING.has(upper) ? 'running' : 'passed'
+}
+
 export function ciFromChecks(checks: readonly (string | null)[]): CiState | null {
-  const known = checks.filter(check => check !== null).map(check => check.toUpperCase())
+  const known = checks.filter(check => check !== null).map(ciFromCheck)
 
   if (known.length === 0) return null
 
-  if (known.some(check => FAILING.has(check))) return 'failed'
+  if (known.includes('failed')) return 'failed'
 
-  return known.some(check => PENDING.has(check)) ? 'running' : 'passed'
+  return known.includes('running') ? 'running' : 'passed'
 }
 
 export function reviewState(raw: Pick<GitHubPullRequest, 'state' | 'isDraft'>): ReviewState {

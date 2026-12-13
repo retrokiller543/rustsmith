@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-implementer-commits
+**Branch:** feat/workflow/42-pr-watcher
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -676,6 +676,30 @@ test file that proves it.
   either: only system accounts and logins ending in `[bot]` count as bots.
 - **T8.4:** the ledger also keeps how many bot threads are still open (`PullLedger.openBotThreads`),
   because T9 derives "green" from it.
+- **T8** after its first review: text from the forge is treated as data. Names are cleaned, shortened and
+  quoted before they reach a prompt (`watch/clean.ts`, `watch/wake.ts`), and the skill sends every body on
+  stdin. The mod takes a post for its own only when the marker is its last line and the account in use
+  wrote it.
+- **T8:** the person decided that work asked for by someone without write access waits for their yes, also
+  under a grant. The user, people with write access and bots are handled at once. Where the forge does not
+  say who may write, the author counts as a stranger. On GitHub the mod asks for each person's real
+  permission, since an organization member or collaborator may only be allowed to read.
+- **T8:** the person decided on a version number for the stored watch data (`watch/version.ts`): the request,
+  the events file and the notices marked as seen. Data without one is the first version. Newer data is
+  neither guessed at nor overwritten.
+- **T8:** GitHub freezes `baseRefOid` when a pull request is pushed, so the newest commit of the base is
+  read from the branch itself, together with the comments: new commits on a base are noticed within ten
+  minutes, not within the check of 30 seconds.
+- **T8** also mends two things that were wrong before: a wake-up the engine refused (one found by opening
+  `/work`) was lost and is now sent at the next check, and new comments that arrive together with the end of
+  a pull request are announced beside it.
+- **T8** after its second review: a request or events file that cannot be read stops the checks and is
+  shown as a problem, with nothing deleted; before, it read as the end of the watch. While a fix waits for
+  the person's yes, the skill commits only the files of one that may go.
+- **T8:** the person wants the focus on GitHub first, so the gaps left on Forgejo are not worked on now.
+- **T8** also changes the forge plugin. `grants/shell.ts` let a command through that bash would go on
+  running after the end of a heredoc, which was so before this plan; `grants/book.ts` reads the watch
+  request and follows its version.
 - **T6.3:** the setup flow opens with `/work setup`, and also when the lead loads the setup skill,
   because the person asks in plain text instead of typing commands. A subagent cannot open it.
 - **T6.3:** `write_config` asks the person before it runs the command, showing it whole, unless their own

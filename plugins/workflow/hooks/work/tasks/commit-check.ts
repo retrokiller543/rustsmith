@@ -5,6 +5,7 @@ import { runCheckCommand } from '../config/check'
 import { loadConfig } from '../config/store'
 import { messageOf, TOO_LONG } from '../errors'
 import { plainCommit, type Verdict } from '../limits'
+import { visible } from '../one-line'
 import { isImplementer } from '../runs'
 import { shownBranch } from '../ship/input'
 import { safeLine } from '../ship/model'
@@ -16,7 +17,6 @@ const CHECK_TIMEOUT_MS = CHECK_MINUTES * 60_000
 const SHOWN_CHARS = 3_000
 const STOPPED = /still running after \d+/
 const TERMINAL_CODES = /\u001b\[[0-?]*[ -/]*[@-~]/gu
-const HIDDEN = /(?![\n\t])[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{2800}]/gu
 const FULL_STOP = /\.$/
 const NOTHING_DONE = 'Nothing was committed'
 const UNPLACED = "The mod does not know which worktree its brief named, so the project's check will not run."
@@ -77,7 +77,7 @@ async function isOwnCommit($: EngineInterface, call: AgentCall): Promise<boolean
 
 /** The end of what a command printed, from the start of a line, without terminal codes and without characters that are not seen or turn the direction of the text. */
 function endOf(output: string): string {
-  const text = output.replace(TERMINAL_CODES, '').replace(HIDDEN, '').trim()
+  const text = visible(output.replace(TERMINAL_CODES, '')).trim()
   const tail = text.slice(-SHOWN_CHARS)
 
   return tail === text ? text : `[…]\n${tail.slice(tail.indexOf('\n') + 1)}`

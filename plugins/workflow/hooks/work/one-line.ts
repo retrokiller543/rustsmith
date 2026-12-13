@@ -1,5 +1,11 @@
 const SPACE_RUN = /[\s\u0085]+/gu
 const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u
+const HIDDEN = /(?![\n\t])[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{2800}]/gu
+
+/** A text without the characters that are not seen or that turn the direction of the text: control, format, zero-width and blank ones; line feeds and tabs stay. */
+export function visible(text: string): string {
+  return text.replace(HIDDEN, '')
+}
 
 /** A text on one line: every run of whitespace, line breaks and the Unicode line and paragraph separators included, made one space, and the ends trimmed. */
 export function oneLine(text: string): string {

@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { QuestionBook } from '../../../types'
 import type { InboxItem } from './collect'
 import { collectInbox } from './collect'
+import { hydrateSeen } from './seen'
 
 const NOTIFY_TITLE = 'Needs you'
 
@@ -18,6 +19,8 @@ function notifyText(fresh: readonly InboxItem[]): string {
 
 /** Notifies the person of items that were not there before; the first look after a load only remembers what it finds. */
 export async function noticeNew($: EngineInterface, book: QuestionBook) {
+  await hydrateSeen($)
+
   const items = collectInbox(book)
   const fresh = seen === null ? [] : items.filter(item => !seen?.has(item.key))
 

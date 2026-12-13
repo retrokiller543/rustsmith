@@ -12,9 +12,10 @@ function watchSummary(): string[] {
   const ended = count(pull => pull.state === 'merged' || pull.state === 'closed')
   const unhandled = pulls.reduce((sum, pull) => sum + pull.unhandled, 0)
   const pending = watch === null || watch.pending === 0 ? [] : [`${watch.pending} awaiting you`]
-  const problems = pulls.flatMap(pull => (pull.problem === null ? [] : [only === undefined ? `#${pull.number} ${pull.problem}` : pull.problem]))
+  const failedReads = pulls.flatMap(pull => (pull.problem === null ? [] : [only === undefined ? `#${pull.number} ${pull.problem}` : pull.problem]))
+  const problems = [...failedReads, ...(watch?.problems ?? [])]
 
-  if (watch === null || pulls.length === 0) return []
+  if (pulls.length === 0) return problems
 
   if (only !== undefined) return [[`watching #${only.number}`, ...pullParts(only), ...pending].join(' '), ...problems]
 

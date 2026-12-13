@@ -6,11 +6,12 @@ import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
-import { board, checkoutAt } from '../state'
+import { board, checkoutAt, repaint } from '../state'
 import { drawInbox } from '../view/inbox'
 import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers } from './answers'
 import { collectInbox, unsavedNote } from './collect'
 import { readUnfolded, toggleExpanded, turnTo } from './expanded'
+import { hydrateSeen, markSeen } from './seen'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
 import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions, takeNotices, text } from './questions'
@@ -86,6 +87,8 @@ async function recordAsk($: EngineInterface, input: Record<string, unknown>) {
 }
 
 async function send($: EngineInterface, isYolo: boolean) {
+  await hydrateSeen($)
+
   const items = collectInbox(await readQuestions($))
 
   await (isYolo ? sendYolo($, items) : sendAnswers($, items))
@@ -130,6 +133,8 @@ export function registerInboxHooks(on: On) {
     const book: QuestionBook = (await read($, { plugin: 'workflow', key: 'questions' })) ?? EMPTY_QUESTIONS
     const drafts: Draft[] = await readDrafts($)
 
+    await hydrateSeen($)
+
     const unfolded = await readUnfolded($)
 
     return drawInbox($.ui.resolve(e), collectInbox(book), drafts, unfolded, {
@@ -141,6 +146,7 @@ export function registerInboxHooks(on: On) {
       send: () => void send($, false),
       yolo: () => void send($, true),
       discard: () => void discardDrafts($),
+      seen: item => void markSeen($, item.key).then(() => repaint($)),
     })
   })
 }

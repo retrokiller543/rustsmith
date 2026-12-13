@@ -15,7 +15,7 @@ const YOLO_RULES = [
 
 /** Whether YOLO may decide an item: everything but approvals, which post to the forge in the person's name or approve a plan, and notices, which ask nothing. */
 export function isYoloable(item: InboxItem): boolean {
-  return item.kind !== 'approval' && item.kind !== 'ready' && item.kind !== 'blocked'
+  return item.kind !== 'approval' && item.kind !== 'ready' && item.kind !== 'blocked' && item.kind !== 'done'
 }
 
 function pastAnswers(items: readonly InboxItem[]): string {

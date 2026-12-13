@@ -158,6 +158,16 @@ test('a watched-pull-requests grant lets replies through on those pull requests 
   expect(await verdict($, 'gh pr merge 12')).toBe('ask')
 })
 
+for (const [version, decision] of [[1, 'allow'], [2, 'ask']] as const) {
+  test(`a watched-pull-requests grant on a watch request of version ${version} gives ${decision}`, async ($, on) => {
+    fakeHost(on, { [WATCH]: JSON.stringify({ version, pulls: [{ number: 12, branch: 'feat/42-tz', repo: 'github.com/acme/shop' }] }) })
+    await $.session.start({ cwd: DIR, surface: 'terminal', isInteractive: true })
+    await grants($, 'add comment watched')
+
+    expect(await verdict($, 'gh pr comment 12 --body hi')).toBe(decision)
+  })
+}
+
 test('a branch push grant covers plain pushes of that branch and never forced ones', async ($, on) => {
   await startSession($, on)
 

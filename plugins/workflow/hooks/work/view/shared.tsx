@@ -124,7 +124,7 @@ export function pullTone(pull: PullView): Tone {
 export function watchTone(): Tone {
   const tones = board.watch?.pulls.map(pullTone) ?? []
 
-  if (tones.includes('error')) return 'error'
+  if (tones.includes('error') || (board.watch?.problems.length ?? 0) > 0) return 'error'
 
   return tones.includes('warning') || (board.watch?.pending ?? 0) > 0 ? 'warning' : 'success'
 }

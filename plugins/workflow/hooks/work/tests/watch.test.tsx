@@ -2,14 +2,15 @@ import { expect, test } from 'claude-code/testing'
 
 import { OWN_POST_MARKER } from '../watch/model'
 import type { Reply } from './fixtures'
-import { BRANCH, fakeHost, LEDGER, REQUEST, TREE } from './fixtures'
+import { BRANCH, fakeHost, LEDGER, REQUEST } from './fixtures'
 import { openSidebar, startSession } from './session-kit'
+import { REQUEST_FILE, TIP, tip } from './watch-kit'
 
-const REQUEST_FILE = JSON.stringify({ number: 12, branch: BRANCH, worktree: TREE, handledThrough: 0, pending: [] })
 const GITHUB: Record<string, Reply> = {
   'git remote get-url origin': { stdout: 'git@github.com:team/app.git\n' },
   'gh pr list': { stdout: '[]' },
   'gh pr view 12': { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'c1', checks: ['SUCCESS'] }) },
+  [TIP]: tip('m1'),
   'gh api --hostname github.com --paginate --slurp repos/team/app/issues/12/comments': {
     stdout: JSON.stringify([[{ id: 1, body: 'looks good', user: { login: 'ana' }, html_url: 'u1' }]]),
   },

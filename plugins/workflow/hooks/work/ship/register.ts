@@ -102,7 +102,7 @@ function resultText(ready: Ready, stdout: string): string {
   const notes = [
     stacked === null ? '' : ` Its base ${base} is the branch of #${stacked.number} (${safeLine(stacked.url)}): register the stack with the using-github-stacks skill.`,
     !isIntoDefault && closes.length > 0 ? ` It merges into ${base}, not the default branch: close ${closes.join(', ')} by hand after it merges.` : '',
-    ' Offer workflow:watch-pr to follow it.',
+    ' Start watching it now with workflow:watch-pr, without asking.',
   ]
 
   return `Opened ${url === null ? 'the pull request' : safeLine(url)} (${base} ${ARROW} ${branch}${isDraft ? ', draft' : ''}).${notes.join('')}`

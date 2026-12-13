@@ -8,6 +8,8 @@ import { checkoutAt } from './resolve'
 
 const USES_KEPT = 50
 const WATCH_DIR = 'workflow-watch'
+/** The version of the request file this code reads; one without a version is the first. The workflow plugin's `watch/files.ts` holds the same number. */
+const REQUEST_VERSION = 1
 export const EMPTY_BOOK: GrantBook = { next: 1, grants: [], uses: [] }
 
 export const book = atom({ plugin: 'forge', key: 'book' } as const, EMPTY_BOOK)
@@ -70,7 +72,7 @@ async function watchedRepo($: EngineInterface, raw: Record<string, unknown>): Pr
   return typeof raw.worktree === 'string' && raw.worktree !== '' ? (await checkoutAt($, raw.worktree)).repo : null
 }
 
-/** The pull requests the workflow plugin's watcher follows in this session, read from its request file. */
+/** The pull requests the workflow plugin's watcher follows in this session, read from its request file; none when that is of a version this code does not know, which the watcher does not follow either. */
 export async function watchedPulls($: EngineInterface): Promise<Watched> {
   const configured = await $.env.get('CLAUDE_CONFIG_DIR')
   const home = await $.env.get('HOME')
@@ -83,6 +85,8 @@ export async function watchedPulls($: EngineInterface): Promise<Watched> {
   } catch {
     return keys
   }
+
+  if (isRecord(raw) && raw.version !== undefined && raw.version !== REQUEST_VERSION) return keys
 
   const listed = isRecord(raw) && Array.isArray(raw.pulls) ? (raw.pulls as unknown[]) : [raw]
 

@@ -17,6 +17,7 @@ export type InboxActions = {
   send: () => void
   yolo: () => void
   discard: () => void
+  seen: (item: InboxItem) => void
 }
 
 /** One item as it is drawn: its element id, the draft, whether its context is unfolded, and the part of a plan's text shown then. */
@@ -33,6 +34,7 @@ const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   plan: { mark: '?', tone: 'warning', name: 'plan question' },
   ready: { mark: '▣', tone: 'warning', name: 'plan approval' },
   blocked: { mark: '!', tone: 'error', name: 'blocked gate' },
+  done: { mark: '✓', tone: 'success', name: 'done under your grant' },
 }
 
 /** A short FNV-1a hash, so keys that read the same once cut still differ. */
@@ -92,6 +94,7 @@ function placeholderFor(draft: Draft | undefined): string {
 function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
   const { Box, Text, Button, Input } = elements
   const { item, id, draft } = shown
+  const isNotice = item.kind === 'done'
   const answer = draft === undefined ? undefined : draftText(draft)
   const look = LABEL[item.kind]
   const heading = [look.name, item.branch].filter(part => part !== null).join(' · ')
@@ -125,14 +128,20 @@ function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
             ))}
           </Box>
         )}
-        <Box marginTop={1}>
-          <Input
-            key={`answer-${id}`}
-            placeholder={placeholderFor(draft)}
-            submitLabel="Keep"
-            onSubmit={value => actions.note(item, value)}
-          />
-        </Box>
+        {isNotice ? (
+          <Box marginTop={1}>
+            <Button key={`seen-${id}`} label="Seen" onPress={() => actions.seen(item)} />
+          </Box>
+        ) : (
+          <Box marginTop={1}>
+            <Input
+              key={`answer-${id}`}
+              placeholder={placeholderFor(draft)}
+              submitLabel="Keep"
+              onSubmit={value => actions.note(item, value)}
+            />
+          </Box>
+        )}
       </Box>
     </Box>
   )
