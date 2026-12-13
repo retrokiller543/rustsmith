@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { collectInbox } from './inbox/collect'
 import { readQuestions } from './inbox/questions'
 import { type DockedPane, INBOX_PANE, REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
-import { board } from './state'
+import { board, repaint } from './state'
 
 /** One tab of the sidebar: the pane it is and its name, which its title starts with. */
 export type Tab = { id: DockedPane; name: string }
@@ -33,9 +33,36 @@ function titled(counts: Readonly<Partial<Record<DockedPane, number>>>): Record<s
   return Object.fromEntries(Object.values(TABS).map(({ id, name }) => [id, (counts[id] ?? 0) === 0 ? name : `${name} ${counts[id]}`]))
 }
 
-/** The titles of the tabs with how many things wait in each. */
+/** How many items Needs you holds as the last count of the titles read it: null before any count, and `unreadable` when the last one failed. The band draws on every prompt and reads this instead of the questions. */
+export type WaitingCount = number | 'unreadable' | null
+
+let waiting: WaitingCount = null
+
+/** The last count of what waits in Needs you, the one its title shows. */
+export function waitingCount(): WaitingCount {
+  return waiting
+}
+
+function remember($: EngineInterface, count: WaitingCount) {
+  if (count === waiting) return
+
+  waiting = count
+  repaint($)
+}
+
+/** The titles of the tabs with how many things wait in each; a count that cannot be read is remembered as such, so the band does not keep an old one. */
 async function tabTitles($: EngineInterface): Promise<Record<string, string>> {
-  return titled({ [INBOX_PANE]: collectInbox(await readQuestions($)).length, [REVIEW_PANE]: failedFindings() })
+  try {
+    const count = collectInbox(await readQuestions($)).length
+
+    remember($, count)
+
+    return titled({ [INBOX_PANE]: count, [REVIEW_PANE]: failedFindings() })
+  } catch (error) {
+    remember($, 'unreadable')
+
+    throw error
+  }
 }
 
 /** The titles to open the tabs with: the names alone when the count fails, since the count is only a sign and the tabs open without it. */

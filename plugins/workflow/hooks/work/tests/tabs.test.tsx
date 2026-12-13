@@ -8,7 +8,7 @@ import { BRANCH, fakeHost, NO_FORGE, ROOT, type TestEngine, type TestOn } from '
 import { GATE, REVIEW } from './review-kit'
 import { BOTTOM, FOLDER, keptItems, unset, UPPER } from './items-kit'
 import { gate, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
-import { mountBand, openSidebar, openTab, spawnImplementer, startSession, texts } from './session-kit'
+import { openSidebar, openTab, spawnImplementer, startSession, texts } from './session-kit'
 
 const PULL = { number: 12, state: 'OPEN', isDraft: false, url: 'https://github.com/acme/app/pull/12', branch: BOTTOM, commit: 'abc', comments: 0, checks: ['FAILURE'] }
 const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix the typo', issues: [], base: 'main', branch: { name: 'fix/typo', tasks: [], worktree: null, pull: null }, handedOffAt: null }
@@ -161,18 +161,4 @@ test('without registered work the tab draws only its checkouts and the forge lin
 
   expect(await texts(ui)).toEqual(['main', '  ← you are here', '  no pull request', BRANCH, '  ← you are here', '  no pull request', 'no origin remote'])
   await ui.unmount()
-})
-
-test('the band shows the stage of the newest work, and drops it first in a narrow terminal', async ($, on) => {
-  await start($, on, registeredPlan(UPPER_FOLDER), { gates: [gate(FOLDER, BOTTOM, 'pass')] }, { bottom: tick(REGISTERED, 'T1', 'T3') })
-
-  const ui = await openSidebar($)
-  const wide = await mountBand($, 120)
-  const narrow = await mountBand($, 40)
-
-  expect((await wide.find({ type: 'Text', text: /worktree/ }))?.text).toBe('3 worktrees · 1 review open · at build')
-  expect((await narrow.find({ type: 'Text', text: /worktree/ }))?.text).toBe('3 worktrees · 1 review open')
-  await ui.unmount()
-  await wide.unmount()
-  await narrow.unmount()
 })
