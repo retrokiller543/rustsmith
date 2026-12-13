@@ -11,7 +11,7 @@ export const NO_FOCUS: string | null = null
 export const EMPTY_SOURCE: string[] = []
 
 /** The element keys of an item: the prefix of each, and whether a number follows the item's id. */
-const ELEMENTS: Readonly<Record<string, boolean>> = { short: true, answer: false, more: false }
+const ELEMENTS: Readonly<Record<string, boolean>> = { short: true, answer: false, more: false, undo: false, seen: false, back: false, next: false }
 
 const focus = atom({ plugin: 'workflow', key: 'focus' } as const, NO_FOCUS)
 const source = atom({ plugin: 'workflow', key: 'source' } as const, EMPTY_SOURCE)

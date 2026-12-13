@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { focusAmong, itemOfElement, readSource, toggleSource } from '../inbox/focus'
+import { focusAmong, itemOfElement, readFocus, readSource, toggleSource } from '../inbox/focus'
 import { idOf, keyOf, focusSession } from './focus-kit'
 
 const IDS = ['Q1-aa', 'Q1-aa-bb', 'bb']
@@ -10,6 +10,10 @@ test('an element belongs to the item whose id it holds whole', () => {
   expect(itemOfElement('short-Q1-aa-bb-12', IDS)).toBe('Q1-aa-bb')
   expect(itemOfElement('answer-Q1-aa-bb', IDS)).toBe('Q1-aa-bb')
   expect(itemOfElement('more-bb', IDS)).toBe('bb')
+  expect(itemOfElement('undo-Q1-aa', IDS)).toBe('Q1-aa')
+  expect(itemOfElement('seen-Q1-aa-bb', IDS)).toBe('Q1-aa-bb')
+  expect(itemOfElement('back-bb', IDS)).toBe('bb')
+  expect(itemOfElement('next-Q1-aa', IDS)).toBe('Q1-aa')
 })
 
 test('an element of no item, or of a prefix not loosely matched, belongs to none', () => {
@@ -17,6 +21,7 @@ test('an element of no item, or of a prefix not loosely matched, belongs to none
   expect(itemOfElement('answer-Q1', IDS)).toBeNull()
   expect(itemOfElement('short-Q1-aa-x', IDS)).toBeNull()
   expect(itemOfElement('more-Q1-aa-0', IDS)).toBeNull()
+  expect(itemOfElement('undo-Q1', IDS)).toBeNull()
 })
 
 test('the focus falls to the first item when its own is gone, and to none when none are left', () => {
@@ -81,4 +86,22 @@ test('a stored source that is no list reads as none, and one of mixed entries ke
   await toggleSource(mixed.$, 'b')
   expect(await readSource(none.$)).toEqual(['b'])
   expect(await readSource(mixed.$)).toEqual(['a', 'b'])
+})
+
+test('the focus read back is the stored one while its item is left, else the first key, and none without keys', async () => {
+  const stored = focusSession(['Q1'], { focus: 'b' })
+  const empty = focusSession()
+
+  expect(await readFocus(stored.$, ['a', 'b'])).toBe('b')
+  expect(await readFocus(stored.$, ['a', 'c'])).toBe('a')
+  expect(await readFocus(empty.$, ['a', 'b'])).toBe('a')
+  expect(await readFocus(empty.$, [])).toBeNull()
+})
+
+test('after the ring moves onto an item, its key is the focus read back', async () => {
+  const { $, moveTo } = focusSession()
+
+  await moveTo(`answer-${idOf('Q2')}`)
+
+  expect(await readFocus($, [keyOf('Q1'), keyOf('Q2')])).toBe(keyOf('Q2'))
 })
