@@ -27,6 +27,14 @@ export function age(since: number): string {
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`
 }
 
+/** At most `room` of a list, the ones with the lowest rank first and the others in their order, drawn in the order the list has: what is cut is what ranks last. */
+export function keepFirst<T>(list: readonly T[], room: number, rank: (one: T) => number): T[] {
+  const ranked = list.map((one, at) => ({ at, rank: rank(one) })).sort((a, b) => a.rank - b.rank || a.at - b.at)
+  const kept = new Set(ranked.slice(0, Math.max(0, room)).map(({ at }) => at))
+
+  return list.filter((_, at) => kept.has(at))
+}
+
 export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
@@ -98,6 +106,11 @@ export function pullParts(pull: PullView): string[] {
     pull.ci === null ? null : `CI ${pull.ci}`,
     pull.unhandled > 0 ? `${pull.unhandled} new` : null,
   ].filter(part => part !== null)
+}
+
+/** How urgent a watched pull request is, as a rank where the lowest is first: an error, then a warning, then the rest. */
+export function pullRank(pull: PullView): number {
+  return (['error', 'warning', 'success'] as const).indexOf(pullTone(pull))
 }
 
 export function pullTone(pull: PullView): Tone {

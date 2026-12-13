@@ -7,7 +7,7 @@ import type { BoardItem, CiState, Checkout, ForgeStatus, ReviewState, Run } from
 import { board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
 import { shownLine } from './plan-text'
-import { type Tone, baseName, forgeLine, plural, pullParts, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
+import { type Tone, baseName, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
 import { NO_COPY, taskCount } from './tasks-plan'
 
 /** How many items, branches in all, agents of one item or checkout, other checkouts, watched pull requests, problems of the watch, notes of one item and repositories the tab draws; the rest is counted. The engine refuses a drawing of more than 100,000 characters. */
@@ -235,7 +235,7 @@ function treeOf(entry: BoardItem, key: string, budget: { branches: number }, isD
   const sections = stacks.map((stack, index): TreeSection => {
     const kept = isDrawn ? Math.min(stack.branches.length, Math.max(0, budget.branches)) : 0
     const all = stack.branches.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
-    const lines = all.slice(0, kept)
+    const lines = keepFirst(all, kept, line => (line.stage === 'merged' && !line.isHere ? 1 : 0))
 
     every.push(...all)
     at += stack.branches.length
@@ -248,9 +248,12 @@ function treeOf(entry: BoardItem, key: string, budget: { branches: number }, isD
   return { sections, leftOut, lines: every }
 }
 
-/** The runs of a list, in the order given: the first few, and how many are left out. */
-function someRuns(runs: readonly Run[]): { runs: Run[]; leftOut: number } {
-  return { runs: runs.slice(0, LIMITS.runs), leftOut: Math.max(0, runs.length - LIMITS.runs) }
+/** The runs of a list that are drawn: the agents at work first, then the finished ones, the newest first, and the first few of these; how many are left out is counted. */
+export function someRuns(runs: readonly Run[]): { runs: Run[]; leftOut: number } {
+  const running = runs.filter(run => run.status === 'running')
+  const finished = runs.filter(run => run.status !== 'running').sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt))
+
+  return { runs: [...running, ...finished].slice(0, LIMITS.runs), leftOut: Math.max(0, runs.length - LIMITS.runs) }
 }
 
 /** The worktrees of an item that are still on the board. */
@@ -352,13 +355,23 @@ function checkoutParts(checkout: Checkout): Part[] {
   ].filter(part => part !== null)
 }
 
-/** The checkouts no item holds, in the order the board lists them. */
+/** How much a checkout matters when only some are drawn, the lowest first: the one the person is in, then one with a failed CI, a failing or open review or findings that wait, then the rest. */
+function checkoutRank(checkout: Checkout): number {
+  if (checkout.isCurrent) return 0
+
+  const tone = reviewSummary(checkout.records)?.tone
+  const isUrgent = board.pullRequests.get(checkout.path)?.ci === 'failed' || tone === 'error' || tone === 'warning' || waitingInReview(checkout) > 0
+
+  return isUrgent ? 1 : 2
+}
+
+/** The checkouts no item holds, in the order the board lists them; when there are more than `LIMITS.checkouts`, the ones that matter least are left out. */
 function checkoutLines(): { lines: CheckoutLine[]; leftOut: number } {
   const claimed = claimedPaths()
   const free = board.checkouts.filter(checkout => !claimed.has(checkout.path))
   const isMany = checkoutsByRepo().size > 1
 
-  const lines = free.slice(0, LIMITS.checkouts).map((checkout): CheckoutLine => {
+  const lines = keepFirst(free, LIMITS.checkouts, checkoutRank).map((checkout): CheckoutLine => {
     const { runs, leftOut } = someRuns(runsIn(checkout.path))
 
     return { key: `checkout-${checkout.path}`, name: checkout.branch === null ? '(detached HEAD)' : shownLine(checkout.branch), repo: isMany ? shownLine(baseName(checkout.repo)) : null, isHere: checkout.isCurrent, parts: [...checkoutParts(checkout), ...(checkout.isCurrent ? [{ text: '← here', tone: 'success' as const }] : [])], runs, runsLeftOut: leftOut }
@@ -376,7 +389,7 @@ function watchLines(): WatchLines | null {
   const keys = uniqueKeys(watch.pulls.map((pull: PullView) => `pull-${pull.number}`))
 
   return {
-    pulls: watch.pulls.slice(0, LIMITS.pulls).map((pull, at) => ({ key: keys[at] ?? `pull-${at}`, number: pull.number, branch: shownLine(pull.branch), parts: pullParts(pull), tone: pullTone(pull), problem: pull.problem === null ? null : shownLine(pull.problem) })),
+    pulls: keepFirst(watch.pulls, LIMITS.pulls, pullRank).map((pull, at) => ({ key: keys[at] ?? `pull-${at}`, number: pull.number, branch: shownLine(pull.branch), parts: pullParts(pull), tone: pullTone(pull), problem: pull.problem === null ? null : shownLine(pull.problem) })),
     pullsLeftOut: Math.max(0, watch.pulls.length - LIMITS.pulls),
     problems: watch.problems.slice(0, LIMITS.problems).map(shownLine),
     problemsLeftOut: Math.max(0, watch.problems.length - LIMITS.problems),
@@ -393,7 +406,7 @@ function forgeTone(status: ForgeStatus | undefined): Tone | null {
 function forgeLines(): { lines: ForgeLine[]; leftOut: number } {
   const repos = [...checkoutsByRepo().keys()]
   const keys = uniqueKeys(repos.map(repo => `forge-${repo}`))
-  const shown = repos.slice(0, LIMITS.repos).map((repo, at) => {
+  const shown = keepFirst(repos, LIMITS.repos, repo => (forgeTone(board.forge.get(repo)) === 'error' ? 0 : 1)).map((repo, at) => {
     const status = board.forge.get(repo)
 
     return { key: keys[at] ?? `forge-${at}`, text: shownLine(`${repos.length > 1 ? `${baseName(repo)} · ` : ''}${forgeLine(status)}`), tone: forgeTone(status) }
@@ -411,7 +424,7 @@ export function planWork(unfolded: ReadonlySet<string>): WorkPlan {
   const open = mine.findLast(isOpen)
   const ordered = [...openFirst(mine, isOpen), ...entries.flatMap((entry, at) => (entry.isMine ? [] : [{ entry, at }]))]
   const budget = { branches: LIMITS.branches }
-  const kept = ordered.slice(0, LIMITS.items).map(({ entry, at }) => cardOf(entry, keys[at] ?? `item-${at}`, entry === open?.entry, unfolded, budget))
+  const kept = keepFirst(ordered, LIMITS.items, ({ entry }) => (itemStage(entry) === 'merged' ? 1 : 0)).map(({ entry, at }) => cardOf(entry, keys[at] ?? `item-${at}`, entry === open?.entry, unfolded, budget))
   const { lines: checkouts, leftOut: checkoutsLeftOut } = checkoutLines()
   const { runs, leftOut: runsLeftOut } = someRuns(unplacedRuns())
   const { lines: forge, leftOut: forgeLeftOut } = forgeLines()

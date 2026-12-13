@@ -8,7 +8,7 @@ import type { BoardItem, Checkout, PlanTask, Run } from '../state'
 import { board, checkoutAt } from '../state'
 import { waitsFor, wavesOf } from '../tasks/waves'
 import { type Row, runFor } from './task-row'
-import { runsIn, uniqueKeys } from './shared'
+import { keepFirst, runsIn, uniqueKeys } from './shared'
 
 /** How many plans, rows of tasks in all, waves, task IDs in a wave and open gate rows named on a task the tab draws; the rest is counted. The engine refuses a drawing of more than 100,000 characters. */
 export const LIMITS = { plans: 8, rows: 150, waves: 24, ids: 16, fixes: 4 }
@@ -235,26 +235,27 @@ function checkoutBlock(checkout: Checkout): PlanBlock | null {
   return blockOf(place, { issue: null, name: checkout.branch ?? '(detached HEAD)', detail: plan.slug, sections, review: line }, tasks)
 }
 
-/** What the Tasks tab draws, read from the board: the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions. This session's plans come newest first, the newest that is not merged at the top. At most `LIMITS.plans` plans and `LIMITS.rows` rows of tasks in branches that are drawn open are kept; the rest is counted. */
+/** What the Tasks tab draws, read from the board: the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions. This session's plans come newest first, the newest that is not merged at the top. At most `LIMITS.plans` plans, those not merged before those that are, and `LIMITS.rows` rows of tasks in branches that are drawn open are kept; the rest is counted. */
 export function planTasks(unfolded: ReadonlySet<string>): TasksPlan {
   const plans = board.items.filter(entry => entry.item.kind === 'plan')
   const held = new Set(plans.flatMap(({ item }) => (item.kind === 'plan' ? branchesOf(item.stacks).flatMap(branch => (branch.worktree === null ? [] : [`${branch.worktree}\n${item.slug}`])) : [])))
   const keys = uniqueKeys(plans.map(({ item }) => `plan-${item.kind === 'plan' ? item.slug : ''}`))
   const registered = plans.map((entry, at) => ({ entry, block: registeredBlock(entry, keys[at] ?? `plan-${at}`) }))
   const mine = openFirst(registered.filter(({ entry }) => entry.isMine), ({ entry }) => itemStage(entry) !== 'merged')
-  const own = mine.flatMap(({ block }) => block ?? [])
-  const others = registered.filter(({ entry }) => !entry.isMine).flatMap(({ block }) => block ?? [])
-  const loose = board.checkouts.filter(checkout => checkout.plan !== null && !held.has(`${checkout.path}\n${checkout.plan.slug}`)).flatMap(checkout => checkoutBlock(checkout) ?? [])
+  const live = ({ entry, block }: { entry: BoardItem; block: PlanBlock | null }) => (block === null ? [] : [{ block, isMerged: itemStage(entry) === 'merged' }])
+  const own = mine.flatMap(live)
+  const others = registered.filter(({ entry }) => !entry.isMine).flatMap(live)
+  const loose = board.checkouts.filter(checkout => checkout.plan !== null && !held.has(`${checkout.path}\n${checkout.plan.slug}`)).flatMap(checkout => checkoutBlock(checkout) ?? []).map(block => ({ block, isMerged: false }))
   const budget = { rows: LIMITS.rows }
   const total = own.length + loose.length + others.length
   const room = { plans: LIMITS.plans }
 
-  const take = (blocks: PlanBlock[]) => {
-    const kept = blocks.slice(0, room.plans)
+  const take = (blocks: { block: PlanBlock; isMerged: boolean }[]) => {
+    const kept = keepFirst(blocks, room.plans, ({ isMerged }) => (isMerged ? 1 : 0))
 
     room.plans -= kept.length
 
-    return kept.map(block => capped(block, budget, unfolded))
+    return kept.map(({ block }) => capped(block, budget, unfolded))
   }
 
   return { own: take(own), loose: take(loose), others: take(others), leftOut: Math.max(0, total - LIMITS.plans) }

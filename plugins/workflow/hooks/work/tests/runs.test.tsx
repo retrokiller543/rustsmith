@@ -67,7 +67,7 @@ test('an agent that is not resumed takes its label from its own prompt', async (
   await afterFirstRun($, on)
   await spawnImplementer($, 'Build T3 of the plan', 'Show')
 
-  expect((await shownRuns($)).lines.map(line => line.slice(0, 20))).toEqual(['⚙ junior · T1.2 Pars', '⚙ junior · T3 Show ·'])
+  expect((await shownRuns($)).lines.map(line => line.slice(0, 20))).toEqual(['⚙ junior · T3 Show ·', '⚙ junior · T1.2 Pars'])
 })
 
 /** A board of three checkouts and those in `more`, and an engine that only repaints. */
