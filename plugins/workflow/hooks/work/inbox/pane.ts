@@ -51,11 +51,16 @@ function fromOf($: EngineInterface, pane: NeedsYouPane): Promise<DockedPane> | D
   return pane === INBOX_PANE ? INBOX_PANE : readFrom($)
 }
 
+/** Opens the full seat `seat` from the pane `pane`, which goes back to the docked tab the seat came from. Rejects with the engine's reason when it is not placed, or when the kept state cannot be read. */
+async function openFrom($: EngineInterface, seat: 'reader' | 'workbench', pane: NeedsYouPane) {
+  await placed(openSeat($, seat, await fromOf($, pane)))
+}
+
 /** Opens the Reader on an item, from the pane `pane`; Escape in it goes back to the docked tab it came from, which is kept when it opens from the Workbench. When it does not open, the person is told why and stays where they are, on the tab in place of a Reader that was open already, and the text of a plan unfolds in its card there, so that it can be read all the same. */
 async function readIn($: EngineInterface, pane: NeedsYouPane, { item, card }: Shown) {
   await orTell($, OPEN_FAILED, focusOn($, card))
 
-  const refusal = await placed(openSeat($, 'reader', await fromOf($, pane))).then(() => null, messageOf)
+  const refusal = await openFrom($, 'reader', pane).then(() => null, messageOf)
 
   if (refusal === null) return toStart($, READER_PANE)
 
@@ -88,11 +93,6 @@ function waitingFirst(shown: readonly Shown[]): string[] {
   return [...shown.filter(waits), ...shown.filter(one => !waits(one))].map(({ card }) => card)
 }
 
-/** Opens the Workbench from the pane `pane`, which goes back to the docked tab the Workbench came from. Rejects with the engine's reason when it is not placed. */
-async function openWide($: EngineInterface, pane: NeedsYouPane) {
-  await placed(openSeat($, 'workbench', await fromOf($, pane)))
-}
-
 /** What the controls of a pane that draws Needs you do. Nothing waits for them, so each tells the person itself when it fails. In the Reader an item is opened to be read, so the ring stays on its title, and another text of it is read from its start. */
 export function actionsOn($: EngineInterface, pane: NeedsYouPane, shown: readonly Shown[], opened: Shown | undefined): ReaderActions {
   const onItem = (one: Shown, change: () => Promise<void>) => void changeItem($, one, change)
@@ -120,7 +120,7 @@ export function actionsOn($: EngineInterface, pane: NeedsYouPane, shown: readonl
     yolo: () => void sendAndShow($, true),
     discard: () => void orTell($, 'Your answers were not discarded', discardDrafts($)),
     seen: one => void putAway($, one),
-    wide: () => void orTell($, 'The Workbench could not be opened', openWide($, pane)),
+    wide: () => void orTell($, 'The Workbench could not be opened', openFrom($, 'workbench', pane)),
   }
 }
 
@@ -132,7 +132,7 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
 /** What a pane that draws Needs you shows: the view of the tab but for the texts of the open item, its items with the one that is open, the keys of the cards, those without an answer first, and the controls. */
 export type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown | undefined; keys: readonly string[]; actions: ReaderActions }
 
-/** The room a pane gives Needs you: its columns, whether it has the keyboard, and whether a full seat can be asked for from it. */
+/** The room a pane gives Needs you: its columns, whether it has the keyboard, and whether the Reader can be asked for as a full seat from it; the Workbench can be asked for wherever it has the keyboard. */
 export type Room = { columns: number; hasKeyboard: boolean; canSeatFull: boolean }
 
 /** Reads what waits and what is drafted, unfolded and in focus, for a pane that draws Needs you in `room`. */

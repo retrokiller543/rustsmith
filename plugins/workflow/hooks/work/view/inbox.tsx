@@ -19,7 +19,7 @@ export type InboxActions = CardActions & {
   wide: () => void
 }
 
-/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as they are drawn, the pane's columns, whether the pane has the keyboard, whether it is the Reader, whether a full seat can be asked for from it, and whether an approval is for the stored text of the open plan. */
+/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as they are drawn, the pane's columns, whether the pane has the keyboard, whether it is the Reader, whether the Reader can be asked for as a full seat from it, and whether an approval is for the stored text of the open plan. */
 export type InboxView = {
   items: readonly InboxItem[]
   drafts: readonly Draft[]
@@ -142,7 +142,9 @@ export function inboxCards(elements: Elements, { items, drafts, focus, unfolded,
 /**
  * The Needs you tab: everything waiting on the person, one card per item, the one in focus open,
  * answered one by one and sent as one message. The cards scroll; the bar that sends the answers
- * and the hint line stay below.
+ * and the hint line stay below. A pane with the keyboard draws the button that opens the Workbench
+ * wherever it is, with no item too, where a Reader also says that Escape leaves; the button that
+ * asks for the Reader as a full seat is drawn only where `canSeatFull`.
  */
 export function drawInbox(elements: Elements, view: InboxView, actions: InboxActions) {
   const { Box, Button } = elements
@@ -154,7 +156,8 @@ export function drawInbox(elements: Elements, view: InboxView, actions: InboxAct
     return (
       <Box flexDirection="column">
         {emptyLine(elements)}
-        {hasKeyboard && canSeatFull && wideHint(elements, actions)}
+        {hasKeyboard && wideHint(elements, actions)}
+        {hasKeyboard && isReading && leaveHint(elements)}
       </Box>
     )
   }
@@ -171,12 +174,10 @@ export function drawInbox(elements: Elements, view: InboxView, actions: InboxAct
           elements,
           opened.item,
           actions,
-          canSeatFull && (
-            <>
-              <Button key="hint-read" plain dimColor hotkey="f" label={isReading ? 'full seat' : 'read'} onPress={() => actions.read(opened)} />
-              {wideHint(elements, actions)}
-            </>
-          ),
+          [
+            ...(canSeatFull ? [<Button key="hint-read" plain dimColor hotkey="f" label={isReading ? 'full seat' : 'read'} onPress={() => actions.read(opened)} />] : []),
+            wideHint(elements, actions),
+          ],
         )}
     </Box>
   )

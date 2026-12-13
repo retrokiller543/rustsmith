@@ -273,7 +273,7 @@ for (const [placement, label] of [['dock', 'f: full seat'], ['inline', null]] as
     expect(await markdown(ui)).toEqual([PLAN])
     expect(await ui.find({ key: `more-${id}` })).toBeUndefined()
     expect(await ui.find({ key: 'list' })).toBeUndefined()
-    expect(keys.filter(key => /^[fv]/.test(key))).toEqual(label === null ? [] : [label])
+    expect(keys.filter(key => /^[fvw]/.test(key))).toEqual(label === null ? ['w: workbench'] : [label, 'w: workbench'])
     expect(await shownText(ui)).not.toContain('esc: leave')
     await ui.unmount()
   })
@@ -294,6 +294,19 @@ test('a notice is put away in the Reader, which says so when nothing is left', a
 
   expect(await shownText(reader)).not.toContain('0: send')
   await reader.press({ key: `seen-${one?.id}` })
-  expect(await shownText(reader)).toBe('Nothing needs you right now.')
+  expect(await shownText(reader)).toContain('Nothing needs you right now.')
+  await reader.unmount()
+})
+
+test('a full Reader with nothing left to read still says w opens the Workbench and Escape leaves, and w opens it', async ($, on) => {
+  const { trace, ui: reader } = await askedTab($, on, [], { ...FULL, host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]) })
+  const [one] = await listed(reader)
+
+  await reader.press({ key: `seen-${one?.id}` })
+  expect(await hotkeys(reader)).toEqual(['w: workbench'])
+  expect(await shownText(reader)).toContain('esc: leave')
+  trace.opens.length = 0
+  await reader.press({ key: 'hint-wide' })
+  expect(trace.opens.map(({ id }) => id)).toEqual(['workflow-workbench'])
   await reader.unmount()
 })

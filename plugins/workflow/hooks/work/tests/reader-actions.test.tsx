@@ -168,6 +168,14 @@ test('the ring opens the item it moves to in the Reader too, which starts at the
   expect(scrolls).toEqual([START])
 })
 
+test('Read pressed where the kept state cannot be read tells the person, and no rejection is left', async () => {
+  const { actions, plan, toasts } = controls('workflow-workbench', { brokenState: 'state is locked' })
+
+  actions.read(plan)
+  await settled()
+  expect(toasts).toContain('The Reader was not opened: state is locked')
+})
+
 test('a ring that cannot be followed is told to the person, and moves all the same', async () => {
   const { handed, moveTo, toasts } = focusSession(['Q1'], {}, { brokenState: 'state is locked' })
 
