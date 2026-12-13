@@ -2,8 +2,8 @@ import type { AgentInfo } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import type { Verdict } from '../limits'
-import { fakeHost, TREE, type TestEngine, type TestOn } from './fixtures'
-import { spawnImplementer, startSession } from './session-kit'
+import { fakeHost, type TestEngine, type TestOn } from './fixtures'
+import { listedAgent, spawnImplementer, startSession } from './session-kit'
 
 const GRANTED = 'forge grant G1: commit on branch feat/42-tz of github.com/acme/shop, for this session'
 
@@ -11,21 +11,7 @@ const GRANTED = 'forge grant G1: commit on branch feat/42-tz of github.com/acme/
 type Setup = { listed?: AgentInfo[] | null; isSpawned?: boolean }
 
 function agent(id: string, type: string, parentId?: string): AgentInfo {
-  return {
-    id,
-    type,
-    description: 'T2 x',
-    status: 'running',
-    kind: 'local_agent',
-    taskStatus: 'running',
-    label: 'T2 x',
-    startTime: 1_000,
-    cwd: TREE,
-    tokenCount: 0,
-    tokenSamples: [],
-    hasRow: true,
-    ...(parentId === undefined ? {} : { parentId }),
-  }
+  return listedAgent({ id, type, ...(parentId === undefined ? {} : { parentId }) })
 }
 
 async function setUp($: TestEngine, on: TestOn, core: Verdict, { listed = [], isSpawned = true }: Setup = {}) {

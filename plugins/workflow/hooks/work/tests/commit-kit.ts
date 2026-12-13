@@ -6,7 +6,7 @@ import type { Verdict } from '../limits'
 import { CHECK } from './config-kit'
 import { BRANCH, COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type Host, type Reply, type TestEngine, type TestOn } from './fixtures'
 import { entry, LIST, listing } from './git-kit'
-import { openSidebar, spawnImplementer, startSession } from './session-kit'
+import { listedAgent, openSidebar, spawnImplementer, startSession } from './session-kit'
 
 export const OTHER = '/work/app-worktrees/feat+other'
 export const OTHER_BRANCH = 'feat/other'
@@ -76,7 +76,7 @@ export async function begin($: TestEngine, on: TestOn, { verdict = { decision: '
     },
   }
   const commands = { ...NO_FORGE, ...COMMON_DIR_REPLY, [LIST]: listedTrees, [DEFAULT]: { stdout: 'refs/remotes/origin/main\n' }, [HEAD_REF]: { stdout: 'refs/heads/main\n' }, ...host.commands }
-  const listed: AgentInfo = { id: 'a1', type: 'workflow:junior-implementer', description: 'x', status: 'running', kind: 'local_agent', taskStatus: 'running', label: 'x', startTime: 1, cwd: ROOT, tokenCount: 0, tokenSamples: [], hasRow: true, ...agent }
+  const listed = listedAgent({ cwd: ROOT, ...agent })
 
   inTree[HEAD_REF] ??= headOf(tree)
 

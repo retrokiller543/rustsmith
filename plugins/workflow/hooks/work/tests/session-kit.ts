@@ -1,3 +1,5 @@
+import type { AgentInfo, AgentReportInput } from 'claude-code'
+
 import type { TestEngine } from './fixtures'
 import { PANE, TREE } from './fixtures'
 
@@ -73,4 +75,14 @@ export async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
 
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** An implementer as `$.agent.list()` gives it, running in the test worktree, with the fields of `over` changed. */
+export function listedAgent(over: Partial<AgentInfo> = {}): AgentInfo {
+  return { id: 'a1', type: 'workflow:junior-implementer', description: 'T2 x', status: 'running', kind: 'local_agent', taskStatus: 'running', label: 'T2 x', startTime: 1_000, cwd: TREE, tokenCount: 0, tokenSamples: [], hasRow: true, ...over }
+}
+
+/** What becomes of the report of the implementer `a1`, with the fields of `over` changed. */
+export function reportAgent($: TestEngine, over: Partial<AgentReportInput> = {}) {
+  return $.agent.report({ agentId: 'a1', subagentType: 'workflow:junior-implementer', provider: { plugin: 'workflow', tier: 'user' }, status: 'completed', text: 'done', ...over })
 }

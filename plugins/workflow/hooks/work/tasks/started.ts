@@ -11,9 +11,19 @@ export function noteStarted(worktree: string, unit: string) {
 /** The agents whose reports arrived, so one that is noted after its report does not leave its unit on record. */
 const reported = new Set<string>()
 
+/** Every agent `run_tasks` started since the mod loaded; a report does not take it off, since the agent may be resumed. */
+const agents = new Set<string>()
+
+/** Whether `run_tasks` started an agent, as far as the mod has seen since it loaded. */
+export function hasStartedAgent(agentId: string): boolean {
+  return agents.has(agentId)
+}
+
 /** Records the agent a started unit got, so its report can clear the unit; a unit forgotten meanwhile, or whose agent already reported, stays off the record. */
 export function noteAgent(worktree: string, unit: string, agentId: string) {
   const units = started.get(worktree)
+
+  agents.add(agentId)
 
   if (units?.has(unit) !== true) return
 

@@ -245,7 +245,9 @@ question asked outside a repository, on a detached HEAD, or whose file cannot be
 Agents call `mcp__workflow__run_tasks` to start the implementers of a plan's ready tasks and steps in
 the background, one agent per unit with the agent its `tier:` names. It starts the units whose
 dependencies are ticked and whose `files:` do not overlap a unit being built, and answers at once with
-the agent IDs; their reports arrive as background agents' reports do. After verifying a unit, the lead
+the agent IDs. Each agent's report reaches the lead as a message when it ends: the engine tells the lead
+nothing about an agent a plugin started, so the mod passes the report on, except in auto mode, where the
+agent hands it back itself. After verifying a unit, the lead
 ticks its line with `mcp__workflow__task_done`, which changes nothing else and refuses a task whose
 steps are not all ticked. Without a `plan` or `worktree` both use the plan the session registered: each
 unit runs in the worktree of the branch that holds its task, and one that needs a task of another

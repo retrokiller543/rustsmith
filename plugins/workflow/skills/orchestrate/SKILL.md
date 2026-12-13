@@ -178,8 +178,9 @@ with either naming the plan the session registered, it runs that plan as registe
 in its own branch's worktree; a plan another session registered is refused, saying whose, and
 only a plan no session registered takes the plain route, in the worktree of the copy it is
 given. Both tools refuse a subagent: only the lead starts units and ticks. Pass
-`tasks` to start only some units. Reports arrive as background agents' reports do. If it
-refuses, for example when background agents are off, launch as below. Without the mod, launch
+`tasks` to start only some units. Each agent's report arrives as a message when it ends, from
+the agent itself or from the workflow plugin. If it refuses, for example when background
+agents are off, launch as below. Without the mod, launch
 one implementer per unit, choosing the agent from the unit's `tier:` (standard if absent).
 
 Move on only when the whole wave is done and verified.

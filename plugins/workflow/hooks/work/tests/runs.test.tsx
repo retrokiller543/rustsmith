@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { forgetFinishedRuns, runEnded, runStarted, runUsedTool } from '../runs'
 import { board } from '../state'
 import { fakeHost, NO_FORGE, TREE, type TestEngine, type TestOn } from './fixtures'
-import { openSidebar, spawnImplementer, startSession } from './session-kit'
+import { openSidebar, reportAgent, spawnImplementer, startSession } from './session-kit'
 
 const A = '/w/a'
 const B = '/w/b'
@@ -16,7 +16,7 @@ async function afterFirstRun($: TestEngine, on: TestOn) {
   fakeHost(on, { commands: NO_FORGE, plans: {} })
   await startSession($)
   await spawnImplementer($, 'Build T1.2 of the plan', 'Parse')
-  await $.agent.report({ agentId: 'a1', subagentType: 'workflow:junior-implementer', provider: { plugin: 'workflow', tier: 'user' }, status: 'completed', text: 'done' })
+  await reportAgent($)
 }
 
 /** The run lines the Work tab shows, and whether it lists a run under no worktree. */
