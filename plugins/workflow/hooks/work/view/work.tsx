@@ -130,7 +130,7 @@ function forgeRows({ Box, Text }: Elements, lines: readonly ForgeLine[], leftOut
       {lines.map(line => (
         <Text key={line.key} color={line.tone ?? undefined} dimColor={line.tone === null}>{fit(line.text, LONG_CELLS)}</Text>
       ))}
-      {leftOut > 0 && <Text dimColor>{`${plural(leftOut, 'more repository')} not shown`}</Text>}
+      {leftOut > 0 && <Text dimColor>{`${leftOut} more not shown`}</Text>}
     </Box>
   )
 }
