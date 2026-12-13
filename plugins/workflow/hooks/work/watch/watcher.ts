@@ -8,7 +8,7 @@ import { originName, parseRepo } from '../origin'
 import { board, repaint } from '../state'
 import { cleanLine } from './clean'
 import type { WatchPaths } from './files'
-import { readLedger, readPending, readRequest, removeLedger, watchPaths, writeLedger } from './files'
+import { readLedger, readRequest, removeLedger, watchPaths, writeLedger } from './files'
 import { forgejoReader } from './forgejo'
 import { gitHubReader } from './github'
 import type { Ledger, PullLedger, Snapshot, WatchRequest, WatchTarget } from './model'
@@ -180,7 +180,7 @@ function show(request: WatchRequest, ledger: Ledger, problems: string[]) {
       }
     }),
     pending: request.pending.length,
-    items: request.pending.map(readPending).filter(item => item !== null),
+    items: request.pending.filter(item => item !== null),
     done: request.done,
     problems,
   }

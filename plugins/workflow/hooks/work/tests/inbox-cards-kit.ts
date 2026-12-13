@@ -25,13 +25,17 @@ export const GATE_ROW_KEY = `g:${TREE}:${gateKey('F1', 'handle leaks')}`
 export const MANUAL_KEY = manualKey('GENERAL-18', 'src/tz.rs', FINDING, 7)
 export const CONSENT_KEY = `c:${ROOT}:give-up:plan:${OLD}:then`
 export const HANDOFF_KEY = `h:plan:${OLD}:then`
-export const HELD_KEY = 'a:12:reply:rename it'
+export const HELD = { number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }
+
+/** The key of the Needs you item of an entry of `pending`: what its line names and the digest of everything it holds. */
+export async function heldKey({ number, id, kind, summary, draft, files }: { number: number; id?: string; kind: string; summary: string; draft?: string; files?: string[] }): Promise<string> {
+  return `a:${number}:${kind}:${summary}:${await sha256(JSON.stringify([number, id, kind, summary, draft, files]))}`
+}
 
 /** A host on which one item of every kind waits: a question asked in the session is added by `everyKind`. */
 async function everyKindHost(): Promise<Host> {
   const open = gateText(TREE_ROWS)
   const blocked = gateText(REPO_ROWS, 'blocked')
-  const pending = [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }]
   const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
   const consent = { repo: ROOT, kind: 'give-up', id: `plan:${OLD}`, owner: 's1', asker: 's1', approvedAt: null, askedAt: 'then', title: 'Give up old', detail: CONSENT_DETAIL, answer: null }
   const items = [planItem({ approved: null }), planItem({ slug: OLD, handedOffAt: 'then', handoff: '#11 holds **T1**' })]
@@ -44,7 +48,7 @@ async function everyKindHost(): Promise<Host> {
       [`${RECORDS}/review.json`]: JSON.stringify(manualReview(FINDING, 7)),
       [`${RECORDS}/gate.json`]: open,
       [`${ROOT}/.tasks/main/gate.json`]: blocked,
-      [REQUEST]: request(done, pending),
+      [REQUEST]: request(done, [HELD]),
       [DRAFT]: PLAN,
     },
     store: {

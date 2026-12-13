@@ -1,15 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
-import { CONSENT_DETAIL, CONSENT_KEY, CONTEXT, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD_DRAFT, HELD_KEY, MANUAL_KEY, PLAN_QUESTION_KEY, QUESTION_KEY } from './inbox-cards-kit'
-import { cards, fields, headings, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
+import { CONSENT_DETAIL, CONSENT_KEY, CONTEXT, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, HELD_DRAFT, heldKey, MANUAL_KEY, PLAN_QUESTION_KEY, QUESTION_KEY } from './inbox-cards-kit'
+import { cards, fields, headings, hotkeys, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
 import { PLAN } from './items-kit'
 import { links } from './session-kit'
-
-/** The buttons that have a hotkey, as `key: label`. */
-async function hotkeys(ui: InboxUi): Promise<string[]> {
-  return (await ui.findAll({ type: 'Button' })).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
-}
 
 /** The word and the colour of each chip, in order. */
 async function chips(ui: InboxUi) {
@@ -46,18 +41,19 @@ test('a plan that waits for approval has a chip in a colour and with words no ot
   await ui.unmount()
 })
 
-const OPENED: { kind: string; key: string; keys: string[]; texts: string[] }[] = [
+const OPENED: { kind: string; key: string | Promise<string>; keys: string[]; texts: string[] }[] = [
   { kind: 'a consent', key: CONSENT_KEY, keys: ['1: 1 Approve', '2: 2 Leave it as it is', '0: Send'], texts: [CONSENT_DETAIL] },
-  { kind: 'a held reply', key: HELD_KEY, keys: ['1: 1 Approve', '2: 2 Skip', '0: Send'], texts: [HELD_DRAFT] },
+  { kind: 'a held reply', key: heldKey(HELD), keys: ['1: 1 Approve', '2: 2 Skip', '0: Send'], texts: [HELD_DRAFT] },
   { kind: 'a gate row', key: GATE_ROW_KEY, keys: ['1: 1 Fix it', '2: 2 Defer', '3: 3 Reject', '0: Send'], texts: [] },
   { kind: 'a review line', key: MANUAL_KEY, keys: ['1: 1 Fix it', '2: 2 Ignore', '0: Send'], texts: [] },
   { kind: 'a question', key: QUESTION_KEY, keys: ['1: 1 --tz', '2: 2 --zone', '0: Send'], texts: [CONTEXT, 'shorter'] },
   { kind: 'a plan question', key: PLAN_QUESTION_KEY, keys: ['0: Send'], texts: ['The plan loads on `create`.'] },
 ]
 
-for (const { kind, key, keys, texts } of OPENED) {
+for (const { kind, key: held, keys, texts } of OPENED) {
   test(`the open card of ${kind} alone has hotkeys, and draws its texts as they are stored`, async ($, on) => {
     const { ui } = await everyKind($, on)
+    const key = await held
 
     await openItem(ui, key)
     expect(await hotkeys(ui)).toEqual(keys)

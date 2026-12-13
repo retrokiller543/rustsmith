@@ -11,7 +11,7 @@ import { oneLine } from '../one-line'
 import type { Checkout } from '../state'
 import { board } from '../state'
 import type { Place } from '../view/card'
-import { doneKey } from '../watch/model'
+import { doneKey, type PendingItem, pendingKey } from '../watch/model'
 import { approvalCard, blockedCard, consentCard, doneCard, gateCard, handoffCard, manualCard, planQuestionCard, questionCard, readyCard } from './cards'
 
 /** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, work to give up or take over, a gate that closed blocked, work handed over for review, or something the lead did under a grant. */
@@ -177,13 +177,22 @@ function checkoutItems(checkout: Checkout): InboxItem[] {
   return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...blockedItems(checkout, branch)]
 }
 
+/** How the message to the lead names a pending entry: by its id too when it has one, and by its place among `items` when another one would still be named the same. */
+function approvalPrompt(item: PendingItem, items: readonly PendingItem[]): string {
+  const nameOf = ({ number, id, kind, summary }: PendingItem) => `Pending ${kind} for #${number} (${summary})${id === null ? '' : ` [${id}]`}`
+  const alike = items.filter(other => nameOf(other) === nameOf(item))
+  const isAlone = alike.every(other => other.digest === item.digest)
+
+  return isAlone ? nameOf(item) : `${nameOf(item)}, number ${alike.indexOf(item) + 1} of ${alike.length} named so in pending`
+}
+
 function approvalItems(): InboxItem[] {
-  return (board.watch?.items ?? []).map(item => ({
-    key: `a:${item.number}:${item.kind}:${item.summary}`,
+  return (board.watch?.items ?? []).map((item, _, items) => ({
+    key: pendingKey(item),
     kind: 'approval',
     branch: board.watch?.pulls.find(pull => pull.number === item.number)?.branch ?? null,
     ...approvalCard(item),
-    prompt: `Pending ${item.kind} for #${item.number} (${item.summary})`,
+    prompt: approvalPrompt(item, items),
     question: null,
     settles: null,
   }))
