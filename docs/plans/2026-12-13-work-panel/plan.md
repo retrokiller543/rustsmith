@@ -159,7 +159,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
 
 ## Tasks
 
-- [ ] **T1 — Questions keep their Markdown and their options' details** (GENERAL-1, GENERAL-6, GENERAL-21) — tier: standard;
+- [x] **T1 — Questions keep their Markdown and their options' details** (GENERAL-1, GENERAL-6, GENERAL-21) — tier: standard;
   files: `types/index.d.ts`, `inbox/options.ts`, `inbox/questions.ts`, `inbox/store.ts`,
   `inbox/answers.ts`, `inbox/collect.ts`, `inbox/yolo.ts`, `inbox/register.tsx`, `view/inbox.tsx`,
   `tests/questions-*.test.tsx`, `tests/inbox*.test.tsx`, `skills/orchestrate/SKILL.md`;
