@@ -183,15 +183,15 @@ pins the old look changes with the look; what it checks about behaviour stays.
   - Multi: pressing toggles the label in `picks`, and the answer is the labels joined with `, `. The
     answer sent to the lead is always the labels and the note, in today's message format.
   - The tab keeps today's look in this task; it only draws labels from the new type.
-- [ ] **T2 — The drawing kit: Markdown, exact text, cards, focus** (GENERAL-1, GENERAL-2, GENERAL-7) — depends on: T1;
+- [x] **T2 — The drawing kit: Markdown, exact text, cards, focus** (GENERAL-1, GENERAL-2, GENERAL-7) — depends on: T1;
   done when: the checks pass and each step's tests do
-  - [ ] **T2.1 — `view/markdown.ts`: prismantis or the engine** — tier: standard; files:
+  - [x] **T2.1 — `view/markdown.ts`: prismantis or the engine** — tier: standard; files:
     `view/markdown.ts`, `types/index.d.ts`, `tests/view-markdown.test.tsx`; adds:
     `prepareTexts($, { surface, elements }, texts: readonly { id: string; text: string; columns: number }[]): Promise<ReadonlyMap<string, RenderElement>>`;
     tests: no prismantis → a `Markdown` element with the revealed text; prismantis answers
     `undefined` or throws → the same; prismantis answers a tree → that tree; `U+202E` → `⟨U+202E⟩`;
     done when: the tests pass and `claude plugin validate plugins/workflow` lists no new dependency
-  - [ ] **T2.2 — `view/exact-text.tsx`: a drawing that hides nothing** — tier: senior (the set of
+  - [x] **T2.2 — `view/exact-text.tsx`: a drawing that hides nothing** — tier: senior (the set of
     constructs known to be drawn in full is found while writing it, and a miss would hide text from an
     approval); files: `view/exact-text.tsx`, `tests/view-exact-text.test.tsx`; adds:
     `BlockKind = 'prose' | 'fence' | 'source'` and
@@ -200,14 +200,14 @@ pins the old look changes with the look; what it checks about behaviour stays.
     definition, an image, a footnote, `{dim:x}`, an uneven table row, a fence with an info string,
     an unclosed fence, `\r\n`, an empty text; `[a](b)` → `a` and `⟨b⟩` both drawn; the plan in
     `docs/plans/2026-12-12-work-items/plan.md` is mostly prose and fences; done when: the tests pass
-  - [ ] **T2.3 — `view/card.tsx`: card, chip, choices, bars, links** — tier: standard; files:
+  - [x] **T2.3 — `view/card.tsx`: card, chip, choices, bars, links** — tier: standard; files:
     `view/card.tsx`, `tests/view-card.test.tsx`; adds: `card`, `chip`, `sectionRule`,
     `choiceButtons(elements, { id, options, picked, isFocused }, press)` (digits only when focused,
     the recommended one primary until another is picked, details listed below), `progressBar` (the
     `Progress` element), `splitBar` (`━` in ok, error and warning), `codeBlock` (`Code`, as a diff or
     with a gutter), `fileLink` and `pullLink` (`Link`; plain text without a path or URL); done when:
     the tests pass at 48 and 24 columns
-  - [ ] **T2.4 — `inbox/focus.ts`: which item has focus** — tier: standard; depends on: T2.1; files:
+  - [x] **T2.4 — `inbox/focus.ts`: which item has focus** — tier: standard; depends on: T2.1; files:
     `inbox/focus.ts`, `inbox/expanded.ts`, `tests/inbox-focus.test.tsx`; adds: atoms `focus: string | null`
     and `source: string[]` (items shown as source), `readFocus`, `focusOn`, `toggleSource`,
     `itemOfElement(element, ids)`, and `registerFocusHooks(on)` for the Needs you pane; a focus on an
@@ -324,3 +324,15 @@ pins the old look changes with the look; what it checks about behaviour stays.
   than `\n` are written as `\r`, `\l` and `\p` in `questions.md`.
 - T1: `text()` moved from `inbox/questions.ts` to `inbox/options.ts`, so `gate/tool.ts`,
   `items/tool.ts`, `tasks/target.ts` and `tasks/tool.ts` changed their import.
+- T2.1, branch `feat/workflow/60-drawing-kit`: `$.prismantis` is declared in `view/markdown.ts`, not
+  in `types/index.d.ts`. In the contract it claims that this plugin provides the noun, and
+  `claude plugin validate` warns about it.
+- T2.2: exact prose is drawn by the engine's `Markdown` only, never by prismantis, whose parser lost
+  text in two constructs. `revealed` in `view/plan-text.tsx` also names U+2800 and every space other
+  than the ordinary one. The check on the work-items plan was run by hand and is no committed test, so
+  the plugin's tests do not read `docs/`.
+- T2.3: `choiceButtons` also takes `columns`, and lists an option under the buttons when its button is
+  wider than that, so a long label can be read in full. `fileLink` links absolute paths only, so the
+  caller resolves a relative one against its worktree first.
+- T2.4: `elementIds` in `view/inbox.tsx` is exported for the focus hook. `itemOfElement` knows the
+  element keys `short`, `answer` and `more`; T3 adds those its cards bring, such as `choice`.
