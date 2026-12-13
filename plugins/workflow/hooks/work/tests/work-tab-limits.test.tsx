@@ -4,7 +4,7 @@ import { type ActItem } from '../items/model'
 import { bareBranches, BOTTOM, FOLDER, planOf } from './items-kit'
 import { REQUEST, ROOT } from './fixtures'
 import { openTab, texts } from './session-kit'
-import { ACT, BUILT_ACT, drawnAt, forgeOf, OTHER, pull, READ_THREADS, startWork } from './work-tab-kit'
+import { ACT, BUILT_ACT, drawnAt, forgeOf, pull, READ_THREADS, startWork } from './work-tab-kit'
 
 const MANY = planOf('many', bareBranches(60, 'feat'))
 

@@ -5,10 +5,10 @@ import { reviewView } from '../findings/pane'
 import { isSourceShown } from '../inbox/focus'
 import { finishedView, readScene } from '../inbox/pane'
 import { workView, actionsOn as workActions } from '../items/pane'
-import { INBOX_PANE, WORKBENCH_PANE } from '../panes'
+import { WORKBENCH_PANE } from '../panes'
 import { backToDock } from '../seats'
 import { actionsOn as tasksActions, tasksView } from '../tasks/pane'
-import { type Needs, type Wide, type WorkbenchActions, type WorkbenchView, drawTooNarrow, drawWorkbench, layoutOf } from '../view/workbench'
+import { type Needs, type WorkbenchActions, type WorkbenchView, drawTooNarrow, drawWorkbench, layoutOf } from '../view/workbench'
 
 /** What Needs you shows in the Workbench, read now: its cards at the width of their column, and the open one with its view. Needs you that cannot be read, for whatever reason, is told in its column and stops no other. */
 async function needsOf($: EngineInterface, e: RenderInput<'Pane'>, width: number): Promise<Needs> {

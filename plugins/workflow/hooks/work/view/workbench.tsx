@@ -127,7 +127,7 @@ function columnsOf(elements: Elements, view: WorkbenchView, opened: Shown | unde
 
 /** The keys that work while the pane has the keyboard: those of the open item, its two views and the Reader, and the way back to the dock; with no item open, only the way back. */
 function hints(elements: Elements, needs: Needs, opened: Shown | undefined, dock: () => void) {
-  const { Box, Button, Text } = elements
+  const { Box, Button } = elements
   const back = <Button key="hint-dock" plain dimColor hotkey="w" label="dock" onPress={dock} />
 
   if (needs.kind === 'unread' || opened === undefined) {

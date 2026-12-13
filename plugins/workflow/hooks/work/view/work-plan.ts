@@ -1,5 +1,5 @@
 import { waitingInReview } from '../inbox/collect'
-import { checkoutOfBranch, checkoutPathsOf, isStageRead, isUnmerged, itemStage, newestUnmerged, openFirst } from '../items/facts'
+import { checkoutPathsOf, isStageRead, isUnmerged, itemStage, newestUnmerged, openFirst } from '../items/facts'
 import type { WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName } from '../items/model'
 import type { Stage } from '../items/stages'

@@ -157,7 +157,7 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
  * list keeps its place. What sends the answers and the hints stay below, as on the tab.
  */
 export function drawReader(elements: Elements, { shown, opened, unfolded, texts, columns, hasKeyboard, reading, scroll }: ReaderView, actions: ReaderActions) {
-  const { Box, Text } = elements
+  const { Box } = elements
   const hasList = columns >= LIST_FROM
   const at = shown.indexOf(opened)
   const look = { unfolded, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }

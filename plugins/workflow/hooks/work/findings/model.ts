@@ -2,7 +2,7 @@ import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
 import { hasSameText } from '../gate/match'
 import { type GateFinding, findingText, sameFinding, where } from '../gate/model'
-import type { GateRow, ResultStatus, ReviewResult } from '../records'
+import type { GateRow, ReviewResult } from '../records'
 import { countOf, isReadableVersion, isTooLong, MAX_FIX_LINES, readWholeResult, RECORD_VERSION, STATUSES } from '../records'
 
 /** How a verification tool fared: it ran, it could not run, or the project has none. */
