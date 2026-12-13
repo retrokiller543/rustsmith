@@ -225,7 +225,7 @@ export function isCardOpen(card: Pick<ItemCard, 'isDefault' | 'fold'>, unfolded:
 function treeOf(entry: BoardItem, key: string, budget: { branches: number }, isDrawn: boolean): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
   const { item } = entry
   const stacks = item.kind === 'plan' ? item.stacks.map(stack => ({ name: stack.name, base: stack.base, branches: stack.branches })) : [{ name: '', base: '', branches: [item.branch] }]
-  const names = uniqueKeys(stacks.flatMap(stack => stack.branches.map(branch => `${key}-${branch.name}`)))
+  const names = uniqueKeys(stacks.flatMap(stack => stack.branches.map(branch => `${key}:${branch.name}`)))
   const sectionKeys = uniqueKeys(stacks.map(stack => `${key}-stack-${stack.name}`))
   const every: BranchLine[] = []
   let at = 0

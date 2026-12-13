@@ -12,7 +12,7 @@ import { openAt, row } from './tasks-tab-kit'
 import { keptItems } from './items-kit'
 
 const HEAD = REGISTERED.split('## Tasks')[0] ?? ''
-const FOLD_KEY = `fold-plan-${SLUG}-${BOTTOM}`
+const FOLD_KEY = `fold-plan-${SLUG}:${BOTTOM}`
 const ALL = ['T1', 'T2', 'T3', 'T4', 'T5']
 
 /** The text of a plan with these task lines under the stacks of `REGISTERED`. */

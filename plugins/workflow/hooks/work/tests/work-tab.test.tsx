@@ -85,7 +85,7 @@ test('merged neighbours fold to one line that unfolds, and a branch of another s
   await ui.press({ key: `toggle-item-plan:${SLUG}` })
   expect(await texts(ui)).toEqual(expect.arrayContaining(['└─ ▸ 2 branches', 'merged', `└─ ${DOCS}`]))
   expect(await texts(ui)).not.toContain(`├─ ${BOTTOM}`)
-  await ui.press({ key: `fold-item-plan:${SLUG}-stack-Stack 1-run-item-plan:${SLUG}-${BOTTOM}` })
+  await ui.press({ key: `fold-item-plan:${SLUG}-stack-Stack 1-run-item-plan:${SLUG}:${BOTTOM}` })
   expect(await texts(ui)).toEqual(expect.arrayContaining([`   ├─ ${BOTTOM}`, `   └─ ${UPPER}`]))
   await ui.unmount()
 })
@@ -347,6 +347,33 @@ for (const columns of [24, 48, 130]) {
     await ui.unmount()
   })
 }
+
+test('two plans whose slug and branch names join the same way get keys of their own', async ($, on) => {
+  const named = (slug: string, branch: string) => ({ ...planItem({ slug, draft: `${ROOT}/.tasks/drafts/${slug}/plan.md` }), stacks: [{ name: 'Stack 1', base: 'main', branches: [{ name: branch, tasks: [], worktree: null, pull: null }] }] })
+
+  await startWork($, on, [named('export', 'v2-core'), named('export-v2', 'core')])
+
+  const ui = await openWork($, 60)
+
+  await ui.press({ key: 'toggle-item-plan:export' })
+
+  const keys = await keysOf(ui)
+
+  expect(await texts(ui)).toEqual(expect.arrayContaining(['└─ v2-core', '└─ core']))
+  expect(new Set(keys).size).toBe(keys.length)
+  await ui.unmount()
+})
+
+test('the stacks of a plan are headed in order, each before its own branches', async ($, on) => {
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)])
+
+  const drawn = await drawnAt($, 60)
+  const at = (text: string) => drawn.findIndex(drawnText => drawnText.includes(text))
+  const places = ['Stack 1 · on main', BOTTOM, UPPER, 'Stack 2 · on main', DOCS].map(at)
+
+  expect(places.every(place => place >= 0)).toBe(true)
+  expect(places).toEqual([...places].sort((a, b) => a - b))
+})
 
 test('the branches of an item are listed under it and not again among the checkouts', async ($, on) => {
   await startWork($, on, [registeredPlan(UPPER_FOLDER)])

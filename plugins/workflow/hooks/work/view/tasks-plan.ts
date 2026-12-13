@@ -201,10 +201,10 @@ function registeredBlock(entry: BoardItem, key: string): PlanBlock | null {
   const stacks = item.stacks.map((stack, at): Section => ({
     key: sectionKeys[at] ?? `${key}-stack-${at}`,
     heading: isStacked ? `${stack.name} · on ${stack.base}` : null,
-    branches: stack.branches.map((branch: WorkBranch) => branchBlock({ ...place, key: `${key}-${branch.name}` }, tasks, branch.name, tops.filter(task => branch.tasks.includes(task.id)))),
+    branches: stack.branches.map((branch: WorkBranch) => branchBlock({ ...place, key: `${key}:${branch.name}` }, tasks, branch.name, tops.filter(task => branch.tasks.includes(task.id)))),
   }))
 
-  const loose: Section[] = orphans.length === 0 ? [] : [{ key: sectionKeys[item.stacks.length] ?? `${key}-no-branch`, heading: item.stacks.length > 0 ? NO_BRANCH : null, branches: [branchBlock({ ...place, key: `${key}-none` }, tasks, null, orphans)] }]
+  const loose: Section[] = orphans.length === 0 ? [] : [{ key: sectionKeys[item.stacks.length] ?? `${key}-no-branch`, heading: item.stacks.length > 0 ? NO_BRANCH : null, branches: [branchBlock({ ...place, key: `${key}::none` }, tasks, null, orphans)] }]
 
   return { ...blockOf(place, { ...parts, sections: [...stacks, ...loose], review: review === undefined ? null : registeredReview(entry, item, review) }, tasks), notes: [...entry.refusals] }
 }
