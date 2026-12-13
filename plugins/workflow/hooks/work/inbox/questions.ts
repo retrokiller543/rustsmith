@@ -7,7 +7,7 @@ import { excludeRecords } from '../record-files'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Settling } from './store'
-import { readChoices, text } from './options'
+import { ANSWER_KINDS, readChoices, text } from './options'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
 
 const NO_REPOSITORY = 'the session is not in a repository'
@@ -39,7 +39,7 @@ export const ASK_SCHEMA = {
       },
       description: 'Up to four answers to offer, in the order given. Each is a complete answer the person can pick as it is; never one that needs typing to finish, such as "Changes needed (say which)", because the person can add a note to any option',
     },
-    answer: { type: 'string', enum: ['choice', 'multi', 'confirm', 'text'], description: 'How it is answered: one option (choice, the default with options), several (multi), yes or no (confirm), or free text (text, the default without options)' },
+    answer: { type: 'string', enum: [...ANSWER_KINDS], description: 'How it is answered: one option (choice, the default with options), several (multi), yes or no (confirm), or free text (text, the default without options)' },
   },
   required: ['question'],
 } as const

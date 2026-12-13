@@ -3,7 +3,7 @@ import { oneLine } from '../one-line'
 
 const MAX_OPTIONS = 4
 const MAX_LABEL = 60
-const ANSWER_KINDS: readonly AnswerKind[] = ['choice', 'multi', 'confirm', 'text']
+export const ANSWER_KINDS: readonly AnswerKind[] = ['choice', 'multi', 'confirm', 'text']
 
 /** The options of a yes or no question that came with none. */
 const YES_NO: readonly Option[] = [

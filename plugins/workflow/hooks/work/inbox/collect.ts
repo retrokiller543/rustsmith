@@ -1,4 +1,4 @@
-import type { Question, QuestionBook } from '../../../types'
+import type { Option, Question, QuestionBook } from '../../../types'
 import type { AnswerHome, DecisionKind } from '../decisions'
 import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { sameAsBefore, similarDecision } from '../findings/similar'
@@ -290,6 +290,14 @@ function handoffItems(): InboxItem[] {
   }))
 }
 
+/** What the tab says of a question's options beyond their labels: the recommended one, and each option's detail, so a label cut to fit can be read in full. Empty when there is nothing to say. */
+function optionNotes(options: readonly Option[]): string {
+  const recommended = options.find(option => option.isRecommended)
+  const explained = options.filter(option => option.detail !== '').map(option => `- ${option.label}: ${option.detail.split('\n').join('\n  ')}`)
+
+  return [...(recommended === undefined ? [] : [`Recommended: ${recommended.label}`]), ...explained].join('\n')
+}
+
 /** Everything that waits on the person, agents' questions first. */
 export function collectInbox(book: QuestionBook): InboxItem[] {
   const asked: InboxItem[] = book.open.map(question => ({
@@ -297,7 +305,7 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     kind: 'question',
     branch: branchOf(question.worktree),
     title: `${question.id} ${relativeTo(question.worktree, question.text)}`,
-    detail: [relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '),
+    detail: [[relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '), optionNotes(question.options)].filter(part => part !== '').join('\n\n'),
     shorthands: question.options.map(option => option.label),
     ...(question.answer === 'multi' ? { isMulti: true } : {}),
     prompt: `${question.id} ("${question.text}")`,

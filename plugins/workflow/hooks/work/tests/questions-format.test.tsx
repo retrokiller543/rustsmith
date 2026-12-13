@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { collectInbox } from '../inbox/collect'
 import { loadDrafts } from '../inbox/answers'
 import { readOptions } from '../inbox/options'
 import { formatQuestion, readEntries } from '../inbox/store'
@@ -7,7 +8,7 @@ import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { slug } from '../view/inbox'
 import { ask, close, openInbox, pick, shownText, titles, write } from './inbox-kit'
-import { askedInFile, QUESTIONS, HOST } from './questions-kit'
+import { askedInFile, multiPicked, QUESTIONS, HOST } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
@@ -152,17 +153,8 @@ test('a file from before details has options without detail or recommendation, a
 })
 
 test('pressing options of a multiple choice toggles them, and the answer joins the labels with a comma', async ($, on) => {
-  const trace = fakeHost(on, HOST)
+  const { trace, ui } = await multiPicked($, on, ['--tz', '--zone', '--utc'], [0, 1, 2, 1])
 
-  await startSession($)
-  await ask($, 'Which flags?', { answer: 'multi', options: ['--tz', '--zone', '--utc'] })
-
-  const ui = await openInbox($)
-
-  await pick(ui, `q:${ROOT}:Q1`, 0)
-  await pick(ui, `q:${ROOT}:Q1`, 1)
-  await pick(ui, `q:${ROOT}:Q1`, 2)
-  await pick(ui, `q:${ROOT}:Q1`, 1)
   await ui.press({ key: 'send' })
   expect(trace.prompts.flat().join('\n')).toContain('- Q1 ("Which flags?"): --tz, --utc')
   await ui.unmount()
@@ -228,14 +220,8 @@ test('the tab over a question stored by the previous version, with string option
 })
 
 test('Undo clears the picks of a multiple choice', async ($, on) => {
-  fakeHost(on, HOST)
-  await startSession($)
-  await ask($, 'Which flags?', { answer: 'multi', options: ['--tz', '--zone'] })
+  const { ui } = await multiPicked($, on, ['--tz', '--zone'], [0, 1])
 
-  const ui = await openInbox($)
-
-  await pick(ui, `q:${ROOT}:Q1`, 0)
-  await pick(ui, `q:${ROOT}:Q1`, 1)
   expect(await shownText(ui)).toContain('→ --tz, --zone')
   await ui.press({ key: `undo-${slug(`q:${ROOT}:Q1`)}` })
   expect(await shownText(ui)).not.toContain('→')
@@ -243,15 +229,8 @@ test('Undo clears the picks of a multiple choice', async ($, on) => {
 })
 
 test('a multiple choice answered with a note sends the labels joined with a comma, a dash and the note', async ($, on) => {
-  const trace = fakeHost(on, HOST)
+  const { trace, ui } = await multiPicked($, on, ['a', 'b', 'c'], [0, 1])
 
-  await startSession($)
-  await ask($, 'Which flags?', { answer: 'multi', options: ['a', 'b', 'c'] })
-
-  const ui = await openInbox($)
-
-  await pick(ui, `q:${ROOT}:Q1`, 0)
-  await pick(ui, `q:${ROOT}:Q1`, 1)
   await write(ui, `q:${ROOT}:Q1`, 'note')
   await ui.press({ key: 'send' })
   expect(trace.prompts.flat().join('\n')).toContain('- Q1 ("Which flags?"): a, b — note')
@@ -269,4 +248,24 @@ test('stored drafts keep valid picks and drop malformed ones', () => {
     { key: 'k1', choice: null, note: '', picks: ['a', 'b'] },
     { key: 'k3', choice: null, note: 'x' },
   ])
+})
+
+test('the tab names the recommended option and gives the detail of each, so a label cut to fit is read in full', () => {
+  const long = `${'w'.repeat(70)}`
+  const options = readOptions([{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain'])
+  const book = { next: 2, open: [{ id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice' as const, askedAt: 0, file: QUESTIONS }] }
+  const [item] = collectInbox(book)
+
+  expect(item?.detail.split('\n')[0]).toBe('Pick one.')
+  expect(item?.detail).toContain('Recommended: Wide')
+  expect(item?.detail).toContain('- Wide: line one\n  line two')
+  expect(item?.detail).toContain(long)
+  expect(item?.shorthands).toEqual(options.map(option => option.label))
+})
+
+test('a question without option details or a recommendation shows its context and nothing more', () => {
+  const options = readOptions(['a', 'b'])
+  const book = { next: 2, open: [{ id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice' as const, askedAt: 0, file: QUESTIONS }] }
+
+  expect(collectInbox(book)[0]?.detail).toBe('Pick one.')
 })

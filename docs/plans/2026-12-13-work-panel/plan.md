@@ -314,3 +314,13 @@ pins the old look changes with the look; what it checks about behaviour stays.
   used when installed and not needed, the marks `○ ● ◑ ◎ ↻ ✓` with their meaning, and the three buttons
   that message the lead; and `git diff --check` passes
 - [ ] **Review** — `workflow:review` passes on the whole change
+
+## Deviations
+
+- T1, branch `feat/workflow/60-question-format`: the plan has today's tab draw only the labels. The
+  review found that a cut label could then not be read in full before T3, so the tab also lists each
+  option's detail and names the recommended one, as plain text under the question. T3 replaces it.
+- T1: the labels of one question are kept distinct, an exact repeat is dropped, and line breaks other
+  than `\n` are written as `\r`, `\l` and `\p` in `questions.md`.
+- T1: `text()` moved from `inbox/questions.ts` to `inbox/options.ts`, so `gate/tool.ts`,
+  `items/tool.ts`, `tasks/target.ts` and `tasks/tool.ts` changed their import.

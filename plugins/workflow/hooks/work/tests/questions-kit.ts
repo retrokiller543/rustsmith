@@ -1,5 +1,5 @@
 import { readEntries } from '../inbox/store'
-import { ask, openInbox } from './inbox-kit'
+import { ask, openInbox, pick } from './inbox-kit'
 import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { startSession } from './session-kit'
 
@@ -49,4 +49,18 @@ export async function askedInFile($: TestEngine, on: TestOn, asks: readonly (rea
   const text = trace.files.get(QUESTIONS) ?? ''
 
   return { trace, text, entries: readEntries(text, TREE, QUESTIONS) }
+}
+
+/** A session with the multiple choice `Which flags?` asked and the options at the indexes in `picks` pressed on the tab, in that order; the host and the open tab. */
+export async function multiPicked($: TestEngine, on: TestOn, options: readonly string[], picks: readonly number[]) {
+  const trace = fakeHost(on, HOST)
+
+  await startSession($)
+  await ask($, 'Which flags?', { answer: 'multi', options })
+
+  const ui = await openInbox($)
+
+  for (const index of picks) await pick(ui, `q:${ROOT}:Q1`, index)
+
+  return { trace, ui }
 }
