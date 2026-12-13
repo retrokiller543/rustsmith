@@ -327,13 +327,16 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T2.1, branch `feat/workflow/60-drawing-kit`: `$.prismantis` is declared in `view/markdown.ts`, not
   in `types/index.d.ts`. In the contract it claims that this plugin provides the noun, and
   `claude plugin validate` warns about it.
-- T2.2: exact prose is drawn by the engine's `Markdown` only, never by prismantis, whose parser lost
-  text in two constructs. `revealed` in `view/plan-text.tsx` also names U+2800 and every space other
-  than the ordinary one. The test on the work-items plan reads an excerpt kept in
-  `tests/plan-excerpt.ts`, so the plugin's tests do not read `docs/`.
-- T2.2: the review found that a renderer drops the stars of `Delete *.log and cache/*`. In an exact
-  text the marks that a renderer drops are therefore written out: the stars of emphasis, `#`, `>`, the
-  backticks of code and the brackets of a link. Its inline part is in `view/exact-marks.ts`.
+- T2.2, decided by the person on 2026-12-13: an exact text is drawn like every other text, whole, by
+  prismantis when it is installed and else by the engine (`prepareTexts` in `view/markdown.ts`). It is
+  not cut into blocks and its Markdown is not judged, so `view/exact-text.tsx`, `BlockKind` and
+  `exactBlocks` are gone, and T3 and T5 use `prepareTexts` instead. This replaces "Nothing hidden" in
+  the Approach for exact texts. What a renderer leaves out is seen in the Source view, which every full
+  seat has for any item: the Reader in T5, the Workbench in T11.
+- T2.2: a path, glob, command or identifier in a text for the person goes in backticks, since `*.log`
+  in plain text is read as Markdown. The description of `ask_user` and the plan format say so.
+- T2.2: `revealed` in `view/plan-text.tsx` also names U+2800 and every space other than the ordinary
+  one.
 - T2.3: `choiceButtons` also takes `columns`, and lists an option under the buttons when its button is
   wider than that, so a long label can be read in full. `fileLink` links absolute paths only, so the
   caller resolves a relative one against its worktree first.
