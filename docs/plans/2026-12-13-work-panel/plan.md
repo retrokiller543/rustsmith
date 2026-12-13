@@ -282,7 +282,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   with nothing open, fold to one line, agents, and "N need you ›" which opens Needs you. Other
   items are one line. A merged item whose worktrees are still there has Clean up. Other sessions and
   other checkouts follow, dim; the forge and the watch are the last line.
-- [ ] **T9 — The Tasks tab** (GENERAL-1, GENERAL-18) — depends on: T3; done when: the checks pass and the mounted tab matches `After-Tasks.dc.html`
+- [x] **T9 — The Tasks tab** (GENERAL-1, GENERAL-18) — depends on: T3; done when: the checks pass and the mounted tab matches `After-Tasks.dc.html`
   - [x] **T9.1 — `wavesOf` in `tasks/waves.ts`** — tier: junior; files: `tasks/waves.ts`,
     `tests/waves-of.test.ts`; copy: `waitsFor` in the same file; adds:
     `wavesOf(tasks: readonly PlanTask[]): string[][]`, which puts each top-level task whose ID matches
@@ -290,7 +290,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     tasks in a circle together in a last wave; tests: `[]` → `[]`; T1, T2 after T1, T3 → `[[T1, T3], [T2]]`;
     T2.1 after T1 → `[[T1], [T2]]`; T1 after T2 and T2 after T1 → `[[T1, T2]]`; a dependency on an
     unknown ID is ignored; done when: `claude plugin test plugins/workflow` passes
-  - [ ] **T9.2 — Marks, folding, waves** — tier: standard; depends on: T9.1; files:
+  - [x] **T9.2 — Marks, folding, waves** — tier: standard; depends on: T9.1; files:
     `view/tasks.tsx`, `view/task-row.tsx`, `tests/tasks-tab.test.tsx`; the marks are `○ ● ◑ ◎ ↻ ✓` with
     fixing in the error colour, the status word stands at the right, branches whose tasks are all
     complete fold, a fixing row names the open gate rows in its files, and the Waves and Review
@@ -398,3 +398,8 @@ pins the old look changes with the look; what it checks about behaviour stays.
   read. It is kept by `pane-titles.ts`, a file outside the task's list, so drawing the band reads no file.
 - T10: in a narrow terminal counts drop first, then red and waiting parts from the end; the dot keeps the
   colour of the whole row. Without an unmerged item of this session the band shows the facts it had before.
+- T9: each finished branch folds to a line of its own, where the board folds a run of them into one. The
+  legend stands once, at the top. "Start when T4 is done" and "fix round 2" are left out: the first comes
+  with #57 and no record holds the second.
+- T9: the tab draws at most 8 plans, 150 tasks and steps and 24 waves, and counts the rest. The data is in
+  `view/tasks-plan.ts` and the render hook in `tasks/pane.ts`, files outside the task's list.
