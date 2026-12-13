@@ -385,3 +385,12 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T6: the code is drawn on the open Needs you card and in the Reader (`view/finding-code.tsx`,
   `inbox/pane.ts`). A fix or an excerpt over 4,000 characters and a path over 500 are left out, since the
   engine skips a whole pane that draws more than 100,000 characters.
+- T7: one finding of the tab is open at a time. Every open gate row is a card in a section of its own,
+  not a line on the finding's card, so a row without a finding shows too. A row or a manual finding that
+  waits links to its card in Needs you.
+- T7: the board's "2 files moved" and "failed to start" are left out, since no record holds them. The tab
+  draws at most 10 reviewed branches and 30 findings and gate rows, and counts the rest.
+- T7: the render hook is `findings/pane.ts`, the data `view/review-plan.ts`, and the code of a finding is
+  shared with Needs you through `findings/code.ts`; these files are not in the task's list.
+- The person decided on 2026-12-13 that only findings about how the panel behaves hold up a branch.
+  Tidying of tests and comments is deferred and done in one pass before the last pull request.
