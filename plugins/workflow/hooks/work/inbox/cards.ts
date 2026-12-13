@@ -10,11 +10,15 @@ import { parsePlan, splitQuestion } from '../plan'
 import type { GateRecord, GateRow, ReviewResult } from '../records'
 import type { Checkout } from '../state'
 import { briefOf, plural } from '../view/shared'
+import { cut } from '../watch/clean'
 import type { DoneItem, PendingItem } from '../watch/model'
 import type { InboxItem, InboxKind } from './collect'
 
+/** How much of a finding a title takes, in characters. */
+const BRIEF_LENGTH = 100
+
 /** What a card says of its item and offers as answers: the words, without where an answer goes. */
-export type CardText = Pick<InboxItem, 'title' | 'meta' | 'body' | 'options' | 'isExact' | 'place'>
+export type CardText = Pick<InboxItem, 'title' | 'meta' | 'body' | 'options' | 'isExact' | 'place' | 'url'>
 
 /** The word on the chip of each kind of item; null for a question, which a mark tells. */
 export const CHIP: Record<InboxKind, string | null> = {
@@ -30,8 +34,8 @@ export const CHIP: Record<InboxKind, string | null> = {
   done: 'DONE',
 }
 
-/** What a card has when its kind says nothing else: no Markdown, no options, no place. */
-const BARE = { meta: '', body: '', options: [], isExact: false, place: null } satisfies Partial<CardText>
+/** What a card has when its kind says nothing else: no Markdown, no options, no place, no address. */
+const BARE = { meta: '', body: '', options: [], isExact: false, place: null, url: null } satisfies Partial<CardText>
 
 /** The mod's own answers as options: none has a detail or is recommended. */
 function offered(...labels: readonly string[]): Option[] {
@@ -48,6 +52,13 @@ export function where({ file, line }: Pick<ReviewResult, 'file' | 'line'>): stri
   if (file === null) return ''
 
   return line === null ? ` ${file}` : ` ${file}:${line}`
+}
+
+/** A finding on a card: after its `name`, briefly and without markup in the title, and whole as the body unless the title shows it exactly as it is. */
+function findingCard(name: string, finding: Pick<ReviewResult, 'text' | 'summary'>): Pick<CardText, 'title' | 'body'> {
+  const brief = cut(plain(briefOf(finding)), BRIEF_LENGTH)
+
+  return { title: oneLine(`${name} ${brief}`), body: oneLine(finding.text) === brief ? '' : finding.text }
 }
 
 /** The place a finding names in a checkout, or null. */
@@ -77,13 +88,11 @@ export function questionCard(question: Question, branch: string | null): CardTex
 export function manualCard(checkout: Checkout, branch: string, result: ReviewResult, similar: RememberedDecision | null): CardText {
   const staleNote = checkout.records.review?.freshness === 'stale' ? ' (stale review)' : ''
   const before = similar === null ? [] : [{ label: sameAsBefore(similar.answer), detail: oneLine(`Same rule on ${similar.branch ?? 'detached HEAD'}: "${similar.question}"`), isRecommended: true }]
-  const brief = briefOf(result)
 
   return {
     ...BARE,
-    title: oneLine(`${result.id}${where(result)} ${brief}`),
+    ...findingCard(`${result.id}${where(result)}`, result),
     meta: oneLine(`${result.by} on ${branch} needs your call${staleNote}`),
-    body: oneLine(result.text) === brief ? '' : result.text,
     options: [...before, ...offered('fix it', 'ignore')],
     place: placeIn(checkout, result),
   }
@@ -91,7 +100,7 @@ export function manualCard(checkout: Checkout, branch: string, result: ReviewRes
 
 /** A gate row that waits on the person. */
 export function gateCard(checkout: Checkout, branch: string, row: GateRow): CardText {
-  return { ...BARE, title: oneLine(`${row.id} ${row.finding}`), meta: `gate of ${branch}`, options: offered('fix it', 'defer', 'reject'), place: placeIn(checkout, row) }
+  return { ...BARE, ...findingCard(row.id, { text: row.finding, summary: '' }), meta: `gate of ${branch}`, options: offered('fix it', 'defer', 'reject'), place: placeIn(checkout, row) }
 }
 
 /** An open question of a plan, answered in the person's own words. */
@@ -122,7 +131,7 @@ export function approvalCard({ number, kind, summary, draft, files }: PendingIte
 
 /** Something the lead did under a grant. */
 export function doneCard({ number, kind, summary, url }: DoneItem): CardText {
-  return { ...BARE, title: oneLine(`#${number} ${kind}: ${summary}`), meta: url === null ? '' : oneLine(url) }
+  return { ...BARE, title: oneLine(`#${number} ${kind}: ${summary}`), url }
 }
 
 /** A finished plan that waits for approval: its size, and the exact text the answer is about. */

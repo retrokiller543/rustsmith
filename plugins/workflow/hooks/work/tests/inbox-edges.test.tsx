@@ -2,9 +2,11 @@ import { expect, test } from 'claude-code/testing'
 
 import { cellsOf } from '../view/cells'
 import { slug } from '../view/inbox'
-import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
+import { keptGate } from './gate-kit'
+import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn, TREE } from './fixtures'
 import { CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD_KEY, MANUAL_KEY, mountInbox, PLAN_QUESTION_KEY, QUESTION_KEY, stateHolds } from './inbox-cards-kit'
 import { ask, headings, openInbox, openItem, shownText, titles } from './inbox-kit'
+import { RECORDS } from './remembered-kit'
 import { startSession } from './session-kit'
 
 /** Characters a pane is refused over, or that draw as nothing: an escape, a turn of the text and an image cell. */
@@ -107,5 +109,59 @@ test('what the previous version stored still reads: an unfolded item, and a draf
 
   expect(await shownText(ui)).toContain('It must be free.')
   expect(await shownText(ui)).toContain('→ 8080')
+  await ui.unmount()
+})
+
+/** The title and the Markdown of the open card of a gate row that waits for a decision on `finding`. */
+async function gateCardOf($: TestEngine, on: TestOn, finding: string) {
+  const text = JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: 'then', state: 'ledger', rows: [{ id: 'F1', finding, disposition: 'needs-decision', verification: null }] })
+
+  fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/gate.json`]: text }, store: await keptGate(text) })
+  await startSession($)
+
+  const ui = await openInbox($)
+  const [title = ''] = await titles(ui)
+  const bodies = (await ui.findAll({ type: 'Markdown' })).map(drawn => drawn.props.text)
+
+  await ui.unmount()
+
+  return { title, bodies }
+}
+
+test('a long finding of a gate is a brief title without markup, and whole in the body as it was written', async ($, on) => {
+  const finding = `GENERAL-2 src/tz.rs:88 \`flush()\` drops the error${' of every write that came before it'.repeat(15)}. Return it from \`close()\` instead.`
+  const { title, bodies } = await gateCardOf($, on, finding)
+
+  expect(title).toMatch(/^F1 GENERAL-2 src\/tz\.rs:88 flush\(\) drops the error .*…$/)
+  expect(cellsOf(title)).toBeLessThanOrEqual(103)
+  expect(bodies).toEqual([finding])
+})
+
+test('a short finding of a gate is in the body too when its title lost a mark', async ($, on) => {
+  const finding = '`src/**` and `lib/**` are skipped'
+
+  expect((await gateCardOf($, on, finding)).bodies).toEqual([finding])
+})
+
+test('a short finding of a gate without a mark is only in the title', async ($, on) => {
+  expect(await gateCardOf($, on, 'error lost')).toEqual({ title: 'F1 error lost', bodies: [] })
+})
+
+test('a held fix of many files names them all in the open card at 48 columns, and one line of them once it is folded', async ($, on) => {
+  const files = Array.from({ length: 12 }, (_, at) => `src/parser/module_${at}.rs`)
+  const pending = [{ number: 12, id: 'a', kind: 'fix', summary: 'split the parser', files }]
+
+  fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: JSON.stringify({ pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending }) } })
+  await startSession($)
+  await ask($, 'Which port?')
+  await openInbox($).then(ui => ui.unmount())
+
+  const ui = await mountInbox($, { columns: 48 })
+  const line = async () => await ui.find({ type: 'Text', text: /^files: / })
+
+  expect((await line())?.text).toBe(`files: ${files.join(', ')}`)
+  expect((await line())?.props.wrap ?? 'wrap').toBe('wrap')
+  await openItem(ui, Q1)
+  expect((await line())?.props.wrap).toBe('truncate-end')
   await ui.unmount()
 })

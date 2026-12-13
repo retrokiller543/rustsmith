@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, type TestOn, TREE } from './fixtures'
-import { ask, type InboxUi, openInbox, shownText, titles } from './inbox-kit'
+import { ask, type InboxUi, openInbox, openItem, shownText, titles } from './inbox-kit'
 import { mountBand, openSidebar, startSession } from './session-kit'
 
 const REPLY = { number: 12, kind: 'reply', summary: 'rename to parse_offset', url: 'https://github.com/acme/app/pull/12#r9', at: '2026-12-12T10:00:00Z' }
@@ -60,7 +60,7 @@ async function pressSeen(ui: InboxUi) {
   await ui.press({ key: notice.replace('open-', 'seen-') })
 }
 
-test('a done entry sits under Notifications with its link as the detail', async ($, on) => {
+test('a done entry sits under Notifications with its address as a link, and as its line once it is folded', async ($, on) => {
   fakeHost(on, host([REPLY]))
   await startSession($)
 
@@ -69,8 +69,13 @@ test('a done entry sits under Notifications with its link as the detail', async 
 
   expect(await titles(ui)).toEqual([TITLE])
   expect(text).toContain('NOTIFICATIONS · 1')
-  expect(text).toContain(REPLY.url)
+  expect((await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])).toEqual([[REPLY.url, REPLY.url]])
   expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label)).toContain('Seen')
+
+  await ask($, 'Ship it?', { worktree: TREE })
+  await openItem(ui, `q:${TREE}:Q1`)
+  expect(await ui.find({ type: 'Link' })).toBeUndefined()
+  expect(await shownText(ui)).toContain(REPLY.url)
   await ui.unmount()
 })
 

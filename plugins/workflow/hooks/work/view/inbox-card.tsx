@@ -5,7 +5,7 @@ import { draftText } from '../inbox/answers'
 import { CHIP } from '../inbox/cards'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Unfolded } from '../inbox/expanded'
-import { type CardTone, card, chip, choiceButtons, fileLink, shownLabel } from './card'
+import { type CardTone, card, chip, choiceButtons, fileLink, pullLink, shownLabel } from './card'
 import { partsOf, revealed, shownLine } from './plan-text'
 import { type Elements, baseName } from './shared'
 
@@ -90,11 +90,12 @@ function titleOf({ title }: InboxItem): string {
   return shownLine(title) || BLANK_TITLE
 }
 
-/** The dim line under a title: what the item says of itself, that an approval is about the exact text, and, while the card is folded, what a question offers. */
+/** The dim line under a title: what the item says of itself, that an approval is about the exact text, and, while the card is folded, its address and what a question offers. */
 function dimLine(item: InboxItem, isOpen: boolean): string {
   const offers = !isOpen && item.kind === 'question' ? item.options.map(option => option.label).join(' / ') : ''
+  const address = isOpen ? '' : (item.url ?? '')
 
-  return shownLine([item.meta, item.isExact ? EXACT : '', offers].filter(part => part !== '').join(' · '))
+  return shownLine([item.meta, item.isExact ? EXACT : '', address, offers].filter(part => part !== '').join(' · '))
 }
 
 /** What tells the kind of an item at a glance: a tick once it is answered, its chip, or a question mark. */
@@ -254,7 +255,8 @@ export function openCard(elements: Elements, shown: Shown, opened: Opened, actio
           <Text bold>{titleOf(item)}</Text>
         </Box>
       </Button>
-      {about !== '' && <Text dimColor wrap="truncate-end">{about}</Text>}
+      {about !== '' && <Text dimColor>{about}</Text>}
+      {item.url !== null && pullLink(elements, { label: item.url, target: item.url })}
       {part !== null && bodyBlock(elements, shown, part, opened.texts.get(`body-${id}`))}
       {draft !== undefined && (
         <Box flexWrap="wrap" columnGap={1} marginTop={1}>

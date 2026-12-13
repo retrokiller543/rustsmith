@@ -43,6 +43,8 @@ export type InboxItem = {
   isExact: boolean
   /** The place in a file the item is about, its path absolute or inside the worktree. */
   place: { worktree: string; file: string; line: number | null } | null
+  /** The web address the item is about, or null. */
+  url: string | null
   isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string
