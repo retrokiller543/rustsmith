@@ -11,7 +11,7 @@ export type TestEngine = Parameters<TestBody>[0]
 /** A canned command result, keyed by the command line's leading words. */
 export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** Whether the engine dropped the output over its limit. */ isTruncated?: boolean }
 
-/** What the fake host answers for one test. */
+/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with. */
 export type Host = {
   commands: Record<string, Reply>
   /** Asked for every command before the canned replies, so a test can keep a git or a forge that changes as commands run; undefined leaves it to them. */
@@ -97,7 +97,6 @@ export type Host = {
   unregistrable?: string[]
   /** Values the store holds before the test, by key. */
   store?: Record<string, unknown>
-  /** A message the open panes cannot be listed with. */
   brokenPanes?: string
   /** A message every store read fails with. */
   brokenStore?: string
@@ -107,8 +106,8 @@ export type Host = {
   concurrent?: { path: string; text: string; /** The write then rejects, as one that waited too long on another session's does, instead of answering a miss. */ rejects?: boolean }
 }
 
-/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications and the prompts subagents started with. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; /** The open panes and their titles, by id, and every open in order. */ panes: Map<string, string>; opens: { id: string; title?: string }[] }
+/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the open panes with their titles by id, and every open of a pane in order. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: Map<string, string>; opens: { id: string; title?: string }[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'

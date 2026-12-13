@@ -28,23 +28,25 @@ export type Subject = { key: string; id: string; subject: string; question: stri
  */
 export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null; finding?: string }
 
-/** One thing the person has to answer or decide; with `isMulti` its options are toggled, any number of them making the answer, rather than one picked. */
+/**
+ * One thing the person has to answer or decide; with `isMulti` its options are toggled, any number
+ * of them making the answer, rather than one picked. `meta` is one line about it, such as where it
+ * comes from, and `body` the Markdown to read before answering, as it was stored; either is empty
+ * when there is none. `options` are the answers offered, the agent's or the mod's own, of which the
+ * label is what is sent and recorded. `isExact` says the answer is about exactly the words of
+ * `body`, as an approval is. `place` is the place in a file and `url` the web address it is about,
+ * each null when there is none.
+ */
 export type InboxItem = {
   key: string
   kind: InboxKind
   branch: string | null
   title: string
-  /** One line about the item, such as where it comes from; empty when there is nothing to say. */
   meta: string
-  /** The Markdown to read before answering, as it was stored; empty when there is none. */
   body: string
-  /** The answers offered, the agent's or the mod's own; what is sent and recorded is the label. */
   options: Option[]
-  /** Whether the answer is about exactly the words of `body`, as an approval is. */
   isExact: boolean
-  /** The place in a file the item is about, or null. */
   place: Place | null
-  /** The web address the item is about, or null. */
   url: string | null
   isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
