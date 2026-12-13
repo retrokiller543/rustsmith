@@ -429,3 +429,6 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T8, T9 and T10, after the next review: one function says whether the stage of an item was read, and the
   band and the Work tab both ask it. A limit on a list leaves out what matters least, such as merged
   branches and finished agents, instead of what comes last in the list.
+- T8 and T10, after the review: a stage also counts as not read when the pull request of one of its
+  branches cannot be looked up, because the worktree is gone or the forge was not read. This holds at
+  build too for work without tasks.
