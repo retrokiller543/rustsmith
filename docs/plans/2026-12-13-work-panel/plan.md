@@ -252,7 +252,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     are shown as marks, with the first line. `v` switches Rendered | Source.
   - Approve, Ask for changes and the note are the docked drafts; Send is still what sends them.
   - `f` and Read open it on the focused item. A new item's toast ends with `/work inbox full`.
-- [ ] **T6 — A finding carries its code** (GENERAL-7, GENERAL-21) — tier: standard; depends on: T3;
+- [x] **T6 — A finding carries its code** (GENERAL-7, GENERAL-21) — tier: standard; depends on: T3;
   files: `findings/model.ts`, `findings/excerpt.ts`, `records.ts`, `inbox/collect.ts`,
   `inbox/register.tsx`, `plugins/rules/agents/reviewer.md`, `plugins/rust-core/agents/reviewer.md`,
   `tests/findings*.test.tsx`, `tests/excerpt.test.ts`; done when: the checks pass.
@@ -379,3 +379,9 @@ pins the old look changes with the look; what it checks about behaviour stays.
   that is not open no longer says "exact text kept", since nothing was checked for it.
 - T5, after the review: three older test files (`config-setup`, `commit-record`, `items-guard`) now use the
   hook recorder of `tests/engine-kit.ts` instead of their own copies.
+- T6: a gate row finds its fix through `sameFinding` and then the text it was opened with: the finding with
+  its text, else the only finding of the rule and file, else no fix. By rule and file alone it could show
+  the fix of another finding. Without a fix the card shows the lines around the place.
+- T6: the code is drawn on the open Needs you card and in the Reader (`view/finding-code.tsx`,
+  `inbox/pane.ts`). A fix or an excerpt over 4,000 characters and a path over 500 are left out, since the
+  engine skips a whole pane that draws more than 100,000 characters.
