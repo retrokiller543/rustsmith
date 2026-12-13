@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, fakeHost, NO_FORGE, REQUEST, type TestOn, TREE } from './fixtures'
-import { ask, type InboxUi, openInbox, openItem, shownText, titles } from './inbox-kit'
+import { fakeHost, NO_FORGE, REQUEST, type TestOn, TREE } from './fixtures'
+import { stateHolds } from './inbox-cards-kit'
+import { ask, type InboxUi, openInbox, openItem, request, shownText, titles } from './inbox-kit'
 import { mountBand, openSidebar, startSession } from './session-kit'
 
 const REPLY = { number: 12, kind: 'reply', summary: 'rename to parse_offset', url: 'https://github.com/acme/app/pull/12#r9', at: '2026-12-12T10:00:00Z' }
@@ -9,10 +10,6 @@ const FIX = { number: 12, kind: 'fix', summary: 'rename to parse_offset', at: '2
 const TITLE = '#12 reply: rename to parse_offset'
 const BROKEN = '{ "pulls": [{ "number": 12, '
 const NEWER = { version: 2, keys: ['d:1'], extra: true }
-
-function request(done: unknown[], pending: unknown[] = []): string {
-  return JSON.stringify({ version: 1, pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending, done })
-}
 
 function host(done: unknown[], pending: unknown[] = []) {
   return { commands: NO_FORGE, files: { [REQUEST]: request(done, pending) } }
@@ -31,22 +28,6 @@ function seenStore(on: TestOn): { kept: unknown } {
     store.kept = e.value
 
     return next(e)
-  })
-
-  return store
-}
-
-/** Stands in for the store and holds `kept` as an earlier load or another version left it; the tab is not told of a change to it, so a test opens it again. */
-function seenBefore(on: TestOn, kept: unknown): { kept: unknown } {
-  const store = { kept }
-  let version = 1
-
-  on('state.get', { key: 'seen' }, () => ({ value: { value: store.kept as never, version } }))
-  on('state.set', { key: 'seen' }, (_, e) => {
-    version += 1
-    store.kept = e.value
-
-    return { value: { isSet: true as const, version } }
   })
 
   return store
@@ -106,7 +87,7 @@ for (const [age, stored] of [['this version', (keys: string[]) => ({ version: 1,
   test(`a done entry seen in ${age} stays away after a reload, and one no longer listed is forgotten`, async ($, on) => {
     const entry = { ...REPLY, at: `seen in ${age}` }
     const trace = fakeHost(on, host([entry]))
-    const store = seenBefore(on, stored([keyOf(entry), 'd:gone']))
+    const store = stateHolds(on, 'seen', stored([keyOf(entry), 'd:gone']))
 
     await startSession($)
 
@@ -124,7 +105,7 @@ test('a handoff that was seen stays seen while a watch, which does not list it, 
 
   fakeHost(on, host([]))
 
-  const store = seenBefore(on, { version: 1, keys: [key, 'd:gone'] })
+  const store = stateHolds(on, 'seen', { version: 1, keys: [key, 'd:gone'] })
 
   await startSession($)
   await (await openInbox($)).unmount()
@@ -134,7 +115,7 @@ test('a handoff that was seen stays seen while a watch, which does not list it, 
 test('a list of seen notices of a newer version is left as it is, and the band says to update', async ($, on) => {
   fakeHost(on, host([{ ...REPLY, at: 'newer' }]))
 
-  const store = seenBefore(on, NEWER)
+  const store = stateHolds(on, 'seen', NEWER)
 
   await startSession($)
 
@@ -191,6 +172,21 @@ test('an entry of an unknown kind or without a time is shown, since the list tel
   const ui = await openInbox($)
 
   expect(await titles(ui)).toEqual(['#12 done: merged it', '#12 fix: no time', '#12 done: no kind'])
+  await ui.unmount()
+})
+
+test('Seen takes a notice off the count in the title of the tab', async ($, on) => {
+  const trace = fakeHost(on, host([REPLY, FIX]))
+
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  expect(trace.panes.get('workflow-inbox')).toBe('Needs you 2')
+  await pressSeen(ui)
+  expect(trace.panes.get('workflow-inbox')).toBe('Needs you 1')
+  await pressSeen(ui)
+  expect(trace.panes.get('workflow-inbox')).toBe('Needs you')
   await ui.unmount()
 })
 

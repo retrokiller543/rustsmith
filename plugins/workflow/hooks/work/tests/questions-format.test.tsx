@@ -7,7 +7,7 @@ import { formatQuestion, readEntries } from '../inbox/store'
 import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { slug } from '../view/inbox'
-import { ask, close, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { ask, close, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
 import { askedInFile, multiPicked, QUESTIONS, HOST, questionWith } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
@@ -258,7 +258,7 @@ test('the open card names the recommended option and draws the detail of each, s
   await ask($, 'Which?', { context: 'Pick one.', options: [{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain'] })
 
   const ui = await openInbox($)
-  const drawn = (await ui.findAll({ type: 'Markdown' })).map(one => one.props.text)
+  const drawn = await markdown(ui)
 
   expect(drawn).toEqual(['Pick one.', 'line one\nline two', long])
   expect(await shownText(ui)).toContain('Recommended: Wide')
@@ -272,7 +272,7 @@ test('a question without option details or a recommendation shows its context an
 
   const ui = await openInbox($)
 
-  expect((await ui.findAll({ type: 'Markdown' })).map(one => one.props.text)).toEqual(['Pick one.'])
+  expect(await markdown(ui)).toEqual(['Pick one.'])
   expect(await shownText(ui)).not.toContain('Recommended')
   await ui.unmount()
 })

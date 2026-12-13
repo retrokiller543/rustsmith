@@ -1,11 +1,16 @@
 import { reviewKey } from '../decisions'
 import { findingText } from '../gate/model'
 import { slug } from '../view/inbox'
-import { PANE, TREE, type TestEngine } from './fixtures'
+import { BRANCH, PANE, TREE, type TestEngine } from './fixtures'
 import { runWork } from './session-kit'
 
 /** A mounted Needs you tab. */
 export type InboxUi = Awaited<ReturnType<typeof openInbox>>
+
+/** The watch request of one pull request of the test worktree, as the lead writes it: what was done and what is held back. */
+export function request(done: unknown[], pending: unknown[] = []): string {
+  return JSON.stringify({ version: 1, pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending, done })
+}
 
 /** Asks a question through the tool; what the tool answers. */
 export async function ask($: TestEngine, question: string, extra: Record<string, unknown> = {}) {
@@ -17,18 +22,31 @@ export async function close($: TestEngine, id: string, extra: Record<string, unk
   return $.tool.call({ tool: 'mcp__workflow__close_question', id, ...extra })
 }
 
+/** The Markdown drawn on the tab, in order, as it was handed to the engine. */
+export async function markdown(ui: InboxUi): Promise<string[]> {
+  return (await ui.findAll({ type: 'Markdown' })).map(drawn => String(drawn.props.text))
+}
+
 /** Every text drawn on the tab, one per line, with the Markdown of the open card as it was handed to the engine. */
 export async function shownText(ui: InboxUi): Promise<string> {
   const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
-  const markdown = (await ui.findAll({ type: 'Markdown' })).map(drawn => drawn.props.text)
 
-  return [...texts, ...markdown].join('\n')
+  return [...texts, ...(await markdown(ui))].join('\n')
 }
 
-export async function openInbox($: TestEngine) {
+/** How a test draws the tab: how many columns the pane has, and whether it has the keyboard. */
+export type InboxSize = { columns?: number; isFocused?: boolean }
+
+/** The Needs you tab as a pane `columns` wide, with the keyboard or without. */
+export async function mountInbox($: TestEngine, { columns = 60, isFocused = false }: InboxSize = {}) {
+  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused } })
+}
+
+/** Opens the Needs you tab with `/work inbox` and mounts it as `mountInbox` does. */
+export async function openInbox($: TestEngine, size: InboxSize = {}) {
   await runWork($, 'inbox')
 
-  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you' } })
+  return mountInbox($, size)
 }
 
 /** The title of each item on the tab, in order. */

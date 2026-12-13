@@ -5,8 +5,8 @@ import { actionsOn } from '../inbox/pane'
 import { shownItems, slug } from '../view/inbox'
 import { fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { focusSession, open as question } from './focus-kit'
-import { mountInbox, stateHolds } from './inbox-cards-kit'
-import { ask, type InboxUi, openInbox, openItem, pick, shownText } from './inbox-kit'
+import { stateHolds } from './inbox-cards-kit'
+import { ask, type InboxUi, mountInbox, openInbox, pick, shownText } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 import { startSession } from './session-kit'
 
@@ -24,9 +24,7 @@ async function threeAsked($: TestEngine, on: TestOn) {
 
   for (const at of [1, 2, 3]) await ask($, `Flag ${at}?`, { options: OPTIONS })
 
-  await openInbox($).then(ui => ui.unmount())
-
-  return mountInbox($, { isFocused: true })
+  return openInbox($, { isFocused: true })
 }
 
 /** Lets what a control started, which nothing waits for, come to its end. */
@@ -128,9 +126,8 @@ test('two findings that share a key are opened as one, and j goes on past both',
   fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/review.json`]: JSON.stringify({ ...review, results: [...review.results, ...review.results] }) } })
   await startSession($)
   await ask($, 'Flag?', { worktree: TREE })
-  await openInbox($).then(ui => ui.unmount())
 
-  const ui = await mountInbox($, { isFocused: true })
+  const ui = await openInbox($, { isFocused: true })
   const first = await openCardOf(ui)
   const keys = (await ui.findAll({ type: 'Button' })).map(button => button.key).filter(key => key?.startsWith('open-'))
 

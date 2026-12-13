@@ -3,30 +3,24 @@ import { expect, test } from 'claude-code/testing'
 import { type InboxKind, questionKey } from '../inbox/collect'
 import { type Section, sectionOf } from '../inbox/sections'
 import { slug } from '../view/inbox'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, ROOT, TREE, type TestEngine } from './fixtures'
+import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
-import { ask, headings, openInbox, titles } from './inbox-kit'
+import { ask, headings, markdown, openInbox, titles } from './inbox-kit'
 import { manualReview, RECORDS } from './remembered-kit'
 
 const HOST = { commands: { ...NO_FORGE, ...COMMON_DIR_REPLY } }
 const CONTEXT = `Plan: ${TREE}/docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.`
 const OPTIONS = ['Approve, start T1', 'Hold for now', 'Changes needed (say which)']
 
-async function narrowTab($: TestEngine) {
-  await (await openInbox($)).unmount()
-
-  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you', bodyColumns: 47 } })
-}
-
 test('a title shortens the paths inside the worktree, and the context is drawn as it was written', async ($, on) => {
   fakeHost(on, HOST)
   await startSession($)
   await ask($, `Approve ${TREE}/docs/plans?`, { worktree: TREE, context: CONTEXT })
 
-  const ui = await narrowTab($)
+  const ui = await openInbox($, { columns: 47 })
 
   expect(await titles(ui)).toEqual(['Q1 Approve docs/plans?'])
-  expect((await ui.findAll({ type: 'Markdown' })).map(drawn => drawn.props.text)).toEqual([CONTEXT])
+  expect(await markdown(ui)).toEqual([CONTEXT])
   await ui.unmount()
 })
 
@@ -37,7 +31,7 @@ test('Send is there before anything is answered, and handing over to the agent c
   await ask($, 'Approve the plan?', { options: OPTIONS })
   await ask($, 'Name the flag?')
 
-  const ui = await narrowTab($)
+  const ui = await openInbox($, { columns: 47 })
   const labels = (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
 
   expect(labels).toEqual(['Q1 Approve the plan?', ...OPTIONS.map((label, at) => `${at + 1} ${label}`), 'Q2 Name the flag?', 'Send', 'Let the agent decide 2'])

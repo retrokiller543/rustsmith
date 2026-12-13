@@ -2,13 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
 import { CONSENT_DETAIL, CONSENT_KEY, CONTEXT, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD_DRAFT, HELD_KEY, MANUAL_KEY, PLAN_QUESTION_KEY, QUESTION_KEY } from './inbox-cards-kit'
-import { headings, type InboxUi, openItem, shownText, titles } from './inbox-kit'
+import { headings, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
 import { PLAN } from './items-kit'
-
-/** The Markdown of the open card, in order. */
-async function markdown(ui: InboxUi): Promise<string[]> {
-  return (await ui.findAll({ type: 'Markdown' })).map(drawn => String(drawn.props.text))
-}
 
 /** The buttons that have a hotkey, as `key: label`. */
 async function hotkeys(ui: InboxUi): Promise<string[]> {

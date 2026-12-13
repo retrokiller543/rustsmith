@@ -3,9 +3,9 @@ import { expect, test } from 'claude-code/testing'
 import { cellsOf } from '../view/cells'
 import { slug } from '../view/inbox'
 import { keptGate } from './gate-kit'
-import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn, TREE } from './fixtures'
-import { CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD_KEY, MANUAL_KEY, mountInbox, PLAN_QUESTION_KEY, QUESTION_KEY, stateHolds } from './inbox-cards-kit'
-import { ask, headings, openInbox, openItem, shownText, titles } from './inbox-kit'
+import { fakeHost, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
+import { everyKind, stateHolds } from './inbox-cards-kit'
+import { ask, headings, markdown, openInbox, openItem, request, shownText, titles } from './inbox-kit'
 import { RECORDS } from './remembered-kit'
 import { startSession } from './session-kit'
 
@@ -16,9 +16,8 @@ const Q1 = `q:${ROOT}:Q1`
 test('a tab with nothing on it says so, and has no buttons', async ($, on) => {
   fakeHost(on, { commands: NO_FORGE })
   await startSession($)
-  await openInbox($).then(ui => ui.unmount())
 
-  const ui = await mountInbox($, { isFocused: true })
+  const ui = await openInbox($, { isFocused: true })
 
   expect(await shownText(ui)).toBe('Nothing needs you right now.')
   expect(await ui.findAll({ type: 'Button' })).toEqual([])
@@ -29,11 +28,10 @@ test('a question with no context and no options is its title and the answer fiel
   fakeHost(on, { commands: NO_FORGE })
   await startSession($)
   await ask($, 'Which port?')
-  await openInbox($).then(ui => ui.unmount())
 
-  const ui = await mountInbox($, { isFocused: true })
+  const ui = await openInbox($, { isFocused: true })
 
-  expect(await ui.findAll({ type: 'Markdown' })).toEqual([])
+  expect(await markdown(ui)).toEqual([])
   expect(await ui.find({ key: `choice-${slug(Q1)}-0` })).toBeUndefined()
   expect((await ui.findAll({ type: 'Input' })).map(input => input.key)).toEqual([`answer-${slug(Q1)}`])
   expect(await shownText(ui)).not.toContain('choose')
@@ -42,23 +40,21 @@ test('a question with no context and no options is its title and the answer fiel
 
 for (const columns of [48, 28, 24]) {
   test(`every kind of card opens in a pane of ${columns} columns, with headings as wide as the pane`, async ($, on) => {
-    const { ui, planKey } = await everyKind($, on)
+    const { ui } = await everyKind($, on, { columns, isFocused: true })
+    const rules = (await ui.findAll({ type: 'Text', text: / · \d+ ─+$/ })).map(text => cellsOf(text.text))
+    const ids = (await ui.findAll({ type: 'Button' })).flatMap(({ key = '' }) => (key.startsWith('open-') ? [key.slice('open-'.length)] : []))
 
-    await ui.unmount()
-
-    const narrow = await mountInbox($, { columns, isFocused: true })
-    const rules = (await narrow.findAll({ type: 'Text', text: / · \d+ ─+$/ })).map(text => cellsOf(text.text))
-
-    expect(await headings(narrow)).toHaveLength(3)
+    expect(await headings(ui)).toHaveLength(3)
     expect(rules.every(cells => cells <= columns)).toBe(true)
+    expect(ids).toHaveLength(10)
 
-    for (const key of [planKey, CONSENT_KEY, HELD_KEY, GATE_ROW_KEY, MANUAL_KEY, QUESTION_KEY, PLAN_QUESTION_KEY, HANDOFF_KEY]) {
-      await openItem(narrow, key)
-      expect((await narrow.find({ key: `card-${slug(key)}` }))?.props.borderStyle).toBe('bold')
-      expect(await titles(narrow)).toHaveLength(10)
+    for (const id of ids) {
+      await ui.press({ key: `open-${id}` })
+      expect((await ui.find({ key: `card-${id}` }))?.props.borderStyle).toBe('bold')
+      expect(await titles(ui)).toHaveLength(10)
     }
 
-    await narrow.unmount()
+    await ui.unmount()
   })
 }
 
@@ -68,9 +64,8 @@ test('an option too wide for a narrow card is listed whole under the buttons', a
   fakeHost(on, { commands: NO_FORGE })
   await startSession($)
   await ask($, 'Which?', { options: [label, 'Drop'] })
-  await openInbox($).then(ui => ui.unmount())
 
-  const ui = await mountInbox($, { columns: 28 })
+  const ui = await openInbox($, { columns: 28 })
 
   expect(await shownText(ui)).toContain(`1 ${label}`)
   expect(await shownText(ui)).not.toContain('2 Drop')
@@ -81,7 +76,7 @@ test('characters the engine refuses in a title, an option, a context, a draft or
   const pending = [{ number: 12, id: 'a', kind: 'reply', summary: `odd${ODD}`, draft: `body${ODD}`, files: [] }]
 
   stateHolds(on, 'drafts', [{ key: Q1, choice: null, note: `note${ODD}` }])
-  fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: JSON.stringify({ pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending }) } })
+  fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: request([], pending) } })
   await startSession($)
   await ask($, `title${ODD}`, { context: `context${ODD}`, options: [{ label: `label${ODD}`, detail: `detail${ODD}` }] })
 
@@ -95,6 +90,33 @@ test('characters the engine refuses in a title, an option, a context, a draft or
   expect(title).toContain('⟨U+10EEEE⟩')
   expect(drawn).toContain('→ note')
   expect(drawn).not.toMatch(/[\u001B\u{10EEEE}]/u)
+  await ui.unmount()
+})
+
+test('a context over 20,000 characters is drawn in parts, with Back and Next between them', async ($, on) => {
+  const context = 'It names the zone of a time.\n'.repeat(1500)
+
+  fakeHost(on, { commands: NO_FORGE })
+  await startSession($)
+  await ask($, 'Which flag?', { context })
+
+  const ui = await openInbox($)
+  const parts: string[] = []
+  const shown = async () => ({ part: (await ui.find({ type: 'Text', text: /^part \d of \d$/ }))?.text, turns: (await ui.findAll({ type: 'Button', text: /^(Back|Next)$/ })).map(button => button.text) })
+  const turn = async (way: 'back' | 'next') => {
+    await ui.press({ key: `${way}-${slug(Q1)}` })
+    parts.push(...(await markdown(ui)))
+  }
+
+  parts.push(...(await markdown(ui)))
+  expect(await shown()).toEqual({ part: 'part 1 of 3', turns: ['Next'] })
+  await turn('next')
+  expect(await shown()).toEqual({ part: 'part 2 of 3', turns: ['Back', 'Next'] })
+  await turn('next')
+  expect(await shown()).toEqual({ part: 'part 3 of 3', turns: ['Back'] })
+  expect(parts.join('')).toBe(context.trim())
+  await turn('back')
+  expect(parts[3]).toBe(parts[1])
   await ui.unmount()
 })
 
@@ -121,7 +143,7 @@ async function gateCardOf($: TestEngine, on: TestOn, finding: string) {
 
   const ui = await openInbox($)
   const [title = ''] = await titles(ui)
-  const bodies = (await ui.findAll({ type: 'Markdown' })).map(drawn => drawn.props.text)
+  const bodies = await markdown(ui)
 
   await ui.unmount()
 
@@ -152,12 +174,11 @@ for (const { what, draft, start } of [{ what: 'a held fix', draft: null, start: 
     const files = Array.from({ length: 12 }, (_, at) => `src/parser/module_${at}.rs`)
     const pending = [{ number: 12, id: 'a', kind: 'fix', summary: 'split the parser', draft, files }]
 
-    fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: JSON.stringify({ pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending }) } })
+    fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: request([], pending) } })
     await startSession($)
     await ask($, 'Which port?')
-    await openInbox($).then(ui => ui.unmount())
 
-    const ui = await mountInbox($, { columns: 48 })
+    const ui = await openInbox($, { columns: 48 })
     const line = async () => await ui.find({ type: 'Text', text: /files: / })
 
     expect((await line())?.text).toContain(`${start}files: ${files.join(', ')}`)

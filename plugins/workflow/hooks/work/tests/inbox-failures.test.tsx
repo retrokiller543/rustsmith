@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
-import { BRANCH, fakeHost, type Host, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn, TREE } from './fixtures'
-import { ask, openInbox, openItem, pick, shownText, titles } from './inbox-kit'
+import { fakeHost, type Host, NO_FORGE, REQUEST, ROOT, type TestEngine, type TestOn } from './fixtures'
+import { ask, openInbox, openItem, pick, request, shownText, titles } from './inbox-kit'
 import { startSession } from './session-kit'
 
 const Q1 = `q:${ROOT}:Q1`
@@ -15,9 +15,10 @@ function unwritable(on: TestOn, key: 'focus' | 'drafts' | 'seen', isFull = () =>
   on('state.set', { plugin: 'workflow', key } as object, (_, e, next) => (isFull() ? { deny: 'the disk is full' } : next(e)))
 }
 
-/** The tab open on two questions and a notice of the watcher; what the host kept. */
+/** The tab open on two questions and a notice of the watcher, the host it runs on, and what that kept. */
 async function twoAsked($: TestEngine, on: TestOn, extra: Partial<Host> = {}) {
-  const trace = fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: JSON.stringify({ pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending: [], done: [DONE] }) }, ...extra })
+  const host: Host = { commands: NO_FORGE, files: { [REQUEST]: request([DONE]) }, ...extra }
+  const trace = fakeHost(on, host)
 
   await startSession($)
   await ask($, 'Which flag?', { options: ['--tz', '--zone'] })
@@ -27,7 +28,7 @@ async function twoAsked($: TestEngine, on: TestOn, extra: Partial<Host> = {}) {
 
   trace.toasts.length = 0
 
-  return { trace, ui }
+  return { host, trace, ui }
 }
 
 test('an option that is picked is kept when the focus cannot be written', async ($, on) => {
@@ -72,6 +73,17 @@ for (const button of ['send', 'yolo']) {
     await ui.unmount()
   })
 }
+
+test('a tab that cannot refresh after Send is told to the person, as another thing than answers that were not sent', async ($, on) => {
+  const { host, trace, ui } = await twoAsked($, on)
+
+  await pick(ui, Q1, 0)
+  host.brokenCwd = 'the folder is gone'
+  await ui.press({ key: 'send' })
+  expect(trace.prompts).toHaveLength(1)
+  expect(trace.toasts).toEqual([expect.stringMatching(/^The tab could not refresh: ./)])
+  await ui.unmount()
+})
 
 test('answers that cannot be discarded are told to the person, and stay', async ($, on) => {
   let isFull = false

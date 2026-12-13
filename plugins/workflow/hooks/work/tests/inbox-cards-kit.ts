@@ -3,8 +3,8 @@ import { gateKey } from '../decisions'
 import { consentsKey } from '../items/consent'
 import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
-import { BRANCH, fakeHost, lines, PANE, REQUEST, ROOT, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
-import { ask, manualKey, openInbox } from './inbox-kit'
+import { BRANCH, fakeHost, lines, REQUEST, ROOT, TREE, type Host, type TestEngine, type TestOn } from './fixtures'
+import { ask, type InboxSize, manualKey, openInbox, request } from './inbox-kit'
 import { DRAFT, GIT, PLAN, planItem, readyKey, SLUG } from './items-kit'
 import { sha256, startSession } from './session-kit'
 
@@ -34,12 +34,8 @@ async function everyKindHost(): Promise<Host> {
   const open = gateOf('ledger', TREE_ROWS)
   const blocked = gateOf('blocked', REPO_ROWS)
   const review = { version: 1, head: 'abc', fingerprint: 'f', at: '2026-12-10T16:40:00Z', scope: 'working tree', verdict: 'failing', results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', line: 7, text: FINDING }] }
-  const watch = {
-    pulls: [{ number: 12, branch: BRANCH, worktree: TREE }],
-    handledThrough: 0,
-    pending: [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }],
-    done: [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }],
-  }
+  const pending = [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }]
+  const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
   const consent = { repo: ROOT, kind: 'give-up', id: `plan:${OLD}`, owner: 's1', asker: 's1', approvedAt: null, askedAt: 'then', title: 'Give up old', detail: CONSENT_DETAIL, answer: null }
   const items = [planItem({ approved: null }), planItem({ slug: OLD, handedOffAt: 'then', handoff: '#11 holds **T1**' })]
   const gates = [
@@ -54,7 +50,7 @@ async function everyKindHost(): Promise<Host> {
       [`${TREE}/.tasks/feat+42-tz/review.json`]: JSON.stringify(review),
       [`${TREE}/.tasks/feat+42-tz/gate.json`]: open,
       [`${ROOT}/.tasks/main/gate.json`]: blocked,
-      [REQUEST]: JSON.stringify(watch),
+      [REQUEST]: request(done, pending),
       [DRAFT]: PLAN,
     },
     store: {
@@ -66,31 +62,28 @@ async function everyKindHost(): Promise<Host> {
   }
 }
 
-/** A session with one item of every kind waiting, and the tab open on them; the host and the key of the plan's item. */
-export async function everyKind($: TestEngine, on: TestOn) {
+/** A session with one item of every kind waiting, and the tab open on them in a pane of `size`; the host and the key of the plan's item. */
+export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {}) {
   const trace = fakeHost(on, await everyKindHost())
 
   await startSession($)
   await ask($, 'Name the flag?', { worktree: TREE, context: CONTEXT, options: [{ label: '--tz', detail: 'shorter', recommended: true }, '--zone'] })
 
-  return { trace, ui: await openInbox($), planKey: await readyKey() }
+  return { trace, ui: await openInbox($, size), planKey: await readyKey() }
 }
 
-/** The Needs you tab as a pane `columns` wide, with the keyboard or without. */
-export async function mountInbox($: TestEngine, { columns = 60, isFocused = false }: { columns?: number; isFocused?: boolean }) {
-  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused } })
-}
-
-/** Holds a value of the mod's `$.state` as an earlier version or another run of the mod left it. */
-export function stateHolds(on: TestOn, key: 'focus' | 'expanded' | 'drafts', value: unknown) {
-  let held = value
+/** Holds a value of the mod's `$.state` as an earlier version or another run of the mod left it; `kept` is the last one written. The tab is not told of a change to it, so a test opens it again. */
+export function stateHolds(on: TestOn, key: 'focus' | 'expanded' | 'drafts' | 'seen', value: unknown): { kept: unknown } {
+  const store = { kept: value }
   let version = 1
 
-  on('state.get', { plugin: 'workflow', key } as object, () => ({ value: { value: held as never, version } }))
+  on('state.get', { plugin: 'workflow', key } as object, () => ({ value: { value: store.kept as never, version } }))
   on('state.set', { plugin: 'workflow', key } as object, (_: unknown, e: { value: unknown }) => {
     version += 1
-    held = e.value
+    store.kept = e.value
 
     return { value: { isSet: true as const, version } }
   })
+
+  return store
 }

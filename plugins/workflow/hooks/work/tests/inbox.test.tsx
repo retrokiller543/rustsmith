@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { keptGate } from './gate-kit'
-import { ask, manualKey, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { ask, manualKey, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -190,7 +190,7 @@ test('a plan question shows its bold question as the title and its background as
 
   expect(await titles(ui)).toEqual(['Load on create or on mount?'])
   expect((await ui.find({ type: 'Text', text: /open question in plan/ }))?.text).toBe('open question in plan 2026-12-05-tz, for user')
-  expect((await ui.findAll({ type: 'Markdown' })).map(drawn => drawn.props.text)).toEqual(['The plan loads on `create`.'])
+  expect(await markdown(ui)).toEqual(['The plan loads on `create`.'])
   await write(ui, key, 'on create')
   expect(await shownText(ui)).toContain('1/1')
   await ui.unmount()
