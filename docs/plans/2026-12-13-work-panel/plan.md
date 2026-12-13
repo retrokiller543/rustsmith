@@ -273,7 +273,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   `tellLead($, message: LeadMessage)` with
   `LeadMessage = { kind: 'run-review' | 'open-gate' | 'clean-up'; … }`, the fixed texts, and names
   passed through `safeLine`.
-- [ ] **T8 — The Work tab** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T7;
+- [x] **T8 — The Work tab** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T7;
   files: `view/work.tsx`, `view/items.tsx`, `tests/items-board.test.tsx`, `tests/work-tab.test.tsx`;
   done when: the checks pass and the mounted tab matches `After-Work.dc.html` without its "Next up"
   card.
