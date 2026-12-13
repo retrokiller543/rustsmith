@@ -9,12 +9,12 @@ type PlanView = { id: string; detail: string; part: number | null }
 
 /** How long one part of a plan's text may be: the engine refuses a drawing of more than 100,000 characters, and the tab draws other items too. */
 const PART_LENGTH = 20_000
-const UNSEEN = /(?![ \n\t])[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Z}\u{2800}]/gu
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const HIGH_SURROGATE = /[\uD800-\uDBFF]/
 
-/** A text with every character that draws as nothing, as a blank that is not the plain space, or changes how the rest is drawn, spelled out as `⟨U+202E⟩`; spaces, line breaks and tabs stay, and `\r\n` is one line break. */
+/** A text with every character that draws as nothing, or changes how the rest is drawn, spelled out as `⟨U+202E⟩`; line breaks and tabs stay, and `\r\n` is one line break. */
 export function revealed(text: string): string {
-  return text.replaceAll('\r\n', '\n').replace(UNSEEN, char => `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`)
+  return text.replaceAll('\r\n', '\n').replace(UNSEEN, char => (char === '\n' || char === '\t' ? char : `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`))
 }
 
 /** A text in parts short enough to draw, which joined are the whole text; cut after a line break where there is one. */

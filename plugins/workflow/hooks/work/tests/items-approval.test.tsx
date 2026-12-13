@@ -68,12 +68,6 @@ test('characters that draw as nothing, or change how the rest is drawn, are spel
   expect(revealed('a\u202eb\u200bc\rd\u2028e\u001b[8mf\tg\r\nh\ufff9\n')).toBe('a⟨U+202E⟩b⟨U+200B⟩c⟨U+000D⟩d⟨U+2028⟩e⟨U+001B⟩[8mf\tg\nh⟨U+FFF9⟩\n')
 })
 
-test('every blank that is not the plain space is spelled out, so it cannot pass for one', () => {
-  const blanks = [...'\u00a0\u1680\u2000\u2003\u2009\u200a\u202f\u205f\u3000\u2800']
-
-  for (const blank of blanks) expect(revealed(`a${blank}b c`)).toMatch(/^a⟨U\+[0-9A-F]{4}⟩b c$/)
-})
-
 test('a draft that changed withdraws what was shown for good, also when it is changed back', async ($, on) => {
   const trace = await begin($, on)
 
