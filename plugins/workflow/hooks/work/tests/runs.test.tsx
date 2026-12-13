@@ -37,7 +37,7 @@ test('a resumed agent keeps the label and checkout of its run, whatever the mess
   const { lines, isUnplaced } = await shownRuns($)
 
   expect(lines).toHaveLength(1)
-  expect(lines[0]).toMatch(/^junior · T1\.2 Parse · starting/)
+  expect(lines[0]).toMatch(/^⚙ junior · T1\.2 Parse · starting/)
   expect(isUnplaced).toBe(false)
 })
 
@@ -67,7 +67,7 @@ test('an agent that is not resumed takes its label from its own prompt', async (
   await afterFirstRun($, on)
   await spawnImplementer($, 'Build T3 of the plan', 'Show')
 
-  expect((await shownRuns($)).lines.map(line => line.slice(0, 20))).toEqual(['junior · T1.2 Parse ', 'junior · T3 Show · s'])
+  expect((await shownRuns($)).lines.map(line => line.slice(0, 20))).toEqual(['⚙ junior · T1.2 Pars', '⚙ junior · T3 Show ·'])
 })
 
 /** A board of three checkouts and those in `more`, and an engine that only repaints. */

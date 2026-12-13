@@ -74,9 +74,8 @@ test('a Forgejo host found through its tea login shows my merged pull request an
   const ui = await openSidebar($)
 
   expect(calls.some(call => call.includes('commits/x9'))).toBe(false)
-  expect((await ui.find({ type: 'Text', text: /^ {2}#/ }))?.text).toBe('  #7 ')
-  expect((await ui.find({ type: 'Text', text: /merged/ }))?.text).toBe('merged')
-  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe(' CI passed')
+  expect((await ui.find({ type: 'Text', text: /^#7 / }))?.text).toBe('#7 merged')
+  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe('CI ✓')
   expect((await ui.find({ type: 'Text', text: /Forgejo/ }))?.text).toBe('Forgejo · read now')
   await ui.unmount()
 })

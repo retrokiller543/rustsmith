@@ -50,7 +50,8 @@ type Reading = Pick<Row, 'status' | 'waits' | 'run' | 'fixes'>
 /** The place a plan is drawn from: its key, whether it is dimmed, and how a unit of it is read. */
 type Place = { key: string; isDim: boolean; read: (unit: PlanTask) => Reading }
 
-const NO_COPY = 'No copy of its plan.md was found.'
+/** What a plan says when no copy of it could be read. */
+export const NO_COPY = 'No copy of its plan.md was found.'
 const NO_BRANCH = 'No branch'
 
 /** The agent of a unit: the last run under its ID in the worktree of its branch. */
@@ -119,7 +120,7 @@ function capped(block: PlanBlock, budget: { rows: number }): PlanBlock {
 }
 
 /** Whether a task is a line of the plan to build, and not the Review line. */
-function isUnit(task: PlanTask): boolean {
+export function isUnit(task: PlanTask): boolean {
   return task.parent === null && task.id !== REVIEW_TASK
 }
 
@@ -173,13 +174,15 @@ function registeredBlock(entry: BoardItem, key: string): PlanBlock | null {
   const isStacked = item.stacks.length > 1
   const orphans = tops.filter(task => branchOwning(item, task) === null)
 
-  const stacks = item.stacks.map((stack): Section => ({
-    key: `${key}-${stack.name}`,
+  const sectionKeys = uniqueKeys([...item.stacks.map(stack => `${key}-${stack.name}`), `${key}-no-branch`])
+
+  const stacks = item.stacks.map((stack, at): Section => ({
+    key: sectionKeys[at] ?? `${key}-stack-${at}`,
     heading: isStacked ? `${stack.name} · on ${stack.base}` : null,
     branches: stack.branches.map((branch: WorkBranch) => branchBlock({ ...place, key: `${key}-${branch.name}` }, tasks, branch.name, tops.filter(task => branch.tasks.includes(task.id)))),
   }))
 
-  const loose: Section[] = orphans.length === 0 ? [] : [{ key: `${key}-no-branch`, heading: item.stacks.length > 0 ? NO_BRANCH : null, branches: [branchBlock({ ...place, key: `${key}-none` }, tasks, null, orphans)] }]
+  const loose: Section[] = orphans.length === 0 ? [] : [{ key: sectionKeys[item.stacks.length] ?? `${key}-no-branch`, heading: item.stacks.length > 0 ? NO_BRANCH : null, branches: [branchBlock({ ...place, key: `${key}-none` }, tasks, null, orphans)] }]
 
   return { ...blockOf(place, { ...parts, sections: [...stacks, ...loose], review: review === undefined ? null : registeredReview(entry, item, review) }, tasks), notes: [...entry.refusals] }
 }

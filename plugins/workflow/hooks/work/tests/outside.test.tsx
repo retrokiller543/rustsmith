@@ -79,10 +79,10 @@ test('a session started above several repositories shows each with its own workt
   const ui = await openSidebar($)
   const band = await mountBand($)
 
-  expect((await ui.findAll({ type: 'Text', text: /^(app|lib)$/ })).map(text => text.text)).toEqual(['app', 'lib'])
-  expect((await ui.find({ type: 'Text', text: /^ {2}#/ }))?.text).toBe('  #12 ')
-  expect((await ui.find({ type: 'Text', text: /changed/ }))?.text).toBe('  2 changed · 1 unpushed')
-  expect(await ui.findAll({ type: 'Text', text: 'GitHub · read now' })).toHaveLength(2)
+  expect((await ui.findAll({ type: 'Text', text: /^(main|feat\/42-tz|master) · / })).map(text => text.text)).toEqual(['main · app', 'feat/42-tz · app', 'master · lib'])
+  expect((await ui.find({ type: 'Text', text: /^#12 / }))?.text).toBe('#12 open')
+  expect((await ui.find({ type: 'Text', text: /changed/ }))?.text).toBe('2 changed')
+  expect(await ui.findAll({ type: 'Text', text: /GitHub · read now$/ })).toHaveLength(2)
   expect(calls.some(call => call.startsWith('gh pr list --repo github.com/acme/lib'))).toBe(true)
   expect((await band.find({ type: 'Text', text: /worktree/ }))?.text).toBe('2 repos · 3 worktrees · 1 open PR')
   await band.unmount()
@@ -125,7 +125,7 @@ test('the watch reads the repository of its own worktree, not the first one on t
   expect(trace.toasts).toEqual(['Watching PR #12'])
   expect(JSON.parse(trace.files.get(LEDGER) ?? '{}').pulls[0].commit).toBe('b2')
   expect(calls.some(call => call.startsWith('gh pr view 12 --repo github.com/acme/lib'))).toBe(false)
-  expect((await ui.findAll({ type: 'Text', text: /^(app|lib)$/ })).map(text => text.text)).toEqual(['lib', 'app'])
+  expect((await ui.findAll({ type: 'Text', text: /^(main|feat\/42-tz|master) · / })).map(text => text.text)).toEqual(['master · lib', 'main · app', 'feat/42-tz · app'])
   await ui.unmount()
 })
 

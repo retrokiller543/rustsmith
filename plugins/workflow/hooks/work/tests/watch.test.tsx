@@ -78,7 +78,7 @@ test('new Forgejo review activity and a red pipeline wake the session once', asy
   expect(trace.prompts).toHaveLength(1)
   expect(trace.prompts[0]).toContain('PR #12')
   expect(trace.prompts[0]).toContain('CI failed on c2')
-  expect((await ui.find({ type: 'Text', text: /new/ }))?.text).toBe('  CI failed · 2 new')
+  expect((await ui.find({ type: 'Text', text: /new/ }))?.text).toBe('CI failed · 2 new')
   await ui.unmount()
 })
 

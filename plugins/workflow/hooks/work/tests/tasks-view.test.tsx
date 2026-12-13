@@ -235,3 +235,18 @@ test('a fold that cannot be kept is told to the person', async () => {
   expect(toasts).toHaveLength(1)
   expect(toasts[0]).toMatch(/^The branch could not be folded: /)
 })
+
+test('two stacks of a plan with the same name leave every element key of the tab different', async ($, on) => {
+  const plan = registeredPlan()
+  const twins = { ...plan, stacks: plan.stacks.map(stack => ({ ...stack, name: 'Stack 1' })) }
+
+  await start($, on, twins)
+
+  const ui = await openAt($, 48)
+  const keys = (await ui.findAll({})).flatMap(element => (element.key === undefined ? [] : [element.key]))
+
+  expect(keys.length).toBeGreaterThan(0)
+  expect(new Set(keys).size).toBe(keys.length)
+  expect(await texts(ui)).toEqual(expect.arrayContaining(['T5 Docs']))
+  await ui.unmount()
+})
