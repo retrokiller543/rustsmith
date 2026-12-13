@@ -432,12 +432,15 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T8 and T10, after the review: a stage also counts as not read when the pull request of one of its
   branches cannot be looked up, because the worktree is gone or the forge was not read. This holds at
   build too for work without tasks.
-- T11, branch `feat/workflow/60-workbench`: Escape in a Reader opened from the Workbench goes back to the
-  Workbench, or to the docked tab when the Workbench cannot be placed. The state keeps that as `seatBack`.
+- T11, branch `feat/workflow/60-workbench`, after the review: Escape in the Reader goes back to the docked tab
+  also when it was opened from the Workbench, not to the Workbench as the task says. The engine gives a full
+  seat only to what the person asks for with a command, a prompt or a press, so a Workbench opened after an
+  Escape would land in the dock. The Reader has `w` for it instead. The tab to go back to is kept when one
+  full seat opens from the other, and a full seat that opens closes the other one.
 - T11: in two columns Work, Tasks and Review stand in the left one and Needs you in the right one. "N need
-  you ›" is left out of the Workbench, and "Answer in Needs you ›" of a review line only moves the focus,
-  since the card stands beside it. An empty or unreadable column says so under its own heading.
-- T11: the `w` hint stands on the docked Needs you tab only, as the other tabs have no hint line. The column
+  you ›" is left out of the Workbench, and "Answer in Needs you ›" of a review line moves the focus and the
+  ring to the card beside it, and opens no tab. An empty or unreadable column says so under its own heading.
+- T11: of the docked tabs only Needs you has the `w` hint, also when it is empty, as the others have no hint line. The column
   of Needs you has the choice of Rendered or Source, and the choice is the one the Reader keeps.
 - T11: the keys of branches on the Work and Tasks tabs join plan and branch with `:`, which a branch name
   cannot hold, so no two are equal. The data of the pane is in `workbench/pane.ts`.
