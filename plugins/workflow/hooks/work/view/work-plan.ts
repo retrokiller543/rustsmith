@@ -1,5 +1,5 @@
 import { waitingInReview } from '../inbox/collect'
-import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead, itemStage } from '../items/facts'
+import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead, itemStage, openFirst } from '../items/facts'
 import type { WorkBranch, WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName } from '../items/model'
 import { type BranchFacts, type Stage, branchStage, redReasons } from '../items/stages'
@@ -20,7 +20,7 @@ export const FOLD_PREFIX = 'work-fold:'
 export type Part = { text: string; tone: Tone | null }
 
 /** One branch of an item: its name and stage, the pull request it is known to have, what is known of it in short parts, and whether it may fold into a run of its neighbours: only a branch that is merged, or green with every fact read and nothing open, and with nothing changed or unpushed in its worktree. */
-export type BranchLine = { key: string; name: string; pull: number | null; stage: Stage; parts: Part[]; isFoldable: boolean; isHere: boolean; isHeld: boolean; isSure: boolean; isRead: boolean }
+export type BranchLine = { key: string; name: string; pull: number | null; stage: Stage; parts: Part[]; isFoldable: boolean; isHere: boolean; isHeld: boolean; isClosed: boolean; isSure: boolean; isRead: boolean }
 
 /** What the tree of a stack holds: a branch on a line of its own, or a run of two or more neighbours that fold to one line, named by the key it is kept under in the state of what is unfolded. */
 export type TreeGroup = { kind: 'one'; key: string; branch: BranchLine } | { kind: 'run'; key: string; fold: string; label: string; parts: Part[]; branches: BranchLine[] }
@@ -166,6 +166,7 @@ function branchLine(entry: BoardItem, branch: WorkBranch, key: string): BranchLi
     isFoldable: !isHere && isClean && (isMerged || isGreen),
     isHere,
     isHeld,
+    isClosed: stage === 'ship' && pull?.state === 'closed',
     isSure,
     isRead: isForgeRead(checkout),
   }
@@ -253,10 +254,16 @@ function isWaitingApproval(item: WorkItem): boolean {
   return item.kind === 'plan' && [...board.readyPlans.values()].some(plans => plans.some(plan => plan.slug === item.slug))
 }
 
+/** What a built item says when pull requests were closed without merging: its one pull request, or how many of its pull requests. */
+function closedStatus(closed: number, branches: number): string {
+  return branches === 1 ? 'built, its pull request was closed' : `built, ${plural(closed, 'pull request')} closed without merging`
+}
+
 /** The sentence under an item's name: where it stands, and what it waits on. */
 function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], cleanUp: CleanUp | null): string {
   const unread = lines.some(branch => !branch.isRead)
   const held = lines.filter(branch => branch.isHeld).length
+  const closed = lines.filter(branch => branch.isClosed).length
 
   if (cleanUp !== null) return `${plural(cleanUp.worktrees, 'worktree')} can be cleaned up`
 
@@ -266,7 +273,7 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
     case 'build':
       return 'being built'
     case 'ship':
-      return unread ? 'built, pull requests not read yet' : 'built, no pull request yet'
+      return closed > 0 ? closedStatus(closed, lines.length) : unread ? 'built, pull requests not read yet' : 'built, no pull request yet'
     case 'green':
       return held > 0 ? `${held} of ${plural(lines.length, 'pull request')} held` : lines.every(branch => branch.isSure) ? 'green, not handed off yet' : 'green so far, some facts not read'
     case 'review':
@@ -391,9 +398,9 @@ export function planWork(): WorkPlan {
   const entries = board.items
   const keys = uniqueKeys(entries.map(({ item }) => `item-${itemId(item)}`))
   const mine = entries.flatMap((entry, at) => (entry.isMine ? [{ entry, at }] : []))
-  const newest = [...mine].reverse()
-  const open = newest.find(({ entry }) => itemStage(entry) !== 'merged')
-  const ordered = [...(open === undefined ? [] : [open]), ...newest.filter(one => one !== open), ...entries.flatMap((entry, at) => (entry.isMine ? [] : [{ entry, at }]))]
+  const isOpen = ({ entry }: { entry: BoardItem }) => itemStage(entry) !== 'merged'
+  const open = mine.findLast(isOpen)
+  const ordered = [...openFirst(mine, isOpen), ...entries.flatMap((entry, at) => (entry.isMine ? [] : [{ entry, at }]))]
   const budget = { branches: LIMITS.branches }
   const kept = ordered.slice(0, LIMITS.items).map(({ entry, at }) => cardOf(entry, keys[at] ?? `item-${at}`, entry === open?.entry, budget))
   const { lines: checkouts, leftOut: checkoutsLeftOut } = checkoutLines()

@@ -149,14 +149,29 @@ test('green neighbours whose threads nobody read are lines of their own', async 
   expect(unread.some(text => text.includes('#12–#13'))).toBe(false)
 })
 
-test('a pull request that was closed is drawn closed, and not as a CI', async ($, on) => {
+test('a pull request that was closed is drawn closed, and the card says so', async ($, on) => {
   await startWork($, on, [BUILT_ACT], [pull({ state: 'CLOSED' })])
 
   const ui = await openWork($, 60)
 
-  expect((await ui.find({ type: 'Text', text: 'closed' }))?.props.color).toBe('error')
+  expect((await ui.find({ type: 'Text', text: /^closed$/ }))?.props.color).toBe('error')
   expect(await texts(ui)).not.toContain('CI ✓')
+  expect(await texts(ui)).toContain('built, its pull request was closed')
+  expect(await texts(ui)).not.toContain('built, no pull request yet')
   await ui.unmount()
+})
+
+test('several branches built with closed pull requests say how many were closed', async ($, on) => {
+  const plan = registeredPlan(UPPER_FOLDER)
+  const [first] = plan.stacks
+  const built = { ...plan, stacks: first === undefined ? [] : [first] }
+
+  await startWork($, on, [built], [pull({ state: 'CLOSED' }), pull({ number: 13, branch: UPPER, state: 'CLOSED' })], {}, { bottom: tick(REGISTERED, 'T1', 'T2', 'T3') })
+
+  const drawn = await drawnAt($, 60)
+
+  expect(drawn.some(text => text.includes('closed without merging'))).toBe(true)
+  expect(drawn).not.toContain('built, no pull request yet')
 })
 
 test('an item reached after the branches are used up is not drawn as green when its CI failed', async ($, on) => {
