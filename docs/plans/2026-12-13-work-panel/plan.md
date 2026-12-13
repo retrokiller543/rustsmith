@@ -302,7 +302,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   comes before counts (failed CI, conflict, a forge that cannot be read, watch problems), and a stack
   that was handed over says it is ready for you. Parts drop from the end until the row fits; what
   needs the person and what is red go last. Without an item it keeps today's facts.
-- [ ] **T11 — The Workbench** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T5, T7, T8, T9, T10;
+- [x] **T11 — The Workbench** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T5, T7, T8, T9, T10;
   files: `view/workbench.tsx`, `seats.ts`, `register.tsx`, `tests/workbench.test.tsx`; done when: the
   checks pass and the mounted pane matches `After-Workbench.dc.html` without "Next up".
   Three columns made of the tabs' own functions at their column's width, nothing drawn twice in code;
@@ -432,3 +432,12 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T8 and T10, after the review: a stage also counts as not read when the pull request of one of its
   branches cannot be looked up, because the worktree is gone or the forge was not read. This holds at
   build too for work without tasks.
+- T11, branch `feat/workflow/60-workbench`: Escape in a Reader opened from the Workbench goes back to the
+  Workbench, or to the docked tab when the Workbench cannot be placed. The state keeps that as `seatBack`.
+- T11: in two columns Work, Tasks and Review stand in the left one and Needs you in the right one. "N need
+  you ›" is left out of the Workbench, and "Answer in Needs you ›" of a review line only moves the focus,
+  since the card stands beside it. An empty or unreadable column says so under its own heading.
+- T11: the `w` hint stands on the docked Needs you tab only, as the other tabs have no hint line. The column
+  of Needs you has the choice of Rendered or Source, and the choice is the one the Reader keeps.
+- T11: the keys of branches on the Work and Tasks tabs join plan and branch with `:`, which a branch name
+  cannot hold, so no two are equal. The data of the pane is in `workbench/pane.ts`.
