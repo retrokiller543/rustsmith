@@ -211,16 +211,57 @@ kept out of git through `.git/info/exclude`.
 
 ### The `/work` sidebar
 
-The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. It always opens all
-four tabs. The argument (`inbox`, `work`, `review` or `tasks`, default `work`) only picks the tab
-that has focus.
+The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. The argument (`inbox`,
+`work`, `review` or `tasks`) opens the four docked tabs with that one in front. Without an argument,
+`/work` opens the last seat of the session, and, when the session has none yet, the Work tab.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
-| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, a gate that closed blocked, and what `workflow:watch-pr` did under one of your grants (a notice with a Seen button). The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
-| **Work** | first each pull request being watched. Then the work registered through `work`: each plan with its stage, its stacks with their base, and each branch in order with its stage (`held` and the reasons when its pull request is open but not green), and under a branch with a worktree its pull request with state, comments and CI, a one-line review and gate summary, the uncommitted and unpushed counts, plan progress and the implementer subagents running in it; small work with its goal and its one branch the same way; what other sessions registered, dimmed, under their own heading. Last the other checkouts of the repository, with the same lines, and implementers that belong to no worktree |
-| **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
-| **Tasks** | each plan this session registered, with how many of its tasks are complete, its branches in stack order and their tasks; then the plans of worktrees that are not registered, and the plans of other sessions, dimmed. A task is not started, working, work complete (ticked), reviewing, fixing or complete, and it is complete only once the review gate of its branch passed or its pull request merged. A row also shows the implementer's tier, what it waits on and the latest tool of a running agent. The Review line counts the branches whose gate passed. |
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, a gate that closed blocked, and what `workflow:watch-pr` did under one of your grants (a notice with a Seen button). The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Each item is a card, and one is open at a time. Its whole text is
+drawn as Markdown, the answers are buttons, and a note field takes your own words. A plan to approve
+has a chip of its own, PLAN APPROVAL. A finding with a fix shows the fix as a diff. Nothing in it asks
+about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
+| **Work** | each item of this session as a card: its stage (plan, build, ship, green, review or merged), its tasks, its running agents, and a tree of its stacks and branches, each with its pull request, CI, review threads and what keeps the branch from being green. A stage that rests on facts nobody could read is marked `?`. Merged items fold. Below come what other sessions registered (dimmed), the other checkouts of the repository and the watched pull requests. |
+| **Review** | per branch, the verdict and how many rules passed, failed, wait for you or were not checked, with a bar. Each finding and each open gate row is a line that opens into a card with its text, its code and its fix. |
+| **Tasks** | each plan with its branches in stack order and their tasks, each with its mark (see below), the implementer's tier, what it waits on and the latest tool of a running agent. Finished branches fold. Then the waves, which tasks can run together, and the Review line, which counts the branches whose gate passed. A task is complete only once the review gate of its branch passed or its pull request merged. |
+
+The marks of a task:
+
+| Mark | Meaning |
+|---|---|
+| `○` | not started |
+| `●` | working |
+| `◑` | built: the implementer is done, not reviewed yet |
+| `◎` | reviewing |
+| `↻` | fixing what a review found |
+| `✓` | complete |
+
+Besides the docked tabs there are two full seats. Each takes the whole window, and Escape leaves it.
+The Reader (`f`, or `/work inbox full`) shows one item of Needs you at a time, with a list of the
+others and, for a plan, its outline. The Workbench (`w` in Needs you, or `/work wide`) shows Work,
+Tasks with Review, and Needs you side by side: three columns from 130 columns, two from 100. Below
+100 columns it says it needs more room and offers the dock. In the Workbench `f` opens the Reader and
+`w` goes back to the dock. Escape in a Reader opened from the Workbench goes back to the Workbench.
+
+These keys work while the pane has the keyboard:
+
+| Key | Does |
+|---|---|
+| `j` / `k` | next / previous item |
+| `1`-`9` | pick an answer of the open item |
+| `a` / `c` | approve a plan / ask for changes |
+| `n` | write a note |
+| `0` | send the answers |
+| `f` | open the Reader |
+| `w` | open the Workbench, or back to the dock from it |
+| `v` | in a full seat, switch between Rendered and Source |
+
+Texts are drawn by the prismantis plugin when it is installed, and by Claude Code's own Markdown when
+it is not. prismantis is not needed. The stored text is never changed. A full seat also shows the
+Source of an item: the text exactly as stored, with invisible characters named.
+
+Some buttons message the lead as if you had typed it, and start nothing themselves: "Run review" or
+"Run again" and "Open gate" in the Review tab, and "Clean up" on a merged item in the Work tab.
 
 The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in
 `<worktree>/.tasks/<branch>/` (see `skills/review/references/records.md`). A record whose commit
@@ -274,7 +315,10 @@ PASS or FAIL, and a verdict that rests on an assumption is a FAIL that states it
 `mcp__workflow__open_pr` opens a worktree's pull request in one step. The lead gives the title, what and why, the changes, acceptance criteria, notes, the issues it closes or refers to, the base and whether it is a draft; each field is kept to one line. The mod refuses a protected branch, uncommitted changes (`.tasks/` aside), a gate the gate tool did not write or that is not `pass` on the current files, a base on `origin` the branch has no commits over, a branch that already has an open pull request, and a call from an implementer. Otherwise it adds Verification from `review.json`'s tools and the gate's counts, the deferred gate rows under Notes, the code-line count (`git diff --numstat origin/<base>...HEAD` without Markdown, `docs/`, tests, snapshots and lockfiles) and the `Closes`/`Refs` lines, and shows you the exact title and body to approve. It then runs `git push -u origin <branch>` and `gh pr create` with the body on stdin, or `tea pulls create` with a `WIP: ` title for a draft, never through a shell; if anything changed between your approval and the run, it opens nothing. When the base is another open pull request's branch on GitHub it says to register the stack with `using-github-stacks`. It never commits.
 
 When more than one worktree, a pull request, a running implementer or a review record exists, a
-one-line summary also shows above the prompt, counting failing and open reviews.
+one-line summary also shows above the prompt. For the session's newest unmerged item it shows the
+issue or name, its stage, its tasks, its running agents and how many items need you, with what is red
+first. Without an item it counts worktrees, pull requests and reviews as before, counting failing and
+open reviews.
 
 A session started outside a repository, for example in a folder holding several checkouts, lists
 the repositories right below that folder, each under its own heading with its own forge. The
