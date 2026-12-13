@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { focusAmong, itemOfElement, toggled } from '../inbox/focus'
-import { idOf, focusSession } from './focus-kit'
+import { focusAmong, itemOfElement } from '../inbox/focus'
+import { idOf, keyOf, focusSession } from './focus-kit'
 
 const IDS = ['Q1-aa', 'Q1-aa-bb', 'bb']
 
@@ -26,13 +26,6 @@ test('the focus falls to the first item when its own is gone, and to none when n
   expect(focusAmong('a', [])).toBeNull()
 })
 
-test('an item toggles as source and back, and a stored value of another shape reads as none', () => {
-  expect(toggled(['a'], 'b')).toEqual(['a', 'b'])
-  expect(toggled(['a', 'b'], 'a')).toEqual(['b'])
-  expect(toggled('a', 'b')).toEqual(['b'])
-  expect(toggled([1, 'a'], 'b')).toEqual(['a', 'b'])
-})
-
 test('moving the ring onto an element of an item gives the item the focus once, and onto `send` leaves it', async () => {
   const { moveTo, writes } = focusSession()
 
@@ -42,7 +35,15 @@ test('moving the ring onto an element of an item gives the item the focus once, 
   await moveTo(undefined)
   await moveTo(`more-${idOf('Q1')}`)
 
-  expect(writes).toEqual([idOf('Q2'), idOf('Q1')])
+  expect(writes).toEqual([keyOf('Q2'), keyOf('Q1')])
+})
+
+test('an element of the second of two items sharing a key stores their common key', async () => {
+  const { moveTo, writes } = focusSession(['Q1', 'Q1'])
+
+  await moveTo(`answer-${idOf('Q1')}-2`)
+
+  expect(writes).toEqual([keyOf('Q1')])
 })
 
 test('every move of the ring is handed on as it came', async () => {

@@ -1,9 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import { slug } from '../view/inbox'
-import { uniqueKeys } from '../view/shared'
+import { elementIds } from '../view/inbox'
 import { collectInbox } from './collect'
+import { toggled } from './expanded'
 import { readQuestions } from './questions'
 import { INBOX_PANE } from './register'
 
@@ -16,48 +16,36 @@ const ELEMENTS: Readonly<Record<string, boolean>> = { short: true, answer: false
 const focus = atom({ plugin: 'workflow', key: 'focus' } as const, NO_FOCUS)
 const source = atom({ plugin: 'workflow', key: 'source' } as const, EMPTY_SOURCE)
 
-/** The element id of each of the items, in order, as the tab draws them. */
-export function slugsOf(keys: readonly string[]): string[] {
-  return uniqueKeys(keys.map(slug))
+/** The key of the item that has focus: the one stored while it is still among `keys`, else the first. */
+export async function readFocus($: EngineInterface, keys: readonly string[]): Promise<string | null> {
+  return focusAmong(await read($, focus), keys)
 }
 
-/** The id of the item that has focus: the one stored while it is still among `ids`, else the first. */
-export async function readFocus($: EngineInterface, ids: readonly string[]): Promise<string | null> {
-  return focusAmong(await read($, focus), ids)
-}
-
-/** The held focus while it is still among `ids`, else the first of them, else none. */
-export function focusAmong(held: unknown, ids: readonly string[]): string | null {
-  return typeof held === 'string' && ids.includes(held) ? held : (ids[0] ?? null)
+/** The held focus while it is still among `keys`, else the first of them, else none. */
+export function focusAmong(held: unknown, keys: readonly string[]): string | null {
+  return typeof held === 'string' && keys.includes(held) ? held : (keys[0] ?? null)
 }
 
 /** Moves the focus to an item; nothing is written, and so nothing redrawn, when it is there already. */
-export async function focusOn($: EngineInterface, id: string) {
-  if ((await read($, focus)) === id) return
+export async function focusOn($: EngineInterface, key: string) {
+  if ((await read($, focus)) === key) return
 
-  await update($, focus, () => id)
+  await update($, focus, () => key)
 }
 
-/** The ids of the items shown as their source text. */
+/** The keys of the items shown as their source text. */
 export async function readSource($: EngineInterface): Promise<string[]> {
   return sourceOf(await read($, source))
 }
 
-/** The ids a stored value holds; none for a value of another shape. */
+/** The keys a stored value holds; none for a value of another shape. */
 function sourceOf(held: unknown): string[] {
   return Array.isArray(held) ? held.filter(one => typeof one === 'string') : []
 }
 
-/** The ids with `id` added, or taken out when it is there. */
-export function toggled(held: unknown, id: string): string[] {
-  const ids = sourceOf(held)
-
-  return ids.includes(id) ? ids.filter(one => one !== id) : [...ids, id]
-}
-
 /** Shows an item as its source text, or as drawn again. */
-export async function toggleSource($: EngineInterface, id: string) {
-  await update($, source, current => toggled(current, id))
+export async function toggleSource($: EngineInterface, key: string) {
+  await update($, source, current => toggled(sourceOf(current), key))
 }
 
 /** Whether `body` is `id` and a number after it. */
@@ -76,14 +64,16 @@ export function itemOfElement(element: string, ids: readonly string[]): string |
   return ids.find(id => (isIndexed ? isNumbered(body, id) : body === id)) ?? null
 }
 
-/** Follows the focus ring of the Needs you pane: the item an element belongs to gets the focus. */
+/** Follows the focus ring of the Needs you pane: the item an element belongs to gets the focus, by its key. */
 export function registerFocusHooks(on: On) {
   on('ui.focus', { requestId: INBOX_PANE }, async ($, e, next) => {
     if (e.element !== undefined) {
-      const ids = slugsOf(collectInbox(await readQuestions($)).map(item => item.key))
+      const items = collectInbox(await readQuestions($))
+      const ids = elementIds(items)
       const id = itemOfElement(e.element, ids)
+      const item = id === null ? undefined : items[ids.indexOf(id)]
 
-      if (id !== null) await focusOn($, id)
+      if (item !== undefined) await focusOn($, item.key)
     }
 
     return next(e)

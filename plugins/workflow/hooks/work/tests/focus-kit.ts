@@ -12,9 +12,14 @@ function open(id: string): Question {
   return { id, text: `${id}?`, context: '', worktree: null, options: [], answer: 'text', askedAt: 1 }
 }
 
+/** The key of the item of question `id`. */
+export function keyOf(id: string): string {
+  return questionKey(open(id))
+}
+
 /** The element id of the item of question `id`. */
 export function idOf(id: string): string {
-  return slug(questionKey(open(id)))
+  return slug(keyOf(id))
 }
 
 /** The `ui.focus` hook the mod registers, which a test cannot raise through `$`, taken as it registers. */
@@ -31,11 +36,11 @@ function focusHook(): FocusHook {
   return hook as FocusHook
 }
 
-/** The focus hook over an engine that holds the open questions `Q1` and `Q2`, as it hands events on and writes the focus. */
-export function focusSession() {
+/** The focus hook over an engine that holds the open questions numbered `numbers`, as it hands events on and writes the focus. */
+export function focusSession(numbers: readonly string[] = ['Q1', 'Q2']) {
   const writes: unknown[] = []
   const handed: unknown[] = []
-  const held: Record<string, unknown> = { questions: { next: 3, open: [open('Q1'), open('Q2')] } }
+  const held: Record<string, unknown> = { questions: { next: 3, open: numbers.map(open) } }
   const $ = {
     state: {
       get: async (ref: { key: string }) => ({ value: held[ref.key], version: 1 }),

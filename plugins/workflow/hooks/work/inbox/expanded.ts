@@ -9,9 +9,14 @@ export async function readExpanded($: EngineInterface): Promise<string[]> {
   return await read($, expanded)
 }
 
+/** The keys with `key` added, or taken out when it is there. */
+export function toggled(keys: readonly string[], key: string): string[] {
+  return keys.includes(key) ? keys.filter(one => one !== key) : [...keys, key]
+}
+
 /** Unfolds an item's context, or folds it again. */
 export async function toggleExpanded($: EngineInterface, key: string) {
-  await update($, expanded, current => (current.includes(key) ? current.filter(one => one !== key) : [...current, key]))
+  await update($, expanded, current => toggled(current, key))
 }
 
 /** What of the Needs you items is unfolded: their keys, and by key the part a long plan's text was turned to. */

@@ -56,7 +56,7 @@ export function slug(key: string): string {
  * One element id per item. The engine refuses a whole tree that repeats a key, and two items can
  * share theirs (two findings of one rule in one file), so a repeat gets a number.
  */
-function elementIds(items: readonly InboxItem[]): string[] {
+export function elementIds(items: readonly InboxItem[]): string[] {
   return uniqueKeys(items.map(item => slug(item.key)))
 }
 
