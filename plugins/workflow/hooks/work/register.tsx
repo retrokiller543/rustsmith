@@ -12,7 +12,7 @@ import { noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/reg
 import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
-import { TABS, tabTitles } from './pane-titles'
+import { openingTitles, TABS } from './pane-titles'
 import { REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
@@ -100,7 +100,7 @@ export const register: Register = on => {
 
     await refreshEverything($).catch(ignore)
 
-    const titles = await tabTitles($)
+    const titles = await openingTitles($)
 
     for (const { id } of Object.values(TABS)) await $.ui.open({ id, title: titles[id] })
 

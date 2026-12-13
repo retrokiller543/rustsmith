@@ -22,6 +22,14 @@ test('the titles of the tabs carry how many things wait in them, and a tab where
   expect([...trace.panes]).toEqual([['workflow-inbox', 'Needs you'], ['workflow-work', 'Work'], ['workflow-review', 'Review 1'], ['workflow-tasks', 'Tasks']])
 })
 
+test('the tabs open with their names alone when what waits cannot be counted', async ($, on) => {
+  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+
+  const trace = await opened($, on)
+
+  expect([...trace.panes]).toEqual([['workflow-inbox', 'Needs you'], ['workflow-work', 'Work'], ['workflow-review', 'Review'], ['workflow-tasks', 'Tasks']])
+})
+
 test('a title follows its count as questions come and go, and is set only when the count changed', async ($, on) => {
   const trace = await opened($, on)
 
