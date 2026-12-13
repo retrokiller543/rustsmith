@@ -230,14 +230,14 @@ pins the old look changes with the look; what it checks about behaviour stays.
     focus.
   - Titles of open panes carry the counts (`Needs you 5`, `Review 3`): retitled only when a count
     changed, and only for panes `$.ui.panes()` lists, so a closed pane stays closed.
-- [ ] **T4 — Seats: docked and full** (GENERAL-1, GENERAL-6) — tier: standard; depends on: T3;
+- [x] **T4 — Seats: docked and full** (GENERAL-1, GENERAL-6) — tier: standard; depends on: T3;
   files: `seats.ts`, `register.tsx`, `types/index.d.ts`, `tests/seats.test.tsx`; done when: the
   checks pass and the tests cover each way in and out in the table of `Flow.dc.html` that concerns the Reader, a pane that was
   not placed, and a close that was not the person's.
   Adds `Seat = 'dock' | 'reader'` (T11 adds `'workbench'`), the atom `seat`, `openSeat($, seat, from)`,
   `registerSeatHooks(on)` and the command `/work inbox full`. `/work` alone opens the last seat of
   the session. Until T5 the Reader draws the docked cards.
-- [ ] **T5 — The Reader** (GENERAL-1, GENERAL-7, GENERAL-18) — tier: senior (exact text, parts, outline and scrolling meet here); depends on: T4;
+- [x] **T5 — The Reader** (GENERAL-1, GENERAL-7, GENERAL-18) — tier: senior (exact text, parts, outline and scrolling meet here); depends on: T4;
   files: `view/reader.tsx`, `view/plan-text.tsx`, `inbox/register.tsx`, `inbox/notify.ts`,
   `tests/reader.test.tsx`, `tests/plan-*.test.tsx`; done when: the checks pass, the mounted Reader
   matches `After-NeedsYou-Full.dc.html`, and a test joins every Source part of a plan and gets the
