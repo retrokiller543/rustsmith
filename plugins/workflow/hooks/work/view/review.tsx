@@ -1,151 +1,247 @@
-import { locationOf } from '../gate/model'
-import type { GateRow, ResultStatus, ReviewResult } from '../records'
-import type { Checkout } from '../state'
-import { board } from '../state'
-import { type Elements, type Tone, ageOf, baseName, briefOf, reviewSummary, uniqueKeys } from './shared'
+import type { RenderElement } from 'claude-code'
 
-/** The mark and tone each result status is drawn with. */
-const STATUS_LOOK: Record<ResultStatus, { mark: string; tone: Tone | undefined }> = {
-  fail: { mark: '✗', tone: 'error' },
-  manual: { mark: '?', tone: 'warning' },
-  'not-applicable': { mark: '·', tone: undefined },
-  'not-checked': { mark: '–', tone: 'warning' },
-  pass: { mark: '✓', tone: 'success' },
+import { isOpenGate, locationOf } from '../gate/model'
+import { MAX_PATH_CHARACTERS } from '../findings/excerpt'
+import type { LeadMessage } from '../lead-message'
+import type { GateRow, GateState, ResultStatus } from '../records'
+import { type CardTone, card, chip, placeLink, sectionRule, splitBar } from './card'
+import { fitted } from './cells'
+import { codeId } from './finding-code'
+import { innerColumns } from './inbox-card'
+import { shownLine } from './plan-text'
+import { type Block, type Finding, type ReviewPlan, type Subject, LIMITS, bodyOf, idOf, lineOf, nameOf } from './review-plan'
+import { type Elements, ageOf, baseName, plural, reviewSummary } from './shared'
+
+/** What the tab's controls do: open a finding, turn to another part of its text, go to the card in Needs you that answers a finding or gate row, and tell the lead something. */
+export type ReviewActions = {
+  open: (key: string) => void
+  turn: (key: string, part: number) => void
+  answer: (key: string) => void
+  tell: (message: LeadMessage) => void
 }
-const SHOWN: readonly ResultStatus[] = ['fail', 'manual', 'not-checked']
-const OPEN_VERIFICATION = new Set(['partially-resolved', 'not-addressed'])
 
-/** Folds or unfolds the finding or gate row with this key. */
-type Toggle = (key: string) => void
+/** What the tab is drawn from: what of the reviews it draws, the key of the open finding, the part each text is turned to, the open finding's texts as they are drawn, the keys of what has a card in Needs you, why that could not be read when it could not, and the pane's columns. */
+export type ReviewView = {
+  plan: ReviewPlan
+  open: string | null
+  parts: Readonly<Record<string, number>>
+  texts: ReadonlyMap<string, RenderElement>
+  waits: ReadonlySet<string>
+  unread: string | null
+  columns: number
+}
 
-/** A row with the key it is drawn and unfolded by. */
-type Keyed<T> = { item: T; key: string }
+/** The word on the chip of a finding and the colour of its card. */
+type Look = { label: string; tone: CardTone }
 
-/** The keyed findings and gate rows of a worktree; every key is unique across both. */
-type RowKeys = { results: Keyed<ReviewResult>[]; rows: Keyed<GateRow>[] }
+const LOOKS: Record<ResultStatus, Look> = {
+  fail: { label: 'FAIL', tone: 'error' },
+  manual: { label: 'MANUAL', tone: 'warning' },
+  'not-checked': { label: 'NOT CHECKED', tone: 'warning' },
+  pass: { label: 'PASS', tone: 'success' },
+  'not-applicable': { label: 'NOT APPLICABLE', tone: 'warning' },
+}
+const NOT_RUN: Look = { label: 'NOT RUN', tone: 'warning' }
+const VERDICTS = { clear: { word: 'CLEAR', tone: 'success' }, failing: { word: 'FAIL', tone: 'error' }, empty: { word: 'EMPTY', tone: 'warning' } } as const
+const GATE_TONES: Record<GateState, CardTone> = { ledger: 'warning', fixing: 'warning', verifying: 'warning', pass: 'success', blocked: 'error' }
+const SEPARATOR = ' · '
+const EMPTY = 'No worktree has a review yet. Run workflow:review or workflow:review-gate.'
 
-/** A row's pressable head with its detail unfolded below it when its key is in `expanded`. */
-function foldable({ Box, Button }: Elements, key: string, expanded: readonly string[], toggle: Toggle, head: JSX.Element, detail: JSX.Element) {
+/** A text as one drawn line of at most `columns` cells. */
+function fit(text: string, columns: number): string {
+  return fitted(shownLine(text), columns)
+}
+
+/** How long ago a time was, in words; empty when it cannot be read. */
+function ago(iso: string): string {
+  const age = ageOf(iso)
+
+  return age === '' ? '' : age === 'now' ? 'just now' : `${age} ago`
+}
+
+/** The chip and card colour of a finding. */
+function lookOf(subject: Subject): Look {
+  return subject.kind === 'tool' ? NOT_RUN : LOOKS[subject.result.status]
+}
+
+/** The chip and the name of a finding, with its place on the right when it has one. */
+function findingHead(elements: Elements, { subject }: Finding, place: RenderElement | string, columns: number) {
+  const { Box, Text } = elements
+  const { label, tone } = lookOf(subject)
+
   return (
-    <Box key={`row-${key}`} flexDirection="column">
-      <Button key={key} plain onPress={() => toggle(key)}>
-        {head}
-      </Button>
-      {expanded.includes(key) && (
-        <Box key={`detail-${key}`} flexDirection="column" paddingLeft={4}>
-          {detail}
+    <Box flexWrap="wrap" columnGap={1} justifyContent="space-between">
+      <Box columnGap={1}>
+        <Box flexShrink={0}>{chip(elements, label, tone)}</Box>
+        <Text bold>{fit(idOf(subject), columns - label.length - 3)}</Text>
+      </Box>
+      {typeof place === 'string' ? place !== '' && <Text dimColor>{fit(place, columns)}</Text> : place}
+    </Box>
+  )
+}
+
+/** A finding that is not open: its chip, name and place, and its line; pressing it anywhere opens it. */
+function foldedFinding(elements: Elements, finding: Finding, columns: number, actions: ReviewActions) {
+  const { Box, Text, Button } = elements
+  const { key, subject } = finding
+  const place = subject.kind === 'result' ? (locationOf(subject.result, baseName) ?? '') : ''
+  const line = fit(lineOf(subject), columns)
+
+  return card(
+    elements,
+    { id: key, tone: lookOf(subject).tone, isFocused: false },
+    <Button key={key} plain label={fit(`${idOf(subject)} ${line}`, columns)} onPress={() => actions.open(key)}>
+      <Box flexDirection="column">
+        {findingHead(elements, finding, place, columns)}
+        {line !== '' && <Text dimColor>{line}</Text>}
+      </Box>
+    </Button>,
+  )
+}
+
+/** Back and Next over a text of several parts, with the number of the part. */
+function turning({ Box, Text, Button }: Elements, key: string, { at, count }: { at: number; count: number }, actions: ReviewActions) {
+  return (
+    <Box key={`parts-${key}`} flexWrap="wrap" columnGap={1}>
+      <Text dimColor>{`part ${at + 1} of ${count}`}</Text>
+      {at > 0 && <Button key={`back-${key}`} label="Back" onPress={() => actions.turn(key, at - 1)} />}
+      {at < count - 1 && <Button key={`next-${key}`} label="Next" onPress={() => actions.turn(key, at + 1)} />}
+    </Box>
+  )
+}
+
+/** The open finding: its place as a link, its line, its text as Markdown, its code, and the way to answer it in Needs you when it waits there. */
+function openFinding(elements: Elements, { checkout }: Block, finding: Finding, view: ReviewView, actions: ReviewActions) {
+  const { Box, Text, Button } = elements
+  const { key, subject } = finding
+  const columns = innerColumns(view.columns)
+  const result = subject.kind === 'result' ? subject.result : null
+  const file = result?.file ?? null
+  const place = file !== null && file.length <= MAX_PATH_CHARACTERS ? placeLink(elements, { worktree: checkout.path, file, line: result?.line ?? null }) : ''
+  const body = result === null ? null : bodyOf(result, view.parts[key] ?? 0)
+  const line = fit(lineOf(subject), columns)
+
+  return card(
+    elements,
+    { id: key, tone: lookOf(subject).tone, isFocused: true },
+    <Box flexDirection="column">
+      {findingHead(elements, finding, place, columns)}
+      {line !== '' && <Text bold>{line}</Text>}
+      {body !== null && (
+        <Box key={`body-${key}`} flexDirection="column" marginTop={1}>
+          {view.texts.get(`body-${key}`)}
+          {body.count > 1 && turning(elements, key, body, actions)}
         </Box>
       )}
-    </Box>
+      {view.texts.get(codeId(key))}
+      {view.waits.has(key) && <Button key={`answer-${key}`} plain label="Answer in Needs you  ›" onPress={() => actions.answer(key)} />}
+    </Box>,
   )
 }
 
-function resultRow(elements: Elements, { item: result, key }: Keyed<ReviewResult>, expanded: readonly string[], toggle: Toggle) {
-  const { Box, Text } = elements
-  const look = STATUS_LOOK[result.status]
-  const location = locationOf(result, baseName) ?? ''
-  const brief = briefOf(result)
-  const head = (
+/** A gate row that is open: its id and status, its finding and its reason, and, when it waits for the person and has a card in Needs you, the way there. */
+function gateRow(elements: Elements, { key, row }: { key: string; row: GateRow }, view: ReviewView, actions: ReviewActions) {
+  const { Box, Text, Button } = elements
+  const columns = innerColumns(view.columns)
+  const isWaiting = row.disposition === 'needs-decision'
+  const tone: CardTone = isWaiting ? 'warning' : 'error'
+
+  return card(
+    elements,
+    { id: key, tone, isFocused: false },
     <Box flexDirection="column">
-      <Text wrap="truncate-end">
-        <Text color={look.tone}>{`  ${look.mark} `}</Text>
-        <Text bold>{result.id}</Text>
-        {location !== '' && <Text dimColor>{`  ${location}`}</Text>}
-      </Text>
-      {brief !== '' && <Text wrap="truncate-end">{`    ${brief}`}</Text>}
-    </Box>
-  )
-  const detail = (
-    <Box flexDirection="column">
-      {result.file !== null && <Text dimColor>{locationOf(result)}</Text>}
-      {result.text !== '' && <Text dimColor>{result.text}</Text>}
-    </Box>
-  )
-
-  return foldable(elements, key, expanded, toggle, head, detail)
-}
-
-function isOpenRow(row: GateRow): boolean {
-  return (
-    row.disposition === 'open' ||
-    row.disposition === 'needs-decision' ||
-    (row.verification !== null && OPEN_VERIFICATION.has(row.verification))
+      <Box columnGap={1}>
+        <Box flexShrink={0}>{chip(elements, 'GATE', tone)}</Box>
+        <Text bold>{fit(row.id, columns)}</Text>
+        <Text dimColor>{fit(row.verification ?? row.disposition, columns)}</Text>
+      </Box>
+      {row.finding !== '' && <Text>{fitted(shownLine(row.finding), columns * 3)}</Text>}
+      {row.reason !== '' && <Text dimColor>{fitted(shownLine(row.reason), columns * 3)}</Text>}
+      {view.waits.has(key) && <Button key={`answer-${key}`} plain label="Answer in Needs you  ›" onPress={() => actions.answer(key)} />}
+    </Box>,
   )
 }
 
-function gateRow(elements: Elements, { item: row, key }: Keyed<GateRow>, expanded: readonly string[], toggle: Toggle) {
-  const { Box, Text } = elements
-  const status = row.verification ?? row.disposition
-  const head = (
-    <Text wrap="truncate-end">
-      <Text color={row.disposition === 'needs-decision' ? 'warning' : 'error'}>{`  ${row.id} `}</Text>
-      <Text dimColor>{`${status}  `}</Text>
-      {row.finding !== '' && <Text>{row.finding}</Text>}
-    </Text>
-  )
-  const detail = (
-    <Box flexDirection="column">
-      {row.finding !== '' && <Text dimColor>{row.finding}</Text>}
-      {row.reason !== '' && <Text dimColor>{row.reason}</Text>}
-    </Box>
-  )
-
-  return foldable(elements, key, expanded, toggle, head, detail)
-}
-
-function rowKeys(checkout: Checkout, shown: readonly ReviewResult[], openRows: readonly GateRow[]): RowKeys {
-  const prefix = `review:${checkout.path}`
-  const keys = uniqueKeys([
-    ...shown.map(result => `${prefix}:${result.id}:${result.file ?? ''}:${result.line ?? ''}`),
-    ...openRows.map(row => `${prefix}:gate:${row.id}`),
-  ])
-
-  return {
-    results: shown.map((item, index) => ({ item, key: keys[index] ?? '' })),
-    rows: openRows.map((item, index) => ({ item, key: keys[shown.length + index] ?? '' })),
-  }
-}
-
-function reviewBlock(elements: Elements, checkout: Checkout, expanded: readonly string[], toggle: Toggle) {
-  const { Box, Text } = elements
+/** The chips, the split bar, the counts, the scope and age, and the buttons that ask the lead for a review or a gate. */
+function verdictCard(elements: Elements, { checkout }: Block, columns: number, actions: ReviewActions) {
+  const { Box, Text, Button } = elements
   const { review, gate } = checkout.records
-  const summary = reviewSummary(checkout.records)
-  const shown = review?.results.filter(result => SHOWN.includes(result.status)) ?? []
+  const count = (status: ResultStatus) => review?.results.filter(result => result.status === status).length ?? 0
+  const [pass = 0, fail = 0, manual = 0, unchecked = 0] = (['pass', 'fail', 'manual', 'not-checked'] as const).map(count)
+  const counts = [`${pass} pass`, `${fail} fail`, `${manual} manual`, `${unchecked} not checked`].filter((_, index) => [pass, fail, manual, unchecked][index] !== 0)
+  const total = pass + fail + manual + unchecked
+  const inner = innerColumns(columns)
+  const tally = ` ${pass}/${total}`
+  const about = review === null ? `${gate?.kind ?? 'code'} gate${gate?.issue ? ` for ${gate.issue}` : ''}${SEPARATOR}${ago(gate?.at ?? '')}` : `${review.scope}${SEPARATOR}reviewed ${ago(review.at)}`
+  const target = { branch: checkout.branch, worktree: checkout.path }
+
+  return card(
+    elements,
+    { id: `verdict-${checkout.path}`, tone: reviewSummary(checkout.records)?.tone ?? 'warning', isFocused: false },
+    <Box flexDirection="column">
+      <Box flexWrap="wrap" columnGap={1}>
+        {review !== null && chip(elements, `REVIEW ${VERDICTS[review.verdict].word}`, VERDICTS[review.verdict].tone)}
+        {gate !== null && chip(elements, `GATE ${gate.state.toUpperCase()}`, GATE_TONES[gate.state])}
+      </Box>
+      {review !== null && (
+        <Box key={`bar-${checkout.path}`} marginTop={1}>
+          {splitBar(elements, { ok: pass, error: fail, warning: manual + unchecked }, Math.min(32, inner - tally.length))}
+          <Text dimColor>{total === 0 ? '' : tally}</Text>
+        </Box>
+      )}
+      <Text dimColor>{fit(review === null ? 'no review yet' : review.verdict === 'empty' ? 'no rule or tool reported anything' : counts.join(SEPARATOR), inner)}</Text>
+      <Text dimColor>{fit(about, inner)}</Text>
+      <Box flexWrap="wrap" columnGap={1} marginTop={1}>
+        <Button key={`run-${checkout.path}`} label={review === null ? 'Run review' : 'Run again'} variant="primary" onPress={() => actions.tell({ kind: 'run-review', ...target })} />
+        {(gate === null || !isOpenGate(gate.state)) && <Button key={`gate-${checkout.path}`} label="Open gate" onPress={() => actions.tell({ kind: 'open-gate', ...target })} />}
+      </Box>
+    </Box>,
+  )
+}
+
+/** One reviewed checkout: its name with the issue of its gate and a stale mark, its verdict, its findings with the open one whole, its gate rows, and a count of the rules that passed. */
+function reviewBlock(elements: Elements, block: Block, view: ReviewView, actions: ReviewActions) {
+  const { Box, Text } = elements
+  const { checkout, findings, rows, leftOut } = block
+  const { review, gate } = checkout.records
   const passed = review?.results.filter(result => result.status === 'pass').length ?? 0
-  const openRows = gate?.rows.filter(isOpenRow) ?? []
-  const keys = rowKeys(checkout, shown, openRows)
-  const about = [
-    review === null ? null : `${review.scope} · reviewed ${ageOf(review.at)}`,
-    passed > 0 ? `${passed} passed` : null,
-    review !== null && review.failedTools.length > 0 ? `failed to run: ${review.failedTools.join(', ')}` : null,
-  ].filter(part => part !== null && part !== '')
+  const isStale = review?.freshness === 'stale' || gate?.freshness === 'stale'
 
   return (
     <Box key={`review-${checkout.path}`} flexDirection="column" marginBottom={1}>
-      <Text bold={checkout.isCurrent}>{checkout.branch ?? '(detached HEAD)'}</Text>
-      {summary === null && <Text dimColor>{'  no review yet'}</Text>}
-      {summary !== null && <Text color={summary.tone}>{`  ${summary.text}`}</Text>}
-      {about.length > 0 && <Text dimColor wrap="truncate-end">{`  ${about.join(' · ')}`}</Text>}
-      {keys.results.map(keyed => resultRow(elements, keyed, expanded, toggle))}
-      {openRows.length > 0 && <Text dimColor>{`  gate ${gate?.kind ?? 'code'}${gate?.issue ? ` for ${gate.issue}` : ''}:`}</Text>}
-      {keys.rows.map(keyed => gateRow(elements, keyed, expanded, toggle))}
+      <Box justifyContent="space-between" columnGap={1}>
+        <Text wrap="truncate-end">
+          {gate?.issue ? <Text color="claude" bold>{`${fit(gate.issue, 12)} `}</Text> : null}
+          <Text bold>{fit(nameOf(checkout), view.columns)}</Text>
+        </Text>
+        {isStale && <Box flexShrink={0}>{chip(elements, 'STALE', 'warning')}</Box>}
+      </Box>
+      {verdictCard(elements, block, view.columns, actions)}
+      {findings.length > 0 && sectionRule(elements, `FINDINGS · ${findings.length}`, view.columns)}
+      {findings.map(finding => (finding.key === view.open ? openFinding(elements, block, finding, view, actions) : foldedFinding(elements, finding, innerColumns(view.columns), actions)))}
+      {rows.length > 0 && sectionRule(elements, `GATE · ${rows.length}`, view.columns)}
+      {rows.map(row => gateRow(elements, row, view, actions))}
+      {leftOut > 0 && <Text dimColor>{`${leftOut} more not shown, ${LIMITS.rows} are drawn in all`}</Text>}
+      {passed > 0 && <Text dimColor>{`${plural(passed, 'rule')} passed`}</Text>}
     </Box>
   )
 }
 
-/** The Review tab: per worktree, the last review's verdict and its open rule findings, and the gate's undecided rows. Each is one brief line, unfolded to its detail by a click. */
-export function drawReview(elements: Elements, expanded: readonly string[], toggle: Toggle) {
+/** The Review tab: per reviewed checkout a verdict card, its open findings as cards of which one is open whole, its gate rows, and the branches nobody reviewed on one line. */
+export function drawReview(elements: Elements, view: ReviewView, actions: ReviewActions) {
   const { Box, Text } = elements
-  const reviewed = board.checkouts.filter(checkout => checkout.records.review !== null || checkout.records.gate !== null)
-  const rest = board.checkouts.filter(checkout => !reviewed.includes(checkout))
+  const { blocks, hidden, unreviewed } = view.plan
+  const names = unreviewed.slice(0, LIMITS.names).map(name => fit(name, 40))
+  const more = unreviewed.length - names.length
+
+  if (blocks.length === 0) return <Text dimColor>{EMPTY}</Text>
 
   return (
     <Box flexDirection="column">
-      {reviewed.length === 0 && <Text dimColor>No worktree has a review yet. Run workflow:review or workflow:review-gate.</Text>}
-      {reviewed.map(checkout => reviewBlock(elements, checkout, expanded, toggle))}
-      {reviewed.length > 0 && rest.length > 0 && (
-        <Text dimColor>{`Not reviewed: ${rest.map(checkout => checkout.branch ?? '(detached HEAD)').join(', ')}`}</Text>
-      )}
+      {view.unread !== null && <Text color="warning">{fit(`Needs you could not be read: ${view.unread}`, view.columns * 2)}</Text>}
+      {blocks.map(block => reviewBlock(elements, block, view, actions))}
+      {hidden > 0 && <Text dimColor>{`${hidden} more ${hidden === 1 ? 'branch' : 'branches'} with a review not shown`}</Text>}
+      {names.length > 0 && <Text dimColor>{`Not reviewed: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`}</Text>}
     </Box>
   )
 }

@@ -24,6 +24,11 @@ export async function unfold($: EngineInterface, key: string) {
   await update($, expanded, current => (current.includes(key) ? current : [...current, key]))
 }
 
+/** Unfolds only `key` among the cards `among`: the others of them fold, and what is unfolded elsewhere stays. */
+export async function keepOnly($: EngineInterface, key: string, among: readonly string[]) {
+  await update($, expanded, current => [...current.filter(one => !among.includes(one)), key])
+}
+
 /** What of the Needs you cards is unfolded: their keys, and by key the part a long text was turned to. */
 export type Unfolded = { open: readonly string[]; parts: Readonly<Record<string, number>> }
 
