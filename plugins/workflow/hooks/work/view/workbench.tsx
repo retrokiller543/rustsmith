@@ -60,11 +60,13 @@ function column({ Box }: Elements, key: string, width: number, children: RenderC
 
 /** The Work tab's items under a heading. */
 function workPart(elements: Elements, view: WorkbenchView, width: number, actions: WorkbenchActions) {
-  const { Box } = elements
+  const { Box, Text } = elements
+  const { own, others } = view.work.plan
 
   return (
     <Box key="part-work" flexDirection="column">
       {sectionRule(elements, 'WORK ITEMS', width)}
+      {own.length + others.length === 0 && <Text dimColor>No work item yet.</Text>}
       {drawWork(elements, { ...view.work, columns: width }, actions.work)}
     </Box>
   )
@@ -86,11 +88,18 @@ function reviewParts(elements: Elements, view: WorkbenchView, width: number, act
   ]
 }
 
-/** The cards of Needs you, the open one with the switch between its two views; or why they could not be read. */
-function needsPart(elements: Elements, { needs }: WorkbenchView) {
+/** The cards of Needs you, the open one with the switch between its two views; or, under the same heading with a ? for the count, why they could not be read. */
+function needsPart(elements: Elements, { needs }: WorkbenchView, width: number) {
   const { Box, Text } = elements
 
-  if (needs.kind === 'unread') return <Text color="error">{`${NO_TEXT}: ${needs.reason}`}</Text>
+  if (needs.kind === 'unread') {
+    return (
+      <Box key="part-needs" flexDirection="column">
+        {sectionRule(elements, `${NEEDS_YOU} · ?`, width)}
+        <Text color="error">{`${NO_TEXT}: ${needs.reason}`}</Text>
+      </Box>
+    )
+  }
 
   const { view, look } = needs
   const opened = openedItem(shownItems(view.items, view.drafts), view.focus)
@@ -106,16 +115,15 @@ function needsPart(elements: Elements, { needs }: WorkbenchView) {
 
 /** The columns of a layout, each drawn from the tabs' own functions at its width: the items of Work, the plans of Tasks with the findings of Review, and the cards of Needs you. In two columns Work, Tasks and Review stand in the first. */
 function columnsOf(elements: Elements, view: WorkbenchView, layout: Wide, actions: WorkbenchActions) {
-  const needs = needsPart(elements, view)
   const [first = 1, second = 1] = layout.widths
 
   if (layout.kind === 'two') {
-    return [column(elements, 'work', first, [workPart(elements, view, first, actions), ...reviewParts(elements, view, first, actions)]), column(elements, 'needs', second, needs)]
+    return [column(elements, 'work', first, [workPart(elements, view, first, actions), ...reviewParts(elements, view, first, actions)]), column(elements, 'needs', second, needsPart(elements, view, second))]
   }
 
   const [, , third = 1] = layout.widths
 
-  return [column(elements, 'work', first, workPart(elements, view, first, actions)), column(elements, 'review', second, reviewParts(elements, view, second, actions)), column(elements, 'needs', third, needs)]
+  return [column(elements, 'work', first, workPart(elements, view, first, actions)), column(elements, 'review', second, reviewParts(elements, view, second, actions)), column(elements, 'needs', third, needsPart(elements, view, third))]
 }
 
 /** The keys that work while the pane has the keyboard: those of the open item, its two views and the Reader, and the way back to the dock; with no item open, only the way back. */

@@ -17,17 +17,24 @@ export type WorkbenchSize = { columns?: number; isFocused?: boolean }
 /** The review of the bottom branch of the registered plan: a failed finding, a manual one and a passed rule. */
 const REVIEWED = { ...REVIEW, branch: BOTTOM, head: HEAD, fingerprint: 'f' }
 
+/** What the manual finding of that review says unless a test gives another text. */
+const REVIEW_MANUAL = 'decide on a test'
+
 /** The gate of that branch, with one row that waits for a decision. */
 const GATED = { ...GATE, branch: BOTTOM, head: HEAD, fingerprint: 'f' }
 
-/** A session with a registered plan whose bottom branch has a review and a gate with a row to decide, and two questions asked; the Workbench is not opened yet. */
-export async function workbenchSession($: TestEngine, on: TestOn) {
+/** A session with a registered plan whose bottom branch has a review and a gate with a row to decide, and two questions asked, the manual finding saying `manual`; the Workbench is not opened yet. What the host kept. */
+export async function workbenchSession($: TestEngine, on: TestOn, manual = REVIEW_MANUAL) {
   const records = recordsDir(FOLDER, BOTTOM)
-  const files = { [`${records}/review.json`]: JSON.stringify(REVIEWED), [`${records}/gate.json`]: JSON.stringify(GATED) }
+  const reviewed = { ...REVIEWED, results: REVIEWED.results.map(result => (result.status === 'manual' ? { ...result, text: manual } : result)) }
+  const files = { [`${records}/review.json`]: JSON.stringify(reviewed), [`${records}/gate.json`]: JSON.stringify(GATED) }
 
-  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { files, gates: [gate(FOLDER, BOTTOM, 'fixing', { rows: GATED.rows })] })
+  const trace = await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { files, gates: [gate(FOLDER, BOTTOM, 'fixing', { rows: GATED.rows })] })
+
   await ask($, 'Which flag?', { options: ['--tz', '--zone'] })
   await ask($, 'Which port?')
+
+  return trace
 }
 
 /** The Workbench as a pane `columns` wide, 130 unless told otherwise, with the keyboard unless told otherwise. */

@@ -93,4 +93,3 @@ test('the hints are drawn only while the pane has the keyboard', async ($, on) =
   expect(keys.filter(key => /^[a-z]$/.test(key ?? ''))).toEqual([])
   await idle.unmount()
 })
-

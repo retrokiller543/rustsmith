@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { NO_FORGE, fakeHost } from './fixtures'
-import { ask, hotkeys, markdown, shownText } from './inbox-kit'
+import { ask, FULL, hotkeys, markdown, mountInbox, shownText } from './inbox-kit'
 import { begin, DRAFT, PLAN, show } from './items-kit'
 import { runWork, startSession, texts } from './session-kit'
 import { mountWorkbench, openWorkbench, viewKeys, type WorkbenchUi } from './workbench-kit'
@@ -34,7 +34,7 @@ test('the open item of Needs you has the choice of Rendered or Source, and Sourc
   await ui.unmount()
 })
 
-test('the Source choice of an item is the one the Reader and the dock keep, and survives a reload of the pane', async ($, on) => {
+test('the Source choice made in the Workbench is drawn again by a Workbench mounted anew and by the Reader, though not by the docked tab, which draws no Source', async ($, on) => {
   fakeHost(on, { commands: NO_FORGE })
   await startSession($)
   await ask($, 'Name the flag?', { context: CONTEXT })
@@ -50,6 +50,17 @@ test('the Source choice of an item is the one the Reader and the dock keep, and 
   expect(await markdown(again)).not.toContain(CONTEXT)
   expect((await again.find({ key: `source-${id}` }))?.props.variant).toBe('primary')
   await again.unmount()
+
+  const reader = await mountInbox($, FULL)
+
+  expect(await markdown(reader)).not.toContain(CONTEXT)
+  expect(await shownText(reader)).toContain('It names the zone⟨U+202E⟩ of a time.')
+  await reader.unmount()
+
+  const dock = await mountInbox($)
+
+  expect(await markdown(dock)).toContain(CONTEXT)
+  await dock.unmount()
 })
 
 test('a plan waiting for approval stands out with its own chip, and its approval is for the stored text it says it is', async ($, on) => {
