@@ -283,7 +283,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   items are one line. A merged item whose worktrees are still there has Clean up. Other sessions and
   other checkouts follow, dim; the forge and the watch are the last line.
 - [ ] **T9 — The Tasks tab** (GENERAL-1, GENERAL-18) — depends on: T3; done when: the checks pass and the mounted tab matches `After-Tasks.dc.html`
-  - [ ] **T9.1 — `wavesOf` in `tasks/waves.ts`** — tier: junior; files: `tasks/waves.ts`,
+  - [x] **T9.1 — `wavesOf` in `tasks/waves.ts`** — tier: junior; files: `tasks/waves.ts`,
     `tests/waves-of.test.ts`; copy: `waitsFor` in the same file; adds:
     `wavesOf(tasks: readonly PlanTask[]): string[][]`, which puts each top-level task whose ID matches
     `UNIT_ID` one wave after the latest task it or its steps wait for, its own steps not counted, and
@@ -295,7 +295,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     fixing in the error colour, the status word stands at the right, branches whose tasks are all
     complete fold, a fixing row names the open gate rows in its files, and the Waves and Review
     sections follow; done when: the checks pass
-- [ ] **T10 — The band** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T3;
+- [x] **T10 — The band** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T3;
   files: `view/band.tsx`, `register.tsx`, `tests/band.test.tsx`, `tests/tabs.test.tsx`; done when: the
   checks pass and the band matches `Band.dc.html` without "next: …".
   One row for the newest unmerged item: issue or name, stage, tasks, agents, `◆ N need you`. What is red
@@ -394,3 +394,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   shared with Needs you through `findings/code.ts`; these files are not in the task's list.
 - The person decided on 2026-12-13 that only findings about how the panel behaves hold up a branch.
   Tidying of tests and comments is deferred and done in one pass before the last pull request.
+- T10: `◆ N need you` is the count of the whole Needs you tab, not of the item, and is `?` when it cannot be
+  read. It is kept by `pane-titles.ts`, a file outside the task's list, so drawing the band reads no file.
+- T10: in a narrow terminal counts drop first, then red and waiting parts from the end; the dot keeps the
+  colour of the whole row. Without an unmerged item of this session the band shows the facts it had before.
