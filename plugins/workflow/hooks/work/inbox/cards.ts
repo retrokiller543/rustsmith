@@ -116,11 +116,12 @@ export function blockedCard(gate: GateRecord, branch: string): CardText {
   }
 }
 
-/** A fix or reply the watcher holds back until the person approves it. */
+/** A fix or reply the watcher holds back until the person approves it, with the files it changes. */
 export function approvalCard({ number, kind, summary, draft, files }: PendingItem): CardText {
-  const about = files.length > 0 ? `files: ${files.join(', ')}` : 'awaiting your approval'
+  const touched = files.length > 0 ? `files: ${files.join(', ')}` : ''
+  const about = [draft === null ? '' : `held ${kind}`, touched].filter(part => part !== '').join(' · ')
 
-  return { ...BARE, title: `#${number} ${kind}: ${summary}`, meta: draft === null ? about : `held ${kind}`, body: draft ?? '', options: offered('approve', 'skip'), isExact: draft !== null }
+  return { ...BARE, title: `#${number} ${kind}: ${summary}`, meta: about || 'awaiting your approval', body: draft ?? '', options: offered('approve', 'skip'), isExact: draft !== null }
 }
 
 /** Something the lead did under a grant. */

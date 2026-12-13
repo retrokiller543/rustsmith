@@ -147,21 +147,23 @@ test('a short finding of a gate without a mark is only in the title', async ($, 
   expect(await gateCardOf($, on, 'error lost')).toEqual({ title: 'F1 error lost', bodies: [] })
 })
 
-test('a held fix of many files names them all in the open card at 48 columns, and one line of them once it is folded', async ($, on) => {
-  const files = Array.from({ length: 12 }, (_, at) => `src/parser/module_${at}.rs`)
-  const pending = [{ number: 12, id: 'a', kind: 'fix', summary: 'split the parser', files }]
+for (const { what, draft, start } of [{ what: 'a held fix', draft: null, start: '' }, { what: 'a held fix with a draft', draft: 'Split in two.', start: 'held fix · ' }]) {
+  test(`${what} names each of its many files in the open card at 48 columns, and one line of them once it is folded`, async ($, on) => {
+    const files = Array.from({ length: 12 }, (_, at) => `src/parser/module_${at}.rs`)
+    const pending = [{ number: 12, id: 'a', kind: 'fix', summary: 'split the parser', draft, files }]
 
-  fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: JSON.stringify({ pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending }) } })
-  await startSession($)
-  await ask($, 'Which port?')
-  await openInbox($).then(ui => ui.unmount())
+    fakeHost(on, { commands: NO_FORGE, files: { [REQUEST]: JSON.stringify({ pulls: [{ number: 12, branch: BRANCH, worktree: TREE }], handledThrough: 0, pending }) } })
+    await startSession($)
+    await ask($, 'Which port?')
+    await openInbox($).then(ui => ui.unmount())
 
-  const ui = await mountInbox($, { columns: 48 })
-  const line = async () => await ui.find({ type: 'Text', text: /^files: / })
+    const ui = await mountInbox($, { columns: 48 })
+    const line = async () => await ui.find({ type: 'Text', text: /files: / })
 
-  expect((await line())?.text).toBe(`files: ${files.join(', ')}`)
-  expect((await line())?.props.wrap ?? 'wrap').toBe('wrap')
-  await openItem(ui, Q1)
-  expect((await line())?.props.wrap).toBe('truncate-end')
-  await ui.unmount()
-})
+    expect((await line())?.text).toContain(`${start}files: ${files.join(', ')}`)
+    expect((await line())?.props.wrap ?? 'wrap').toBe('wrap')
+    await openItem(ui, Q1)
+    expect((await line())?.props.wrap).toBe('truncate-end')
+    await ui.unmount()
+  })
+}
