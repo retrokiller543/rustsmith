@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { parsePlan } from '../plan'
 import { BRANCH, fakeHost, NO_FORGE } from './fixtures'
-import { openTab, spawnImplementer, startSession } from './session-kit'
+import { openTab, spawnImplementer, startSession, texts } from './session-kit'
 import { row } from './tasks-tab-kit'
 
 const PLAN = [
@@ -37,7 +37,7 @@ test('steps under a task are read with their parent, and only work units are cou
   expect([plan.done, plan.total]).toEqual([1, 5])
 })
 
-test('the tasks tab nests steps, counts a task by its steps, and holds a step back until its task may start', async ($, on) => {
+test('the tasks tab nests steps under their task and holds a step back until its task may start', async ($, on) => {
   fakeHost(on, {
     commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
@@ -45,7 +45,11 @@ test('the tasks tab nests steps, counts a task by its steps, and holds a step ba
   await startSession($)
 
   const ui = await openTab($, 'tasks')
+  const drawn = await texts(ui)
+  const leadOf = (title: string) => drawn[drawn.indexOf(title) - 1]
 
+  expect(leadOf('T1 offsets')).toBe('  ○ ')
+  expect(leadOf('T1.1 OffsetError')).toBe('    ◑ ')
   expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe(' · 2026-12-05-tz')
   expect((await ui.find({ type: 'Text', text: /^ \d+\/\d+ complete$/ }))?.text).toBe(' 0/2 complete')
   expect(await row(ui, 'T1')).toBe('○ T1 offsets not started')

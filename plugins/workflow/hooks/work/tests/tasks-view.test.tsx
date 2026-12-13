@@ -151,6 +151,7 @@ test('a task no branch holds is drawn under No branch', async ($, on) => {
   const ui = await openAt($, 48)
   const drawn = await texts(ui)
 
+  expect(drawn).toContain('No branch')
   expect(drawn.indexOf('No branch')).toBeLessThan(drawn.findIndex(text => text === 'T4 Probe'))
   await ui.unmount()
 })

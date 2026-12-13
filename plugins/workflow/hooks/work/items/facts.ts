@@ -3,7 +3,7 @@ import { writtenGate } from '../gate/digest'
 import { isSettled } from '../gate/model'
 import type { GateRow, GateState } from '../records'
 import { runningIn } from '../runs'
-import type { BoardItem, Checkout, PlanTask } from '../state'
+import type { BoardItem, Checkout, ForgeStatus, PlanTask } from '../state'
 import { board, checkoutAt } from '../state'
 import { overlaps, waitsFor } from '../tasks/waves'
 import { branchesOf } from './checks'
@@ -31,6 +31,11 @@ export function checkoutOfBranch(branch: WorkBranch | null): Checkout | null {
   const checkout = branch?.worktree == null ? null : checkoutAt(branch.worktree)
 
   return checkout !== null && checkout.path === branch?.worktree && checkout.branch === branch.name ? checkout : null
+}
+
+/** Whether a read of the forge says what its pull requests are: it was read, or the repository has no origin and so no pull requests. Anything else, a missing read included, leaves them unknown. */
+export function isForgeStatusRead(status: ForgeStatus | undefined): boolean {
+  return status?.kind === 'ok' || status?.kind === 'no-origin'
 }
 
 /** The state of a checkout's gate as the status counts it. The gate counts only when the gate tool wrote it. A pass counts only for a code gate that still covers the tree; a stale pass or a pass of a plan gate is none. */

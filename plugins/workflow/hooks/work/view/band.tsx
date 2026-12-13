@@ -1,4 +1,4 @@
-import { branchFacts, checkoutOfBranch, itemStage } from '../items/facts'
+import { branchFacts, checkoutOfBranch, isForgeStatusRead, itemStage } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
 import { type Stage, redReasons } from '../items/stages'
 import { plain } from '../one-line'
@@ -141,11 +141,12 @@ function waitingPart(waiting: WaitingCount): Part[] {
 function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const stage = itemStage(entry)
   const branches = branchesIn(entry.item)
-  const isUnknown = forgeOf(entry).some(status => status.kind === 'waiting' || status.kind === 'error')
+  const isUnknown = forgeOf(entry).some(status => !isForgeStatusRead(status))
   const isPullStage = stage === 'ship' || stage === 'green' || stage === 'review'
   const pulls = branches.flatMap(branch => branchFacts(entry, branch).pull ?? []).filter(pull => pull.state === 'open' || pull.state === 'draft')
   const green = pulls.filter(pull => redReasons(pull).length === 0).length
-  const agents = branches.flatMap(branch => runsIn(checkoutOfBranch(branch)?.path ?? null)).filter(run => run.status === 'running').length
+  const paths = new Set(branches.flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
+  const agents = [...paths].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length
   const progress = entry.progress
   const isReady = stage === 'review' && !isUnknown
   const awaiting = typeof waiting === 'number' ? 0 : (board.watch?.pending ?? 0)

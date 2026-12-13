@@ -2,9 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import type { ActItem, WorkItem } from '../items/model'
 import { cellsOf } from '../view/cells'
-import { REQUEST, type Host, type TestEngine, type TestOn } from './fixtures'
+import { NO_FORGE, REQUEST, type Host, type TestEngine, type TestOn } from './fixtures'
 import { ask } from './inbox-kit'
-import { BOTTOM, FOLDER, keptItems, UPPER } from './items-kit'
+import { BOTTOM, FOLDER, keptItems, planItem, UPPER } from './items-kit'
 import { gate, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
 import { mountBand, openSidebar, spawnImplementer } from './session-kit'
 
@@ -77,6 +77,28 @@ test('a forge that cannot be read is red, and the stage is not claimed as known'
   expect(row).not.toContain('ready for you')
 })
 
+test('a forge with no login for its host leaves the stage unclaimed', async ($, on) => {
+  const look = await banded($, on, { items: [HANDED], commands: { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } } })
+
+  expect(await look()).toContain('Ship?')
+})
+
+test('a repository without an origin has no pull requests, which is a fact and not a gap', async ($, on) => {
+  const look = await banded($, on, { items: [HANDED], commands: NO_FORGE })
+  const row = await look()
+
+  expect(row).toContain('Ship')
+  expect(row).not.toContain('Ship?')
+})
+
+test('agents without a worktree are not counted for an item whose branches have no checkout', async ($, on) => {
+  const bare = planItem({ stacks: [{ name: 'Stack 1', base: 'main', branches: [BOTTOM, UPPER].map(name => ({ name, tasks: [], worktree: null, pull: null })) }] })
+  const look = await banded($, on, { items: [bare] })
+
+  await spawnImplementer($, 'Build T2 of the plan', 'format offsets', null)
+  expect(await look()).not.toContain('agent')
+})
+
 test('a handed over item with a green pull request says it is ready for you', async ($, on) => {
   const look = await banded($, on, { items: [HANDED], pulls: [GREEN] })
 
@@ -130,7 +152,7 @@ test('a count of Needs you that could not be read is said, not left out', async 
   expect(await look()).toBe('● 2026-12-12-export Build · 2/6 tasks · ◆ ? need you  /work')
 })
 
-test('in a narrow band the counts drop from the end, and what is red and what needs you stay', async ($, on) => {
+test('in a narrow band the counts drop first, then what is red and what needs you, until the name and the stage are left', async ($, on) => {
   const items = [{ ...registeredPlan(UPPER_FOLDER), issues: ['#42'] }]
   const look = await banded($, on, { items, pulls: [PULL], columns: 130 })
 
@@ -168,8 +190,10 @@ test('a detached HEAD does not stop the row', async ($, on) => {
 
 test('a merged item has no row, and the band keeps the facts it had', async ($, on) => {
   const look = await banded($, on, { items: [{ ...HANDED, branch: { ...HANDED.branch, merged: 'abc' } }], pulls: [] })
+  const row = await look()
 
-  expect(await look()).not.toContain('fix the typo')
+  expect(row).not.toContain('fix the typo')
+  expect(row).toBe('● 3 worktrees · 1 review open  /work')
 })
 
 test('the dot stays red when the red part was dropped for lack of room', async ($, on) => {
