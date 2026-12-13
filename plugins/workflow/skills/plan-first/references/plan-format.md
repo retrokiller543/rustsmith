@@ -10,7 +10,8 @@ and prose under `## Deviations` may change.
 Path: `docs/plans/YYYY-MM-DD-slug/plan.md`, with today's date and a 2–4 word kebab-case
 slug, unless the project already keeps plans elsewhere. The `/work` sidebar locates a
 plan through its `**Branch:**` line and tracks progress through the `- [ ]` / `- [x]`
-task lines, so keep those two exactly as shown.
+task lines, so keep those two exactly as shown. A path, glob, command or
+identifier goes in backticks, since `*.log` in plain text is read as Markdown.
 
 ```markdown
 # <Title>
