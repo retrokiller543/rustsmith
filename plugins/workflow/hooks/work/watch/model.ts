@@ -46,9 +46,12 @@ export type Activity = {
 /** One CI check of the head commit. */
 export type Check = { name: string; state: CiState }
 
+/** What the key of every done entry starts with, and no other notice's. */
+export const DONE_PREFIX = 'd:'
+
 /** What tells one done entry from another: its pull request, kind, time, link and summary. */
 export function doneKey(item: DoneItem): string {
-  return `d:${item.number}:${item.kind}:${item.at}:${item.url ?? ''}:${item.summary}`
+  return `${DONE_PREFIX}${item.number}:${item.kind}:${item.at}:${item.url ?? ''}:${item.summary}`
 }
 
 /** The cheap part of a pull request's state, read on every check. What a forge tells only together with the activity is empty here. */
@@ -134,6 +137,8 @@ export type PullView = {
   ci: CiState | null
   /** The unresolved review threads a bot started, by the last read of the activity; null before the first one. */
   openBotThreads: number | null
+  /** The last conflict state the forge gave; null when it never said. */
+  isConflicted: boolean | null
   unhandled: number
   problem: string | null
 }

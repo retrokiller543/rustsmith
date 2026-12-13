@@ -42,10 +42,10 @@ export function lookAt(target: string): fs.Stats | null {
 
 /** The part of the engine that `items/git.ts` and `items/guard.ts` use, on node, with the engine's semantics as its type declarations give them: the mod's store holds `stored`, and an old git is one before 2.36, which does not know `-z` for a listing of worktrees. */
 export function engine({ stored = {}, isOld = false }: { stored?: Record<string, unknown>; isOld?: boolean } = {}): EngineInterface {
-  const run = async (argv: readonly string[], init?: { cwd?: string; env?: Record<string, string> }) => {
+  const run = async (argv: readonly string[], init?: { cwd?: string; env?: Record<string, string>; stdin?: string }) => {
     if (isOld && argv[1] === 'worktree' && argv.includes('-z')) return { exitCode: 129, stdout: '', stderr: "error: unknown switch `z'", isStdoutTruncated: false, isStderrTruncated: false }
 
-    const result = spawnSync(argv[0] ?? '', argv.slice(1), { cwd: init?.cwd, encoding: 'utf8', env: { ...ENV, ...init?.env } })
+    const result = spawnSync(argv[0] ?? '', argv.slice(1), { cwd: init?.cwd, encoding: 'utf8', env: { ...ENV, ...init?.env }, input: init?.stdin })
 
     return { exitCode: result.status ?? 127, stdout: result.stdout ?? '', stderr: result.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false }
   }

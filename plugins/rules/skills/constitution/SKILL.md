@@ -1,6 +1,6 @@
 ---
 name: constitution
-description: The general rules for every project in any language (GENERAL-#) - correctness and errors, security, dependencies, code shape, testing and compatibility - plus the enforcement tags ([review], [review: <plugin>:<agent>], [manual]) and the P# project rules in AGENTS.md that every constitution uses. Load before writing, changing or reviewing code, and whenever a GENERAL- or P# rule ID or an enforcement tag comes up.
+description: 'Use before writing, changing or reviewing code in any project, and whenever a GENERAL- or P# rule ID or an enforcement tag comes up. Holds the general rules for every project in any language (GENERAL-#) - correctness and errors, security, dependencies, code shape, testing and compatibility - plus the enforcement tags ([review], [review: <plugin>:<agent>], [manual]) and the P# project rules in AGENTS.md that every constitution uses.'
 ---
 
 # General constitution

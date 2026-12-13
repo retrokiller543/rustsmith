@@ -24,12 +24,6 @@ export function reviewsKey(repo: string): string {
   return `workflow:plan-reviews:${repo}`
 }
 
-function readAnswer(raw: unknown): PlanAnswer | null {
-  const { isApproved, text, at } = fieldsOf(raw)
-
-  return typeof isApproved === 'boolean' && typeof text === 'string' && typeof at === 'string' ? { isApproved, text, at } : null
-}
-
 function readReview(raw: unknown): PlanReview | null {
   const { slug, digest, text, stacks, answer, isWithdrawn } = fieldsOf(raw)
   const read = Array.isArray(stacks) ? stacks.map(readStack) : [null]
@@ -101,10 +95,27 @@ async function withdraw($: EngineInterface, repo: string, review: PlanReview) {
   await changeReviews($, repo, held => held.map(one => (isAbout(one, review) ? { ...one, isWithdrawn: true } : one)))
 }
 
-/** Keeps the person's answer to the draft they were shown and takes it off the tab. Only Approve, picked or written as the whole note, approves. Rejects when that draft was withdrawn or shown again in between. */
-export async function answerReview($: EngineInterface, plan: ReadyPlan, { choice, note, text, at }: TabAnswer) {
+/** Forgets every draft shown of a plan, with the text the person approved, as its entry ends. */
+export async function dropReviews($: EngineInterface, repo: string, slug: string) {
+  await changeReviews($, repo, held => held.filter(one => one.slug !== slug))
+}
+
+/** What the person answered on the tab, as it is kept: only Approve, picked or written as the whole note, approves. */
+export function answerOf({ choice, note, text, at }: TabAnswer): PlanAnswer {
+  return { isApproved: (choice ?? note).trim().toLowerCase() === APPROVE, text, at }
+}
+
+/** An answer as the store holds it, or null. */
+export function readAnswer(raw: unknown): PlanAnswer | null {
+  const { isApproved, text, at } = fieldsOf(raw)
+
+  return typeof isApproved === 'boolean' && typeof text === 'string' && typeof at === 'string' ? { isApproved, text, at } : null
+}
+
+/** Keeps the person's answer to the draft they were shown and takes it off the tab. Rejects when that draft was withdrawn or shown again in between. */
+export async function answerReview($: EngineInterface, plan: ReadyPlan, given: TabAnswer) {
   const { repo, slug } = plan
-  const answer = { isApproved: (choice ?? note).trim().toLowerCase() === APPROVE, text, at }
+  const answer = answerOf(given)
 
   await changeReviews($, repo, held => {
     const latest = latestOf(held, slug)

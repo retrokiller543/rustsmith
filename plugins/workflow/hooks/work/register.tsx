@@ -203,6 +203,6 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey || !isBandWanted()) return next(e)
 
-    return drawBand($.ui.resolve(e))
+    return drawBand($.ui.resolve(e), e.props.bodyColumns)
   })
 }

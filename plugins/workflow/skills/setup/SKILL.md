@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when the person wants the workflow set up or configured for this project ("set up the workflow for this project", "configure the checks", "what should run before a commit", "make implementers run the tests before they commit"). Reads the project, asks only about what it cannot tell, and writes the optional .claude/workflow.toml through the write_config tool. The workflow works without that file.
+description: 'Use when the person wants the workflow set up or configured for this project ("set up the workflow for this project", "configure the checks", "what should run before a commit", "make implementers run the tests before they commit"). Reads the project, asks only about what it cannot tell, and writes the optional .claude/workflow.toml through the write_config tool. The workflow works without that file.'
 ---
 
 # Set up the workflow

@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { SeenNotices } from '../../../types'
 import { fieldsOf } from '../decisions'
+import { DONE_PREFIX } from '../watch/model'
 import { NewerVersionError } from '../watch/version'
 import { markAnswered } from './collect'
 
@@ -38,13 +39,14 @@ export async function markSeen($: EngineInterface, key: string) {
   await update($, seen, held => withKeys(held, keys => (keys.includes(key) ? keys : [...keys, key])))
 }
 
-/** Forgets the notices that are no longer listed, so the store holds only what could still show. Rejects with a `NewerVersionError`, changing nothing, when the stored list is of a version this one does not know. */
+/** Forgets the notices of the watch that it no longer lists, so the store holds only what could still show. The watch does not know of a handoff, so one that was seen stays seen. Rejects with a `NewerVersionError`, changing nothing, when the stored list is of a version this one does not know. */
 export async function pruneSeen($: EngineInterface, listed: readonly string[]) {
   const current = keysOf(await read($, seen))
+  const isKept = (key: string) => !key.startsWith(DONE_PREFIX) || listed.includes(key)
 
   if (current === null) throw new NewerVersionError('The list of notices you marked as seen is')
 
-  if (current.every(key => listed.includes(key))) return
+  if (current.every(isKept)) return
 
-  await update($, seen, held => withKeys(held, keys => keys.filter(key => listed.includes(key))))
+  await update($, seen, held => withKeys(held, keys => keys.filter(isKept)))
 }

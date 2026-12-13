@@ -1,6 +1,6 @@
 ---
 name: git
-description: Git conventions for personal projects - protected branches, which base to branch from and open a pull request into, branch names from a Conventional Commits type, scope and issue number, Conventional Commits messages, pull request titles and the issue-closing line, the commit identity, and safe staging. Use when creating a branch, writing a commit message or pull request title, committing or pushing, or checking whether work may happen on the current branch. A repository's own CLAUDE.md, AGENTS.md or CONTRIBUTING.md overrides any of it.
+description: 'Use when creating a branch, writing a commit message or pull request title, committing or pushing, or checking whether work may happen on the current branch. Git conventions for personal projects: protected branches, which base to branch from and open a pull request into, branch names from a Conventional Commits type, scope and issue number, Conventional Commits messages, pull request titles and the issue-closing line, the commit identity, and safe staging. A repository''s own CLAUDE.md, AGENTS.md or CONTRIBUTING.md overrides any of it.'
 ---
 
 # Git conventions

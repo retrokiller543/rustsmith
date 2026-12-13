@@ -1,6 +1,6 @@
 ---
 name: grant
-description: Record and check scoped approvals ("you may reply on the PRs you watch this session", "push this branch whenever you need to") so matching forge commands run without asking again. Use when the user grants standing permission for comments, commits, pushes, pull requests or issues, asks what is granted, or before asking approval for a forge write.
+description: 'Use when the user grants standing permission for comments, commits, pushes, pull requests or issues ("you may reply on the PRs you watch this session", "push this branch whenever you need to"), asks what is granted, or before the agent asks approval for a forge write. Records and checks scoped approvals so matching forge commands run without asking again.'
 ---
 
 # Grants

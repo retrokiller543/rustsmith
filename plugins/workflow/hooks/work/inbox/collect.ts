@@ -5,7 +5,8 @@ import { sameAsBefore, similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
 import { isDecided } from '../findings/model'
 import { findingText, isOpenGate, isSettled, sameFinding } from '../gate/model'
-import type { ReadyPlan } from '../items/model'
+import type { Consent, ReadyPlan } from '../items/model'
+import { itemId, itemName } from '../items/model'
 import { oneLine, plain } from '../one-line'
 import { splitQuestion } from '../plan'
 import type { ReviewResult } from '../records'
@@ -13,8 +14,8 @@ import type { Checkout } from '../state'
 import { board } from '../state'
 import { doneKey } from '../watch/model'
 
-/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, a gate that closed blocked, or something the lead did under a grant. */
-export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'blocked' | 'done'
+/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, work to give up or take over, a gate that closed blocked, work handed over for review, or something the lead did under a grant. */
+export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'consent' | 'blocked' | 'handoff' | 'done'
 
 /** What one decision is about: its key, the rule or row id, the file or finding, and the question asked. */
 export type Subject = { key: string; id: string; subject: string; question: string }
@@ -43,9 +44,11 @@ export type InboxItem = {
   settles: Settles | null
   /** The finished plan this item's answer approves or sends back. */
   approves?: ReadyPlan
+  /** The question about giving up or taking over work that this item's answer allows or refuses. */
+  consents?: Consent
 }
 
-const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'approval', 'decision', 'manual', 'plan', 'blocked', 'done']
+const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'consent', 'approval', 'decision', 'manual', 'plan', 'blocked', 'handoff', 'done']
 const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   question: [],
   manual: ['fix it', 'ignore'],
@@ -53,7 +56,9 @@ const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   plan: [],
   approval: ['approve', 'skip'],
   ready: ['Approve', 'Changes needed'],
+  consent: ['Approve', 'Leave it as it is'],
   blocked: [],
+  handoff: [],
   done: [],
 }
 
@@ -251,6 +256,39 @@ function readyItems(): InboxItem[] {
   }))
 }
 
+/** This session's questions about giving up or taking over work. */
+function consentItems(): InboxItem[] {
+  return [...board.consents.values()].flat().map(consent => ({
+    key: `c:${consent.repo}:${consent.kind}:${consent.id}:${consent.askedAt}`,
+    kind: 'consent',
+    branch: null,
+    title: consent.title,
+    detail: consent.detail,
+    shorthands: [...SHORTHANDS.consent],
+    prompt: consent.title,
+    question: null,
+    settles: null,
+    consents: consent,
+  }))
+}
+
+/** The summary of each work item this session handed over, until the person saw it; handing it over again is a new notice. */
+function handoffItems(): InboxItem[] {
+  const handed = board.items.filter(entry => entry.isMine && entry.item.handedOffAt !== null && entry.item.handoff !== undefined)
+
+  return handed.map(({ item }) => ({
+    key: `h:${itemId(item)}:${item.handedOffAt}`,
+    kind: 'handoff',
+    branch: null,
+    title: plain(`Ready for your review: ${itemName(item)}`),
+    detail: item.handoff ?? '',
+    shorthands: [...SHORTHANDS.handoff],
+    prompt: `Handed over ${itemName(item)}`,
+    question: null,
+    settles: null,
+  }))
+}
+
 /** Everything that waits on the person, agents' questions first. */
 export function collectInbox(book: QuestionBook): InboxItem[] {
   const asked: InboxItem[] = book.open.map(question => ({
@@ -264,7 +302,7 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     question: { id: question.id, worktree: question.worktree },
     settles: null,
   }))
-  const items = [...asked, ...readyItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...doneItems()].filter(item => !answered.has(item.key))
+  const items = [...asked, ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
 
   return items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }

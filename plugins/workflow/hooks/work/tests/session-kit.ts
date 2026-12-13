@@ -18,12 +18,13 @@ export async function openSidebar($: TestEngine) {
   return $.ui.mount(PANE)
 }
 
-export function mountBand($: TestEngine) {
+/** Mounts the band in a terminal `columns` wide. */
+export function mountBand($: TestEngine, columns = 120) {
   return $.ui.mount({
     plugin: 'workflow',
     component: 'AbovePrompt',
     surface: 'terminal',
-    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 120, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: columns,scroll: { offset: 0, bodyRows: 3 }, view: {} },
   })
 }
 

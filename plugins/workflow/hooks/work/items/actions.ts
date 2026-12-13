@@ -12,17 +12,18 @@ import { NO_DEFAULT } from '../ship/refusals'
 import { draftPath } from '../tasks/plan-path'
 import { knownCheckout } from '../tasks/target'
 import { branchesOf, claimProblem, isBuilt, planTitle, stacksProblem, startProblem, withWorktree } from './checks'
+import { dropConsents, endAsked } from './consent'
 import { addWorktree, commitPlan, mainWorktreeOf } from './git'
 import type { ActItem, PlanItem, Stack, WorkItem } from './model'
+import { cleanup, handoff } from './finish'
+import { giveUp, itemNamed, ownItem, takeOver } from './handover'
 import { itemId } from './model'
 import { copiesOf } from './progress'
-import { changeItem, endItem, itemsIn, planOf, requireReadable } from './registry'
+import { changeItem, itemsIn, planOf, requireReadable } from './registry'
 import { approvedText, askReview, reviewOf } from './review'
 import { parseStacks } from './stacks'
+import type { Named, Place } from './tool'
 import { readWorkInput, WorkRefusal, type WorkInput } from './tool'
-
-/** Where a `work` call acts: the base checkout, which is the repository's main worktree and keys the registry, and the session that asks. */
-type Place = { repo: string; session: string }
 
 const LOCAL_REFS = 'refs/heads/'
 
@@ -79,7 +80,7 @@ async function makeRoom($: EngineInterface, repo: string, plan: PlanItem) {
 
   if (found.refusals.length > 0) throw new WorkRefusal(`The plan ${plan.slug} is not dropped, as it may be written: ${found.refusals.join(' ')}`)
 
-  await endItem($, repo, itemId(plan))
+  await endAsked($, repo, itemId(plan))
 }
 
 async function draft($: EngineInterface, { repo, session }: Place, { slug, issues }: WorkInput & { action: 'draft' }): Promise<string> {
@@ -230,7 +231,7 @@ async function recordApproval($: EngineInterface, repo: string, plan: PlanItem):
 async function recordWorktree($: EngineInterface, repo: string, plan: PlanItem, branch: string, worktree: string) {
   const act = (await itemsIn($, repo)).find(item => item.kind === 'act' && item.session === plan.session && item.branch.name === branch)
 
-  if (act !== undefined) await endItem($, repo, itemId(act))
+  if (act !== undefined) await endAsked($, repo, itemId(act))
 
   await changePlan($, repo, plan, held => ({ ...held, stacks: withWorktree(held.stacks, branch, worktree) }))
 }
@@ -262,7 +263,7 @@ async function approve($: EngineInterface, place: Place, named: string | null): 
   const approved = plan.approved === null ? await recordApproval($, place.repo, plan) : plan
   const text = await approvedText($, place.repo, approved)
 
-  if (text === null) throw new WorkRefusal(`The text the person approved for ${slug} is lost, and its draft holds another one. Write exactly that text to ${draft} and call work with action approve again, or start over with action draft, under another slug and with other branch names.`)
+  if (text === null) throw new WorkRefusal(`The text the person approved for ${slug} is lost, and its draft holds another one. Write exactly that text to ${draft} and call work with action approve again, or start over with action draft, under another slug and with other branch names, or end this plan with action give-up, which the person must approve in Needs you.`)
 
   return setUpBottom($, place.repo, approved, text).catch((error: unknown) => {
     throw new WorkRefusal(`${slug} is approved, but its worktree is not set up. Solve this, then call work with action approve again to finish: ${messageOf(error)}`)
@@ -294,6 +295,7 @@ async function addBranch($: EngineInterface, place: Place, { slug, branch }: Wor
   return `${checkedOut(branch, worktree)}, started from ${below?.name ?? stack.base} unless the branch was there already.`
 }
 
+/** Begins small work on a branch in its own worktree. Work this session had on the branch before is over: its handoff, pull request and recorded merge say nothing about the new goal, and neither does a question asked about it. */
 async function start($: EngineInterface, place: Place, { goal, branch, base: named, issues }: WorkInput & { action: 'start' }): Promise<string> {
   const { repo, session } = place
   const defaultBranch = await defaultOf($, repo)
@@ -304,14 +306,28 @@ async function start($: EngineInterface, place: Place, { goal, branch, base: nam
 
   const worktree = await worktreeFor($, repo, branch, await startOf($, repo, base, []))
   const act: ActItem = { kind: 'act', session, goal, issues, base, branch: { name: branch, tasks: [], worktree, pull: null }, handedOffAt: null }
+  let isAgain = false
 
   await changeItem($, repo, itemId(act), (held, items) => {
     refuseIf(claimProblem(items, branch, session, null))
+    isAgain = held !== null
 
-    return held?.kind === 'act' ? { ...act, branch: { ...held.branch, worktree } } : act
+    return act
   })
 
+  if (isAgain) await dropConsents($, repo, itemId(act))
+
   return `${checkedOut(branch, worktree)}, for: ${goal}. Work there and stay in ${repo}.`
+}
+
+/** Takes over the item a call names; a plan only when this session has room for it, as for one of its own. */
+async function takeOverNamed($: EngineInterface, place: Place, named: Named): Promise<string> {
+  const item = await itemNamed($, place, named)
+  const newest = item.kind === 'plan' ? await planOf($, place.repo, place.session) : null
+
+  return takeOver($, place, item, async () => {
+    if (newest !== null) await makeRoom($, place.repo, newest)
+  })
 }
 
 /** Runs one `work` call of the lead and answers what it did; a failure that `refusalOf` reads says why it was refused and what to do next. */
@@ -344,6 +360,14 @@ export async function runWork($: EngineInterface, raw: Record<string, unknown>, 
         return addBranch($, place, input)
       case 'start':
         return start($, place, input)
+      case 'handoff':
+        return handoff($, place, await ownItem($, place, input))
+      case 'cleanup':
+        return cleanup($, place, await ownItem($, place, input))
+      case 'give-up':
+        return giveUp($, place, await ownItem($, place, input))
+      case 'take-over':
+        return takeOverNamed($, place, input)
     }
   })
 }

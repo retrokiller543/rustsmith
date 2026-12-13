@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Freshness, Records, ReviewResult } from '../records'
-import type { CiState, ForgeKind, ForgeStatus, ReviewState, Run } from '../state'
+import type { CiState, Checkout, ForgeKind, ForgeStatus, ReviewState, Run } from '../state'
 import type { PullView } from '../watch/model'
 import { board } from '../state'
 
@@ -162,4 +162,60 @@ export function ageOf(iso: string): string {
   const at = Date.parse(iso)
 
   return Number.isNaN(at) ? '' : age(at)
+}
+
+/** The heading over the work of other sessions, which is shown and not changed. */
+export const OTHER_SESSIONS = 'Other sessions'
+
+function pullRequestRow({ Box, Text }: Elements, path: string) {
+  const pullRequest = board.pullRequests.get(path)
+
+  if (pullRequest === undefined) return <Text dimColor>{'  no pull request'}</Text>
+
+  return (
+    <Box>
+      <Text>{`  #${pullRequest.number} `}</Text>
+      <Text color={REVIEW_TONE[pullRequest.state]}>{pullRequest.state}</Text>
+      {pullRequest.ci !== null && (
+        <>
+          <Text dimColor>{' · '}</Text>
+          <Text color={CI_TONE[pullRequest.ci]}>●</Text>
+          <Text dimColor>{` CI ${pullRequest.ci}`}</Text>
+        </>
+      )}
+      {pullRequest.comments > 0 && <Text dimColor>{` · ${plural(pullRequest.comments, 'comment')}`}</Text>}
+    </Box>
+  )
+}
+
+function reviewRow({ Box, Text }: Elements, checkout: Checkout) {
+  const summary = reviewSummary(checkout.records)
+
+  if (summary === null) return null
+
+  return (
+    <Box>
+      <Text color={summary.tone}>{'  ◆ '}</Text>
+      <Text dimColor>{summary.text}</Text>
+    </Box>
+  )
+}
+
+/** What a checkout shows under its branch: its pull request with state and CI, its review and gate, the counts of changed and unpushed files, its plan, and the runs in it. */
+export function checkoutLines(elements: Elements, checkout: Checkout) {
+  const { Box, Text } = elements
+  const details = [
+    checkout.changed > 0 ? `${checkout.changed} changed` : null,
+    checkout.unpushed > 0 ? `${checkout.unpushed} unpushed` : null,
+    checkout.plan === null ? null : `plan ${checkout.plan.done}/${checkout.plan.total}`,
+  ].filter(part => part !== null)
+
+  return (
+    <Box flexDirection="column">
+      {pullRequestRow(elements, checkout.path)}
+      {reviewRow(elements, checkout)}
+      {details.length > 0 && <Text dimColor>{`  ${details.join(' · ')}`}</Text>}
+      {runsIn(checkout.path).map(run => runRow(elements, run))}
+    </Box>
+  )
 }

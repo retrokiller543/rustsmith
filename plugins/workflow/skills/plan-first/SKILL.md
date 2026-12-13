@@ -1,6 +1,6 @@
 ---
 name: plan-first
-description: Use when the person wants a change to code that needs thinking through first ("work on #42", "I have an idea for X", "build the CSV export", "carry on with the plan", "plan this"), from an issue (#42, owner/repo#42, an issue URL) or a description, and for resuming a plan. The default flow from idea to cleanup - reads the issue, the code and the rules, writes a plan and gets the person to approve it in Needs you, builds it in dependency waves through workflow:orchestrate, passes workflow:review-gate, opens the pull requests, watches them until merged, then cleans up. A change that fits one pull request with nothing to design, or "just do it", is workflow:act-first.
+description: 'Use when the person wants a change to code that needs thinking through before it is built ("work on #42", "I have an idea for X", "build the CSV export", "carry on with the plan", "plan this"), from an issue (#42, owner/repo#42, an issue URL) or a description, or wants to resume a plan. The default flow from idea to merge: reads the issue, the code and the rules, writes a plan and gets it approved in Needs you, builds it in dependency waves through workflow:orchestrate, passes workflow:review-gate, opens the pull requests, watches them until green, hands them to the person to review and merge, then cleans up. A change that fits one pull request with nothing to design, or "just do it", is workflow:act-first.'
 argument-hint: "<issue | description | plan path>"
 ---
 
@@ -153,6 +153,43 @@ asks the person itself: put nothing about it in Needs you.
 
 ## Green, review and cleanup
 
-After the pull request is open, start `workflow:watch-pr` on it, without asking, and keep it
+After each pull request is open, start `workflow:watch-pr` on it, without asking, and keep it
 running until it is merged. The whole stack is watched, and the change is done when every
 pull request is merged.
+
+**Green.** Handle every event as `workflow:watch-pr` says until each pull request is open, its CI
+is green (or there is none) and no bot thread is open. Do not hand over earlier.
+
+**Hand off.**
+
+- **With the mod:** call `work` with `action: handoff` and the plan's `slug`. It reads every pull request from the forge
+  and refuses, naming each branch that is not green or whose worktree is not at the pull request's
+  head. Fix what it names and call it again. It answers with a summary per branch (pull request,
+  what it holds, findings the gate deferred) and puts it in Needs you; give the person that summary
+  and say where it is. Keep watching.
+- **Without it:** say the same in your reply: each pull request with its link, what it holds, the
+  deferred findings.
+
+**Review.** The person comments on the pull requests. Fix and answer as `workflow:watch-pr` says:
+fixes and replies wait for their yes unless a grant covers them, and what a stranger asks for always
+waits. A pull request that turns red again after the handoff is back at green: fix it before asking
+again. You never merge: the person does.
+
+**Cleanup.** Once every pull request is merged:
+
+- **With the mod:** call `work` with `action: cleanup` and the plan's `slug`. It removes each
+  branch's worktree, local branch and records, then the draft, the approved text and the entry. A
+  branch stays, and is listed with the reason, when its worktree is dirty (untracked files count;
+  ignored files go with the worktree), locked, has another branch checked out or another worktree
+  inside it, when this session or an agent or reviewer is working in it, when the branch is
+  protected, or when it holds a local commit that is in none of the plan's merged pull requests. The
+  entry stays too; solve each reason without forcing anything, and call `cleanup` again. In a GitHub
+  stack, GitHub rebases the pull requests above a merged one: such a branch goes too, as long as
+  all its commits are in the merged pull requests, and the answer names the local commit it had.
+- **Without it:** the manual steps in `workflow:watch-pr` ("When it ends"), for each merged branch.
+
+**Give up or take over.** `action: give-up` ends the entry of a plan that will not be finished, or
+whose approved text is lost. It deletes nothing: the worktrees, branches and pull requests stay for
+the person. `action: take-over` makes the plan of a session that is gone this session's; it is
+refused while that session may still run. Each puts a question in Needs you first: tell the person,
+and call it again once they approved it there. Pass the plan's `slug` with both.

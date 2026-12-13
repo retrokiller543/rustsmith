@@ -15,7 +15,7 @@ export async function registerWorkTool($: EngineInterface) {
   await $.tool.register({
     name: WORK_TOOL,
     description:
-      'Register what this session works on and get the worktree to do it in. A plan: draft, write it, ready, the person approves it in Needs you, approve; then branch for each later branch. Small work without a plan: start. The mod makes every worktree beside the project and commits the approved plan, while you stay in the base checkout. Only the person can approve a plan, and an approved one is frozen except for ticks and ## Deviations.',
+      'Register what this session works on and get the worktree to do it in. A plan: draft, write it, ready, the person approves it in Needs you, approve; then branch for each later branch. Small work without a plan: start. Both end alike: handoff once every pull request is green, cleanup once every one is merged; give-up and take-over need the person, who is asked in Needs you. The mod makes every worktree beside the project and commits the approved plan, while you stay in the base checkout. Only the person can approve a plan, and an approved one is frozen except for ticks and ## Deviations.',
     inputSchema: WORK_SCHEMA,
   })
 }

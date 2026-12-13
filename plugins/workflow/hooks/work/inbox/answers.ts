@@ -5,6 +5,7 @@ import type { Draft } from '../../../types'
 import type { AnswerHome, Decision } from '../decisions'
 import { messageOf } from '../errors'
 import { findingKey, keepGateAnswers, recordDecisions } from '../decisions'
+import { answerConsent } from '../items/consent'
 import { answerReview } from '../items/review'
 import type { InboxItem, Settles } from './collect'
 import { markAnswered } from './collect'
@@ -146,7 +147,7 @@ async function recordWorktree($: EngineInterface, home: AnswerHome, answered: re
   return notRemembered === null ? problems : [...problems, notRemembered]
 }
 
-/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree, and the answer to a finished plan; tells the person what could not be kept. */
+/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree, and the answer to a finished plan or to a question about giving up or taking over work; tells the person what could not be kept. */
 export async function settle($: EngineInterface, pairs: readonly Answered[]) {
   const at = new Date(await $.clock.now()).toISOString()
   const problems: string[] = []
@@ -166,6 +167,13 @@ export async function settle($: EngineInterface, pairs: readonly Answered[]) {
 
       await answerReview($, item.approves, { choice, note, text: answer, at }).catch((error: unknown) => {
         problems.push(`The plan ${slug} stays unanswered: ${messageOf(error)}`)
+      })
+      continue
+    }
+
+    if (item.consents !== undefined) {
+      await answerConsent($, item.consents, { choice, note, text: answer, at }).catch((error: unknown) => {
+        problems.push(`"${item.title}" stays unanswered: ${messageOf(error)}`)
       })
       continue
     }

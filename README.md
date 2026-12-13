@@ -113,8 +113,54 @@ it pushes and opens one).
 ![From an idea or issue to a merged PR stack: plan, build, ship, green, review, merged](docs/workflow/flow.svg)
 
 This is the flow the plugin is built around ([PDF](docs/workflow/flow.pdf)). Planning, waves of
-implementers, their commits, the review gate and `open_pr` work today. The stage tool, the green
-and review stages and cleanup are tracked in #42.
+implementers, their commits, the review gate, `open_pr`, the green and review stages, the handoff and
+cleanup all work today.
+
+The mod tracks each plan and each small work the lead registers through `mcp__workflow__work`, and
+reads its stage from the plan's ticks, the review gate, git and the forge; nobody sets it. A branch
+is at:
+
+| Stage | When |
+|---|---|
+| Plan | its plan is not approved yet |
+| Build | approved, and its tasks are not all ticked (small work: its gate has not passed) |
+| Ship | built, with no open pull request, or one closed without merging |
+| Green | its pull request is open and not handed off yet, or it was and is red again: CI is running or failed, a bot thread is open, it is a draft or it conflicts |
+| Review | its pull request is green and was handed off |
+| Merged | its pull request is merged |
+
+No CI, and what the forge does not say (threads nobody read, a conflict it does not report), count
+as green. A plan or a stack is at the earliest stage of its branches. A branch handed off that turns
+red again goes back to Green.
+
+The lead keeps watching each pull request (`workflow:watch-pr`) until it is green, then:
+
+- **Handoff** (`action: handoff`): the mod reads every pull request from the forge and refuses,
+  naming each branch that is not green, or whose worktree is not at the pull request's head. Otherwise
+  it keeps a summary with the item (pull request, what it holds, the findings the gate deferred) and
+  shows it in **Needs you**. You review and merge; the lead never merges.
+- **Cleanup** (`action: cleanup`): once every pull request is merged, the mod removes each branch's
+  worktree, local branch and records, then the plan's draft and approved text, and ends the entry.
+  Nothing is forced. A branch stays, and the call lists why, when it is protected, when its
+  worktree is dirty (an untracked file counts), locked, or has another branch checked out or another
+  worktree inside it, when this session is in it or an agent or reviewer works in it, or when it
+  holds a local commit that is in none of the merged pull requests of the plan or work. The entry
+  stays too, so the call can be made again. Ignored files in a worktree go with it. Cleanup cannot
+  see another session working in a worktree, nor a program that has files open there. On GitHub,
+  merging part of a stack makes GitHub rebase the pull requests above. Such a branch goes too, as long
+  as all its commits are in the merged pull requests: cleanup fetches those and compares each change,
+  spaces included, and the time it was authored, which a rebase keeps. A local merge commit always
+  keeps its branch, and so does a merged pull request that only has the branch's name and not its last
+  commit, since it may be older work. The answer names the local commit of a branch that went this
+  way; `git branch <name> <commit>` brings it back.
+- **Give up** (`action: give-up`): ends the entry of work that will not be finished, and frees the
+  session for another plan. It deletes nothing; the worktrees, branches and pull requests stay.
+- **Take over** (`action: take-over`): makes the work of a session that no longer runs this
+  session's, nothing on disk changing. It is refused while the other session may still run.
+
+Give up and take over put a question in **Needs you** first, and go ahead only after you approved it
+there; the lead calls them again then. Without the mod, the skills do the same by hand: a summary in
+the reply, and the manual cleanup in `workflow:watch-pr`.
 
 Implementer subagents come in three tiers. `workflow:orchestrate` picks the lowest tier that can
 build a brief without guessing:
@@ -172,7 +218,7 @@ that has focus.
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
 | **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, a gate that closed blocked, and what `workflow:watch-pr` did under one of your grants (a notice with a Seen button). The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
-| **Work** | branch, uncommitted and unpushed counts, plan progress, your pull request with its state, comments and CI, a one-line review and gate summary, and the implementer subagents running in it |
+| **Work** | first each pull request being watched. Then the work registered through `work`: each plan with its stage, its stacks with their base, and each branch in order with its stage (`held` and the reasons when its pull request is open but not green), and under a branch with a worktree its pull request with state, comments and CI, a one-line review and gate summary, the uncommitted and unpushed counts, plan progress and the implementer subagents running in it; small work with its goal and its one branch the same way; what other sessions registered, dimmed, under their own heading. Last the other checkouts of the repository, with the same lines, and implementers that belong to no worktree |
 | **Review** | the last `workflow:review` (verdict, every `fail`, `manual` and `not checked` rule or tool line as a one-line brief with its file and line, unfolded by a click to the full text, passes counted, tools that failed to run) and the gate's undecided or unresolved rows |
 | **Tasks** | each plan this session registered, with how many of its tasks are complete, its branches in stack order and their tasks; then the plans of worktrees that are not registered, and the plans of other sessions, dimmed. A task is not started, working, work complete (ticked), reviewing, fixing or complete, and it is complete only once the review gate of its branch passed or its pull request merged. A row also shows the implementer's tier, what it waits on and the latest tool of a running agent. The Review line counts the branches whose gate passed. |
 
@@ -327,17 +373,24 @@ is reported then.
 
 The sidebar shows each watched pull request with its CI state and unread events; the band shows
 `watching #N` for one, or counts (`watching 5 PRs 1 CI failed 2 new`) for several, plus how many
-items wait for your approval and why a pull request cannot be read. Fixes stay uncommitted and
-replies stay drafts until you approve them; while a fix waits, one that a grant covers is committed
-with its own files only, or waits too when the two overlap. Once a pull request is merged, the skill
-removes its worktree and local branch, but only when the worktree is a linked one, is clean, and its
-head is the merged commit, and stops watching that pull request alone. Deleting the request file
-stops the watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
+items wait for your approval and why a pull request cannot be read. Without a grant, fixes stay
+uncommitted and replies stay drafts until you approve them; while a fix waits, one that a grant covers
+is committed with its own files only, or waits too when the two overlap. Once a pull request is
+merged, the skill stops watching it. A branch of registered work is removed by `cleanup` when all its
+pull requests are merged; any other branch is removed by the skill, but only when its worktree is a
+linked one, is clean, and its head is the merged commit. Deleting the request file stops the watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
 
 Tests run with `claude plugin test plugins/workflow`. They cannot reach git or the disk, so a second
 check runs the git steps against real repositories and reads this repository's own plans; run it from
 the repository root with
-`bun test --no-install ./plugins/workflow/checks/real-git.ts ./plugins/workflow/checks/real-freeze.ts ./plugins/workflow/checks/real-commit.ts`.
+`bun test --no-install ./plugins/workflow/checks/real-git.ts ./plugins/workflow/checks/real-freeze.ts ./plugins/workflow/checks/real-commit.ts ./plugins/workflow/checks/real-removal.ts`.
+`plugins/workflow/evals/` holds plain prompts a person would type, each with the skill it should load (or
+none). They load `workflow`, `forge` and `rules` together, since `workflow` depends on the other two,
+so run them from the repository root with
+`claude plugin eval plugins --eval-dir workflow/evals --ablation none --no-publish --output-dir <folder outside the repository>`
+(about $2 for one run of each case). A case passes when the skill was called, or, for the prompts that
+should load none, when no skill was.
+
 To type-check, load the plugin once with `claude --plugin-dir plugins/workflow` so the engine lays its
 types into `.claude-plugin/types/` (ignored by git), then run `tsc -p plugins/workflow`.
 

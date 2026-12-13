@@ -17,7 +17,9 @@ const SECTION_OF: Record<InboxKind, Section> = {
   decision: 'decisions',
   approval: 'decisions',
   ready: 'decisions',
+  consent: 'decisions',
   blocked: 'notifications',
+  handoff: 'notifications',
   done: 'notifications',
 }
 

@@ -112,6 +112,18 @@ for (const [age, stored] of [['this version', (keys: string[]) => ({ version: 1,
   })
 }
 
+test('a handoff that was seen stays seen while a watch, which does not list it, forgets its own old notices', async ($, on) => {
+  const key = 'h:plan:2026-12-12-export:2026-12-12T10:00:00.000Z'
+
+  fakeHost(on, host([]))
+
+  const store = seenBefore(on, { version: 1, keys: [key, 'd:gone'] })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+  expect(store.kept).toEqual({ version: 1, keys: [key] })
+})
+
 test('a list of seen notices of a newer version is left as it is, and the band says to update', async ($, on) => {
   fakeHost(on, host([{ ...REPLY, at: 'newer' }]))
 

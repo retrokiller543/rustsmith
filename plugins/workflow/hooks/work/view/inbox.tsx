@@ -33,7 +33,9 @@ const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   manual: { mark: '◆', tone: 'warning', name: 'manual review' },
   plan: { mark: '?', tone: 'warning', name: 'plan question' },
   ready: { mark: '▣', tone: 'warning', name: 'plan approval' },
+  consent: { mark: '▣', tone: 'warning', name: 'your consent' },
   blocked: { mark: '!', tone: 'error', name: 'blocked gate' },
+  handoff: { mark: '✓', tone: 'success', name: 'handed over' },
   done: { mark: '✓', tone: 'success', name: 'done under your grant' },
 }
 
@@ -94,7 +96,7 @@ function placeholderFor(draft: Draft | undefined): string {
 function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
   const { Box, Text, Button, Input } = elements
   const { item, id, draft } = shown
-  const isNotice = item.kind === 'done'
+  const isNotice = item.kind === 'done' || item.kind === 'handoff'
   const answer = draft === undefined ? undefined : draftText(draft)
   const look = LABEL[item.kind]
   const heading = [look.name, item.branch].filter(part => part !== null).join(' · ')

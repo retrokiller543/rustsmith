@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: How to drive implementer subagents, whatever the work came from - where the project's rules come from, how to ask the user, choosing among workflow:junior-implementer (Haiku, fully specified small tasks), workflow:implementer (Sonnet, default, near-complete briefs) and workflow:senior-implementer (Opus, open-ended or risky work), writing the brief, running work in dependency waves, judging reports and verifying the result yourself. Loaded by workflow:plan-first and workflow:act-first; use it directly only when asked to delegate a piece of code work or to pick an implementer. To build a change, start from one of those two flows instead.
+description: 'Use when the person asks to hand a piece of code work to subagents or to pick the implementer for it ("have a subagent do this", "which model should build this", "delegate the renames"); workflow:plan-first and workflow:act-first load it too. How to drive implementer subagents, whatever the work came from: where the project''s rules come from, how to ask the user, choosing among workflow:junior-implementer (Haiku, fully specified small tasks), workflow:implementer (Sonnet, default, near-complete briefs) and workflow:senior-implementer (Opus, open-ended or risky work), writing the brief, running work in dependency waves, judging reports and verifying the result yourself. To build a change, start from plan-first or act-first instead.'
 argument-hint: "[work to delegate | plan path + task ID]"
 ---
 

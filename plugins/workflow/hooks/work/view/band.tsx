@@ -1,6 +1,11 @@
+import { itemStage } from '../items/facts'
 import type { PullView } from '../watch/model'
 import { board, checkoutsByRepo } from '../state'
 import { type Elements, type Tone, activeRuns, plural, pullParts, reviewSummary, watchTone } from './shared'
+
+const SEPARATOR = ' · '
+const BAND_MARK = 2
+const BAND_TAIL = '  /work'.length
 
 /** The watch in a few words for the band: the pull request itself when there is one, counts when there are several. */
 function watchSummary(): string[] {
@@ -58,7 +63,23 @@ function reviewCounts(): string[] {
   return [failing > 0 ? `${failing} review failing` : null, open > 0 ? `${open} review open` : null].filter(part => part !== null)
 }
 
-export function drawBand({ Box, Text }: Elements) {
+/** The stage of the newest work this session registered, in a few characters; null without any. */
+function newestStage(): string | null {
+  const newest = board.items.filter(entry => entry.isMine).at(-1)
+
+  return newest === undefined ? null : `at ${itemStage(newest)}`
+}
+
+/** The parts of the band that fit `columns`: all of them, or without the stage when the line would be wider; the stage stays when it is all there is. */
+function fitted(parts: readonly string[], columns: number): string[] {
+  const stage = newestStage()
+  const all = stage === null ? parts : [...parts, stage]
+  const width = BAND_MARK + all.join(SEPARATOR).length + BAND_TAIL
+
+  return width > columns && parts.length > 0 ? [...parts] : [...all]
+}
+
+export function drawBand({ Box, Text }: Elements, columns = Infinity) {
   const open = [...board.pullRequests.values()].filter(pr => pr.state === 'open' || pr.state === 'draft').length
   const active = activeRuns()
   const repos = checkoutsByRepo().size
@@ -74,7 +95,7 @@ export function drawBand({ Box, Text }: Elements) {
   return (
     <Box>
       <Text color={bandTone()}>● </Text>
-      <Text>{parts.join(' · ')}</Text>
+      <Text>{fitted(parts, columns).join(SEPARATOR)}</Text>
       <Text dimColor>{'  /work'}</Text>
     </Box>
   )
@@ -83,5 +104,5 @@ export function drawBand({ Box, Text }: Elements) {
 export function isBandWanted(): boolean {
   const hasReview = reviewTones().length > 0
 
-  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null || hasReview
+  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null || hasReview || newestStage() !== null
 }

@@ -18,13 +18,13 @@ export class CliError extends Error {
 /** A pull request together with the branch it was opened from. */
 export type BranchPullRequest = { branch: string; pullRequest: PullRequest }
 
-/** A command's output; rejects with a CliError carrying its first stderr line when it fails or prints too much, and the error's own message when it cannot start or is stopped at its timeout, `timeoutMs` (20 seconds unless given). */
-export async function runChecked($: EngineInterface, argv: readonly string[], cwd?: string, timeoutMs = TIMEOUT_MS): Promise<string> {
+/** A command's output, with `stdin` as its input when that is given; rejects with a CliError carrying its first stderr line when it fails or prints too much, and the error's own message when it cannot start or is stopped at its timeout, `timeoutMs` (20 seconds unless given). */
+export async function runChecked($: EngineInterface, argv: readonly string[], cwd?: string, timeoutMs = TIMEOUT_MS, stdin?: string): Promise<string> {
   const command = argv.slice(0, 2).join(' ')
   let result
 
   try {
-    result = await $.process.run(argv, { cwd, timeoutMs })
+    result = await $.process.run(argv, { cwd, timeoutMs, ...(stdin === undefined ? {} : { stdin }) })
   } catch (error) {
     throw new CliError(command, messageOf(error))
   }

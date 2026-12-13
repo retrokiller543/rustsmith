@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-pr-watcher
+**Branch:** feat/workflow/42-work-stages
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -550,14 +550,14 @@ test file that proves it.
     wake text names the failing checks and tells bots from people; `open_pr`'s answer and the skill
     say to start watching the pull request without asking; tests: conflict → one event, not one per poll; base
     moved → one event; done when: `watch` passes
-- [ ] **T9 — Stages, handoff and cleanup** (GENERAL-1, GENERAL-2, GENERAL-4) — depends on: T5, T8;
+- [x] **T9 — Stages, handoff and cleanup** (GENERAL-1, GENERAL-2, GENERAL-4) — depends on: T5, T8;
   done when: one test walks a plan of two branches from Plan to Merged and cleanup
-  - [ ] **T9.1 — Derive the stage** — tier: standard; files: new `items/stages.ts`,
+  - [x] **T9.1 — Derive the stage** — tier: standard; files: new `items/stages.ts`,
     `tests/items-stages.test.ts`; adds: `Stage = 'plan' | 'build' | 'ship' | 'green' | 'review' |
     'merged'`, `BranchFacts`, `branchStage(facts: BranchFacts): Stage`, `planStage(stages: readonly
     Stage[]): Stage` (the earliest); tests: one per stage; no CI and no open bot thread → counts as
     green; PR closed without merging → back to ship; done when: `items-stages` passes
-  - [ ] **T9.2 — Handoff and cleanup** — tier: senior (it deletes worktrees and branches); depends
+  - [x] **T9.2 — Handoff and cleanup** — tier: senior (it deletes worktrees and branches); depends
     on: T9.1; files: new `items/finish.ts`, `items/tool.ts`, `inbox/collect.ts`,
     `tests/items-finish.test.tsx`; a branch is deleted only when its PR is merged and the PR's head is
     the local head; an approved plan can be given up, and one whose session is gone can be taken over,
@@ -565,13 +565,13 @@ test file that proves it.
     PR → handoff refused, naming it; a plan given up or taken over without that answer → refused; dirty worktree, unmerged commit →
     left in place and listed; all merged → worktrees, branches, records and entry gone; done when:
     `items-finish` passes
-  - [ ] **T9.3 — The Work tab and the band** — tier: standard; depends on: T9.1; files:
+  - [x] **T9.3 — The Work tab and the band** — tier: standard; depends on: T9.1; files:
     `view/work.tsx`, `view/band.tsx`, `view/shared.tsx`, `tests/tabs.test.tsx`; plan, stage, stacks,
     then each branch with its PR, CI and runs; act-first items under it; other checkouts below; done when: `tabs` passes
-  - [ ] **T9.4 — Skills and docs for the whole flow** — tier: standard; depends on: T9.2; files:
+  - [x] **T9.4 — Skills and docs for the whole flow** — tier: standard; depends on: T9.2; files:
     `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`, `skills/watch-pr/SKILL.md`, `README.md`;
     done when: both flows read from start to cleanup without a step the mod does not support
-  - [ ] **T9.5 — Skills found from plain text** — tier: standard; depends on: T9.4; files: the
+  - [x] **T9.5 — Skills found from plain text** — tier: standard; depends on: T9.4; files: the
     `description` of every skill in `plugins/{workflow,forge,issues,pulls,rules}`, the lines that tell the
     person to run a skill (`create-issue`, `breakdown-issue` "Done"), new `plugins/workflow/evals/`; each
     description opens with when to use it; the evals hold plain prompts, with the skill each one
@@ -633,6 +633,35 @@ test file that proves it.
 - **T9.2** also covers a plan that is given up, and one whose session is gone: until then, an approved
   plan holds its session's place, and a new session cannot go on with it.
 - **T9.5** is new: the person works in plain text and never calls a skill by name.
+- **T9.1:** `green` is an open pull request that is being driven to green, and `review` is one that was
+  handed off and still is green. What the forge does not say (no CI, threads nobody read, a conflict
+  it does not report) counts as green.
+- **T9.2:** besides `items/finish.ts` there are `items/{pulls,removal,handover,consent,sessions}.ts`, one
+  for each concern. Cleanup records the merge first, then removes the worktree (never forced), lists
+  the worktrees again, and deletes the local branch only when it still points at the merged head; the
+  entry goes last, so a call that stopped halfway can be made again. Work of another session is taken
+  over only when that session is proven to be gone.
+- **T9.2:** ignored files in a worktree go with it, and cleanup cannot see another session that works in
+  one. The README says so.
+- **T9** also fixes what T8's gate deferred: a watch request with an entry that has no usable number or
+  branch pauses the watch and is shown, instead of ending it (`watch/files.ts`).
+- **T9.2:** cleanup also takes a branch that GitHub rebased while the stack below it was merged: it fetches
+  the heads of the merged pull requests and removes the branch only when every local commit has the same
+  change in one of them (`items/contained.ts`). `gh stack sync` cannot do this, since it skips merged
+  branches. The same change must also have the same author time, which a rebase keeps, and one merged
+  commit stands for one local commit. A merge commit, or a change whose surroundings differ, keeps the
+  branch.
+- **T9.2:** a worktree inside the one to remove keeps it, and an approval to give up or take over work
+  counts only for the question as the person saw it.
+- **T9.3:** the drawing of the items is its own file, `view/items.tsx`.
+- **T9.4** also changes the refusal for a lost approved text in `items/actions.ts`, which now names
+  `give-up` as a way out.
+- **T9.5:** `claude plugin eval plugins/workflow` loads no skill, since `workflow` depends on `forge` and
+  `rules`. The evals run on `plugins` with `--eval-dir workflow/evals` instead; the README has the command.
+  All 15 prompts loaded the right skill before and after, one run each, so they guard against a step
+  back and do not prove that the new descriptions do better.
+- **T9.5:** the descriptions are quoted now. Without quotes YAML takes ` #42` for a comment, and
+  `plan-first`'s ended at "work on".
 - **T8.4:** the person decided that a grant is their standing yes for everything it covers: the lead
   acts under it and reports, and asks only without one. The request file gets a `done` list for what
   was done. Passing an approval from Needs you on to the forge mod, so that its own prompt does not ask again,

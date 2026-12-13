@@ -1,28 +1,8 @@
 import type { Checkout } from '../state'
 import type { PullView } from '../watch/model'
 import { board, checkoutsByRepo } from '../state'
-import { CI_TONE, type Elements, REVIEW_TONE, baseName, forgeLine, plural, pullParts, pullTone, reviewSummary, runRow, runsIn, unplacedRuns } from './shared'
-
-function pullRequestRow({ Box, Text }: Elements, path: string) {
-  const pullRequest = board.pullRequests.get(path)
-
-  if (pullRequest === undefined) return <Text dimColor>{'  no pull request'}</Text>
-
-  return (
-    <Box>
-      <Text>{`  #${pullRequest.number} `}</Text>
-      <Text color={REVIEW_TONE[pullRequest.state]}>{pullRequest.state}</Text>
-      {pullRequest.ci !== null && (
-        <>
-          <Text dimColor>{' · '}</Text>
-          <Text color={CI_TONE[pullRequest.ci]}>●</Text>
-          <Text dimColor>{` CI ${pullRequest.ci}`}</Text>
-        </>
-      )}
-      {pullRequest.comments > 0 && <Text dimColor>{` · ${plural(pullRequest.comments, 'comment')}`}</Text>}
-    </Box>
-  )
-}
+import { claimedPaths, drawItems } from './items'
+import { type Elements, baseName, checkoutLines, forgeLine, pullParts, pullTone, runRow, unplacedRuns } from './shared'
 
 function pullBlock({ Box, Text }: Elements, pull: PullView) {
   const parts = pullParts(pull)
@@ -59,26 +39,8 @@ function watchBlock(elements: Elements) {
   )
 }
 
-function reviewRow({ Box, Text }: Elements, checkout: Checkout) {
-  const summary = reviewSummary(checkout.records)
-
-  if (summary === null) return null
-
-  return (
-    <Box>
-      <Text color={summary.tone}>{'  ◆ '}</Text>
-      <Text dimColor>{summary.text}</Text>
-    </Box>
-  )
-}
-
 function checkoutBlock(elements: Elements, checkout: Checkout) {
   const { Box, Text } = elements
-  const details = [
-    checkout.changed > 0 ? `${checkout.changed} changed` : null,
-    checkout.unpushed > 0 ? `${checkout.unpushed} unpushed` : null,
-    checkout.plan === null ? null : `plan ${checkout.plan.done}/${checkout.plan.total}`,
-  ].filter(part => part !== null)
 
   return (
     <Box key={checkout.path} flexDirection="column" marginBottom={1}>
@@ -86,10 +48,7 @@ function checkoutBlock(elements: Elements, checkout: Checkout) {
         <Text bold={checkout.isCurrent}>{checkout.branch ?? '(detached HEAD)'}</Text>
         {checkout.isCurrent && <Text color="success">{'  ← you are here'}</Text>}
       </Box>
-      {pullRequestRow(elements, checkout.path)}
-      {reviewRow(elements, checkout)}
-      {details.length > 0 && <Text dimColor>{`  ${details.join(' · ')}`}</Text>}
-      {runsIn(checkout.path).map(run => runRow(elements, run))}
+      {checkoutLines(elements, checkout)}
     </Box>
   )
 }
@@ -118,13 +77,15 @@ function repoBlock(elements: Elements, repo: string, checkouts: readonly Checkou
 export function drawPane(elements: Elements) {
   const { Box, Text } = elements
   const unplaced = unplacedRuns()
+  const claimed = claimedPaths()
   const repos = [...checkoutsByRepo()]
 
   return (
     <Box flexDirection="column">
       {watchBlock(elements)}
+      {drawItems(elements)}
       {repos.length === 0 && notFound(elements)}
-      {repos.map(([repo, checkouts]) => repoBlock(elements, repo, checkouts, repos.length === 1))}
+      {repos.map(([repo, checkouts]) => repoBlock(elements, repo, checkouts.filter(checkout => !claimed.has(checkout.path)), repos.length === 1))}
       {unplaced.length > 0 && (
         <Box flexDirection="column" marginBottom={1}>
           <Text bold>Other implementers</Text>
