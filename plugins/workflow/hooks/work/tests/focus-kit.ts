@@ -37,10 +37,10 @@ function focusHook(): FocusHook {
 }
 
 /** The focus hook over an engine that holds the open questions numbered `numbers`, as it hands events on and writes the focus. */
-export function focusSession(numbers: readonly string[] = ['Q1', 'Q2']) {
+export function focusSession(numbers: readonly string[] = ['Q1', 'Q2'], stored: Record<string, unknown> = {}) {
   const writes: unknown[] = []
   const handed: unknown[] = []
-  const held: Record<string, unknown> = { questions: { next: 3, open: numbers.map(open) } }
+  const held: Record<string, unknown> = { questions: { next: 3, open: numbers.map(open) }, ...stored }
   const $ = {
     state: {
       get: async (ref: { key: string }) => ({ value: held[ref.key], version: 1 }),
@@ -56,6 +56,7 @@ export function focusSession(numbers: readonly string[] = ['Q1', 'Q2']) {
   const hook = focusHook()
 
   return {
+    $,
     writes,
     handed,
     moveTo: (element?: string) => hook($, { requestId: 'workflow-inbox', element }, async e => void handed.push(e)),

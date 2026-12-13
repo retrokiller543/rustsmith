@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { focusAmong, itemOfElement } from '../inbox/focus'
+import { focusAmong, itemOfElement, readSource, toggleSource } from '../inbox/focus'
 import { idOf, keyOf, focusSession } from './focus-kit'
 
 const IDS = ['Q1-aa', 'Q1-aa-bb', 'bb']
@@ -56,4 +56,29 @@ test('every move of the ring is handed on as it came', async () => {
     { requestId: 'workflow-inbox', element: `answer-${idOf('Q1')}` },
     { requestId: 'workflow-inbox', element: 'send' },
   ])
+})
+
+test('toggling an item shows it as source, and toggling it again takes it out', async () => {
+  const { $ } = focusSession()
+
+  await toggleSource($, 'a')
+  await toggleSource($, 'b')
+
+  expect(await readSource($)).toEqual(['a', 'b'])
+
+  await toggleSource($, 'a')
+
+  expect(await readSource($)).toEqual(['b'])
+})
+
+test('a stored source that is no list reads as none, and one of mixed entries keeps the strings, and toggling works from both', async () => {
+  const none = focusSession(['Q1'], { source: 'a' })
+  const mixed = focusSession(['Q1'], { source: [1, 'a', null] })
+
+  expect(await readSource(none.$)).toEqual([])
+  expect(await readSource(mixed.$)).toEqual(['a'])
+  await toggleSource(none.$, 'b')
+  await toggleSource(mixed.$, 'b')
+  expect(await readSource(none.$)).toEqual(['b'])
+  expect(await readSource(mixed.$)).toEqual(['a', 'b'])
 })
