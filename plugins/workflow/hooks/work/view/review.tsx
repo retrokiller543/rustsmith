@@ -1,3 +1,4 @@
+import { locationOf } from '../gate/model'
 import type { GateRow, ResultStatus, ReviewResult } from '../records'
 import type { Checkout } from '../state'
 import { board } from '../state'
@@ -23,12 +24,6 @@ type Keyed<T> = { item: T; key: string }
 /** The keyed findings and gate rows of a worktree; every key is unique across both. */
 type RowKeys = { results: Keyed<ReviewResult>[]; rows: Keyed<GateRow>[] }
 
-function where(result: ReviewResult, name = (file: string) => file): string {
-  if (result.file === null) return ''
-
-  return result.line === null ? name(result.file) : `${name(result.file)}:${result.line}`
-}
-
 /** A row's pressable head with its detail unfolded below it when its key is in `expanded`. */
 function foldable({ Box, Button }: Elements, key: string, expanded: readonly string[], toggle: Toggle, head: JSX.Element, detail: JSX.Element) {
   return (
@@ -48,7 +43,7 @@ function foldable({ Box, Button }: Elements, key: string, expanded: readonly str
 function resultRow(elements: Elements, { item: result, key }: Keyed<ReviewResult>, expanded: readonly string[], toggle: Toggle) {
   const { Box, Text } = elements
   const look = STATUS_LOOK[result.status]
-  const location = where(result, baseName)
+  const location = locationOf(result, baseName) ?? ''
   const brief = briefOf(result)
   const head = (
     <Box flexDirection="column">
@@ -62,7 +57,7 @@ function resultRow(elements: Elements, { item: result, key }: Keyed<ReviewResult
   )
   const detail = (
     <Box flexDirection="column">
-      {result.file !== null && <Text dimColor>{where(result)}</Text>}
+      {result.file !== null && <Text dimColor>{locationOf(result)}</Text>}
       {result.text !== '' && <Text dimColor>{result.text}</Text>}
     </Box>
   )

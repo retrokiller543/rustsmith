@@ -1,7 +1,7 @@
 import type { Option, Question } from '../../../types'
 import type { RememberedDecision } from '../decisions'
 import { sameAsBefore } from '../findings/similar'
-import { isSettled } from '../gate/model'
+import { isSettled, where } from '../gate/model'
 import { REVIEW_TASK } from '../items/checks'
 import type { Consent, ReadyPlan, WorkItem } from '../items/model'
 import { itemName } from '../items/model'
@@ -46,13 +46,6 @@ function offered(...labels: readonly string[]): Option[] {
 /** Paths inside the worktree an item is about, shortened: the item already names its branch. */
 function relativeTo(worktree: string | null, text: string): string {
   return worktree === null ? text : text.split(`${worktree.replace(/\/+$/, '')}/`).join('')
-}
-
-/** Where a finding is, as ` file:line` after its rule; empty when it names no file. */
-export function where({ file, line }: Pick<ReviewResult, 'file' | 'line'>): string {
-  if (file === null) return ''
-
-  return line === null ? ` ${file}` : ` ${file}:${line}`
 }
 
 /** A finding on a card: after its `name`, briefly and without markup in the title, and whole as the body unless the title shows it exactly as it is. */

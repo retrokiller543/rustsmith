@@ -47,11 +47,18 @@ export function sameFinding(row: GateRow, rule: string, file: string | null): bo
   return row.rule === rule && row.file === file
 }
 
-/** Where a finding is, as `file:line`, or null when it names no file. */
-function locationOf({ file, line }: Pick<GateFinding, 'file' | 'line'>): string | null {
+/** Where a finding is, as `file:line` with the file as `name` writes it, or null when it names no file. The answers to findings are matched on texts this is a part of, so they are lost when it changes. */
+export function locationOf({ file, line }: Pick<GateFinding, 'file' | 'line'>, name = (file: string) => file): string | null {
   if (file === null) return null
 
-  return line === null ? file : `${file}:${line}`
+  return line === null ? name(file) : `${name(file)}:${line}`
+}
+
+/** The place of a finding as it follows a rule's id: a space and its location, or nothing when it names no file. */
+export function where(finding: Pick<GateFinding, 'file' | 'line'>): string {
+  const location = locationOf(finding)
+
+  return location === null ? '' : ` ${location}`
 }
 
 /** The one-line text of a finding: its rule, its location, then its text, empty parts left out and every line break made a space, so no finding adds a line wherever it is shown. */

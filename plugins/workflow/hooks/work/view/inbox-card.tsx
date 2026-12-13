@@ -1,6 +1,7 @@
 import type { RenderElement } from 'claude-code'
 
 import type { Draft } from '../../../types'
+import { locationOf } from '../gate/model'
 import { draftText } from '../inbox/answers'
 import { CHIP } from '../inbox/cards'
 import type { InboxItem, InboxKind } from '../inbox/collect'
@@ -134,7 +135,7 @@ export function foldedCard(elements: Elements, { item, id, draft }: Shown, actio
 function placeLink(elements: Elements, { worktree, file, line }: NonNullable<InboxItem['place']>) {
   const target = file.startsWith('/') ? file : `${worktree.replace(/\/+$/, '')}/${file}`
 
-  return fileLink(elements, { label: line === null ? baseName(file) : `${baseName(file)}:${line}`, target })
+  return fileLink(elements, { label: locationOf({ file, line }, baseName) ?? '', target })
 }
 
 /** The shown part of a body, with what a plan says above its text and the number of the part when there are several. */
