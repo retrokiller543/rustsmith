@@ -329,10 +329,13 @@ pins the old look changes with the look; what it checks about behaviour stays.
   `claude plugin validate` warns about it.
 - T2.2: exact prose is drawn by the engine's `Markdown` only, never by prismantis, whose parser lost
   text in two constructs. `revealed` in `view/plan-text.tsx` also names U+2800 and every space other
-  than the ordinary one. The check on the work-items plan was run by hand and is no committed test, so
-  the plugin's tests do not read `docs/`.
+  than the ordinary one. The test on the work-items plan reads an excerpt kept in
+  `tests/plan-excerpt.ts`, so the plugin's tests do not read `docs/`.
+- T2.2: the review found that a renderer drops the stars of `Delete *.log and cache/*`. In an exact
+  text the marks that a renderer drops are therefore written out: the stars of emphasis, `#`, `>`, the
+  backticks of code and the brackets of a link. Its inline part is in `view/exact-marks.ts`.
 - T2.3: `choiceButtons` also takes `columns`, and lists an option under the buttons when its button is
   wider than that, so a long label can be read in full. `fileLink` links absolute paths only, so the
   caller resolves a relative one against its worktree first.
 - T2.4: `elementIds` in `view/inbox.tsx` is exported for the focus hook. `itemOfElement` knows the
-  element keys `short`, `answer` and `more`; T3 adds those its cards bring, such as `choice`.
+  key of every element today's tab draws for an item; T3 adds those its cards bring, such as `choice`.
