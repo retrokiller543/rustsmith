@@ -72,7 +72,8 @@ test('a long row of a branch in an unfolded run keeps its lead, and nothing is d
   await ui.unmount()
   expect(drawn.some(text => text.startsWith('   ├─ #12 '))).toBe(true)
   expect(drawn.some(text => text.startsWith('   └─ #13 '))).toBe(true)
-  expect(drawn.filter(text => /^[ ├└]/.test(text) && cellsOf(text) > 24)).toEqual([])
+  expect(drawn).toContain('WATCH · 2 pull requests')
+  expect(drawn.filter(text => cellsOf(text) > 24)).toEqual([])
 })
 
 test('without registered work the tab draws only its checkouts and the forge line', async ($, on) => {

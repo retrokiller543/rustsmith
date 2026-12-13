@@ -71,6 +71,14 @@ test('a watched pull request that is red is not left out of the watch', () => {
   expect(watch?.pulls).toHaveLength(8)
 })
 
+test('a watched pull request kept after one in the middle is cut keeps the key of its own number', () => {
+  board.watch = { pulls: [...Array.from({ length: 4 }, (_, at) => pullOf(20 + at, 'cannot be read')), pullOf(24, null), ...Array.from({ length: 4 }, (_, at) => pullOf(25 + at, 'cannot be read'))], pending: 0, items: [], done: [], problems: [] }
+
+  const watch = planWork(NONE).watch
+
+  expect(watch?.pulls.map(pull => pull.key)).toEqual(['pull-20', 'pull-21', 'pull-22', 'pull-23', 'pull-25', 'pull-26', 'pull-27', 'pull-28'])
+})
+
 test('a forge that cannot be read is not left out of the forge lines', () => {
   board.checkouts = Array.from({ length: 10 }, (_, at) => checkoutOf('main', `/w/repo${at}`))
   board.forge = new Map(board.checkouts.map((checkout, at) => [checkout.repo, at === 9 ? { kind: 'error' as const, forge: 'github' as const, message: 'no network' } : { kind: 'no-origin' as const }]))

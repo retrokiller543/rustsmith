@@ -5,7 +5,6 @@ import { branchesIn, itemId, itemName } from '../items/model'
 import { type BranchFacts, type Stage, branchStage, isPullRead, redReasons } from '../items/stages'
 import type { BoardItem, CiState, Checkout, ForgeStatus, ReviewState, Run } from '../state'
 import { board, checkoutsByRepo } from '../state'
-import type { PullView } from '../watch/model'
 import { shownLine } from './plan-text'
 import { type Tone, baseName, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
 import { NO_COPY, taskCount } from './tasks-plan'
@@ -386,10 +385,11 @@ function watchLines(): WatchLines | null {
 
   if (watch === null || (watch.pulls.length === 0 && watch.problems.length === 0 && watch.pending === 0)) return null
 
-  const keys = uniqueKeys(watch.pulls.map((pull: PullView) => `pull-${pull.number}`))
+  const pulls = keepFirst(watch.pulls, LIMITS.pulls, pullRank)
+  const keys = uniqueKeys(pulls.map(pull => `pull-${pull.number}`))
 
   return {
-    pulls: keepFirst(watch.pulls, LIMITS.pulls, pullRank).map((pull, at) => ({ key: keys[at] ?? `pull-${at}`, number: pull.number, branch: shownLine(pull.branch), parts: pullParts(pull), tone: pullTone(pull), problem: pull.problem === null ? null : shownLine(pull.problem) })),
+    pulls: pulls.map((pull, at) => ({ key: keys[at] ?? `pull-${at}`, number: pull.number, branch: shownLine(pull.branch), parts: pullParts(pull), tone: pullTone(pull), problem: pull.problem === null ? null : shownLine(pull.problem) })),
     pullsLeftOut: Math.max(0, watch.pulls.length - LIMITS.pulls),
     problems: watch.problems.slice(0, LIMITS.problems).map(shownLine),
     problemsLeftOut: Math.max(0, watch.problems.length - LIMITS.problems),
@@ -405,8 +405,9 @@ function forgeTone(status: ForgeStatus | undefined): Tone | null {
 /** One line for each repository's forge, named after the repository when there are several. */
 function forgeLines(): { lines: ForgeLine[]; leftOut: number } {
   const repos = [...checkoutsByRepo().keys()]
-  const keys = uniqueKeys(repos.map(repo => `forge-${repo}`))
-  const shown = keepFirst(repos, LIMITS.repos, repo => (forgeTone(board.forge.get(repo)) === 'error' ? 0 : 1)).map((repo, at) => {
+  const kept = keepFirst(repos, LIMITS.repos, repo => (forgeTone(board.forge.get(repo)) === 'error' ? 0 : 1))
+  const keys = uniqueKeys(kept.map(repo => `forge-${repo}`))
+  const shown = kept.map((repo, at) => {
     const status = board.forge.get(repo)
 
     return { key: keys[at] ?? `forge-${at}`, text: shownLine(`${repos.length > 1 ? `${baseName(repo)} · ` : ''}${forgeLine(status)}`), tone: forgeTone(status) }
