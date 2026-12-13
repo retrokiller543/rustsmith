@@ -195,6 +195,23 @@ Move on only when the whole wave is done and verified.
 | decisions listed | Tell the user. Where the work has a plan, the flow records them. |
 | verification fails | Relaunch the same tier with the brief and the failure output verbatim. A junior failing twice on the same thing moves to standard; any other tier failing twice means ask as "Ask the user" says. |
 
+## Who makes a fix
+
+A fix does not have to go back to the agent that built the code. Choose for each group of findings
+in the same files:
+
+| Who | When |
+|---|---|
+| a fresh `workflow:junior-implementer` | the finding names the place and the exact change, and nothing is left to decide. Several run side by side when their files are disjoint |
+| the agent that built it, resumed | the fix depends on why the code is as it is, and its context is still small: below about 150k tokens, and not yet resumed twice |
+| a fresh implementer, tier as "Choose a tier" says | everything else |
+
+Send all findings of one round together, never one at a time. The brief quotes each finding with
+its file and line and names the commits that built the code. The same mistake is often made in more
+places: for a junior, find them yourself first and list each one; ask any other implementer to look
+for them in the branch, and to report those outside its files. When two places worked out the same
+fact differently, the fix is one function that both use, not a second correction.
+
 ## Commit and open the pull request
 
 The review covers the whole branch against its base, so name the branch and its base in the

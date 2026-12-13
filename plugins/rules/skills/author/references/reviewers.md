@@ -1,8 +1,8 @@
 # Reviewer subagents
 
 Copy the shape of an existing one: `rules:reviewer` (`plugins/rules/agents/reviewer.md`)
-for a default reviewer, `rules:security-reviewer` for a focused one that takes rules from
-any plugin.
+for a default reviewer, `rules:security-reviewer` or `rules:bug-reviewer` for a focused
+one that takes rules from any plugin.
 
 ## Default or focused?
 
@@ -48,6 +48,8 @@ In this order:
    the question for a human.
 4. **Report:** `ID  PASS|FAIL|MANUAL  file:line  finding — fix`, then `N/A:` for skipped
    topics, with an example using this plugin's IDs. Every FAIL has `file:line` and a fix.
+
+What a follow-up review checks is not in the agent file: `workflow:review` puts it in the prompt.
 
 A reviewer holds **no criteria of its own**: never list rules in the agent file. To
 change what is checked, change the rules or their tags.

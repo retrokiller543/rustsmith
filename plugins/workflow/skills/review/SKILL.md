@@ -59,7 +59,7 @@ finding, so it is neither fixed nor asked about.
 
 **Run** in parallel, in one message:
 
-- always `rules:reviewer`;
+- always `rules:reviewer` and `rules:bug-reviewer`;
 - every other reviewer that owns at least one rule the change could affect, judged by
   its description and its rules; in doubt, run it.
 
@@ -68,11 +68,48 @@ With the `/work` mod (the `mcp__workflow__report_findings` tool exists), the mod
 the project's `P#` rules it owns, and for `rules:reviewer` the instruction files to read
 for un-numbered rules, to its prompt at spawn. Give each a `**Worktree:** <path>` line and
 the change set: the file list, which the mod also reads to find nested `AGENTS.md` files,
-and how to get the diff. Nothing else.
+and how to get the diff. A first review also gets the line `Report every place you find, each as
+its own finding: later reviews read only the fixes.`, and a follow-up what "Follow-up" lists.
+Nothing else.
 
 Without the mod, also paste the `P#` rules each reviewer owns, with ID and tag, and the
 un-numbered rules for `rules:reviewer`, labelled. With or without it, paste a rule tagged
 for a reviewer whose `skills:` does not list the rule's constitution.
+
+**Follow-up.** A review that checks fixes does not read the whole change again. Only a first
+review does; `workflow:review-gate` says which one it is. For a follow-up, run:
+
+- the reviewers that own a rule of a row that is not put aside;
+- every other reviewer that owns a rule the changes since the last review could affect, with
+  `rules:bug-reviewer` always among them when code changed.
+
+Add this to each prompt, with the rows that reviewer owns:
+
+```markdown
+**Follow-up:** review only the fixes, not the whole change.
+**Changes since the last review:** `git -C <worktree> diff <reviewed tree> <tree now>`
+**Open rows:** <id, rule, file:line and finding, one per line, or none>
+**Fixed earlier:** <rules, or none>
+**Put aside, do not report:** <id, rule, file:line and finding, or none>
+
+1. For each open row, report FAIL while the problem is there or what the user asked for is not
+   done, else PASS for its rule. This also goes for a `[manual]` rule and for a row listed as
+   already decided by the user.
+2. Check the changes since the last review, and the code that uses what they changed, against your
+   rules.
+3. Report every rule named above under open rows and fixed earlier, also when it passes.
+4. Code that did not change since the last review gives a finding only when something is lost,
+   exposed or approved by mistake, or goes wrong in ordinary use. Begin its text with
+   `Missed earlier:`.
+```
+
+The reviewed tree is `tree` in the worktree's `gate.json`, or its `head` when `tree` is null. Write
+the tree now as the [records reference](references/records.md) ("Fingerprint") shows: it holds the
+untracked files too, which a plain `git diff` leaves out.
+
+The tools of section 2 run in full each time. Report the rule of each tool row in the ledger again
+with `by: "tool:<name>"`, as `pass` once the tool no longer finds it: the gate refuses a review that
+leaves out the rule of a row that is not put aside.
 
 ## 4. Report
 
@@ -86,8 +123,10 @@ the bookkeeping:
    them so you know what waits. Never ask the user about them: they are in the **Needs you**
    tab, and the answers arrive together as one message.
 3. Your report is the work orders merged: what to fix, what was not checked, and how many
-   questions wait on the user. The record holds the full table for a pull request
-   description; print it only when asked.
+   questions wait on the user. The record holds the full table of this review for a pull request
+   description; print it only when asked. After a follow-up it holds only what the follow-up
+   reported, and the gate's ledger keeps the findings of every round. The pull request's review
+   line comes from this record, so name there the rules only the first review covered.
 
 The Review step is not done while a question waits on the user.
 
@@ -104,7 +143,7 @@ RUST-8       PASS
 N/A: Security (GENERAL-7 to GENERAL-10)
 Tools: fmt (cargo fmt --all -- --check), clippy (CI flags), test (cargo nextest run)
 Not run: no security scanner configured
-Reviewers: rules:reviewer, rust-core:reviewer
+Reviewers: rules:reviewer, rules:bug-reviewer, rust-core:reviewer
 ```
 
 Say which tools and reviewers ran and why any did not. Finish with one line: all clear, or

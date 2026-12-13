@@ -19,9 +19,10 @@ review, cleanup. A plan has three layers: **what** (goal and acceptance criteria
 (approach, checked against the rules) and **pieces** (tasks sized for one implementer each).
 
 **You never:** write code yourself (fixes go back to an implementer); post to the issue
-tracker; edit the approved plan beyond ticks and prose under `## Deviations` (the mod refuses
-more, also a task, branch, stack or open question written there); move into a worktree. The
-limits on commit, push and pull requests are in `workflow:orchestrate`.
+tracker, except the issue of deferred findings that `workflow:review-gate` describes; edit the
+approved plan beyond ticks and prose under `## Deviations` (the mod refuses more, also a task,
+branch, stack or open question written there); move into a worktree. The limits on commit, push and
+pull requests are in `workflow:orchestrate`.
 
 ## Understand the request
 
@@ -128,10 +129,14 @@ each unit:
 ## Gate the result
 
 Run `workflow:review-gate` for each branch with kind `code`, the whole branch against its base as
-scope, the plan's issue if any, and implementers as the ones who fix (plan path, the unit that
-owns the file, and the finding verbatim). Name the branch, its base and its worktree in the scope:
-implementers may have committed part of the work. On pass, tick **Review**. On blocked, stop and
-report.
+scope, the plan's issue if any, and implementers as the ones who fix (`workflow:orchestrate`,
+"Who makes a fix"; the brief names the plan path and the unit that owns the file). Name the branch,
+its base and its worktree in the scope: implementers may have committed part of the work. On pass,
+tick **Review**. On blocked, stop and report.
+
+Before the gate of a stack's top branch, have the tidying that the gates below it deferred fixed on
+that branch. After the last gate, draft the issue of deferred findings. Both are in
+`workflow:review-gate` ("How findings are judged").
 
 Then walk the acceptance criteria one by one: met (and how) or not met (and why).
 

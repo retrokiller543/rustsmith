@@ -263,7 +263,7 @@ Answers to manual review lines and gate rows are kept in the worktree's
 `.tasks/<branch>/decisions.json`: a reviewer is told what you already decided, and a repeat of the
 same question stays off the tab. A plan question is settled by marking its bullet `Answered:`.
 
-Reviewers (`rules:reviewer`, `rules:security-reviewer`, `rust-core:reviewer`) report through
+Reviewers (`rules:reviewer`, `rules:bug-reviewer`, `rules:security-reviewer`, `rust-core:reviewer`) report through
 `mcp__workflow__report_findings`. The mod writes `review.json` from those calls, sends each manual
 finding to **Needs you**, and replaces the reviewer's report to the orchestrator with a work order:
 what to fix, what was not checked, and each question waiting on you, listed so the orchestrator
@@ -382,7 +382,9 @@ merged, the skill stops watching it. A branch of registered work is removed by `
 pull requests are merged; any other branch is removed by the skill, but only when its worktree is a
 linked one, is clean, and its head is the merged commit. Deleting the request file stops the watch. Without mods (for example under `claude -p`) the skill falls back to `/loop`.
 
-Tests run with `claude plugin test plugins/workflow`. They cannot reach git or the disk, so a second
+Tests run with `claude plugin test plugins/workflow`. While you work, run only the files whose names
+hold a word, in a fraction of the time, with `plugins/workflow/checks/some-tests.sh gate inbox`; run
+the full suite once before you finish. The tests cannot reach git or the disk, so a second
 check runs the git steps against real repositories and reads this repository's own plans; run it from
 the repository root with
 `bun test --no-install ./plugins/workflow/checks/real-git.ts ./plugins/workflow/checks/real-freeze.ts ./plugins/workflow/checks/real-commit.ts ./plugins/workflow/checks/real-removal.ts`.
