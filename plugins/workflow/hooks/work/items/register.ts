@@ -1,5 +1,6 @@
 import type { EngineInterface, On } from 'claude-code'
 
+import { TOO_LONG } from '../errors'
 import { noticeInbox, refreshAfter } from '../inbox/register'
 import { safeLine } from '../ship/model'
 import { isPlanNamed } from '../tasks/plan-path'
@@ -9,7 +10,6 @@ import { refusalOf, WORK_SCHEMA } from './tool'
 
 const WORK_TOOL = 'work'
 const WORK_NAME = 'mcp__workflow__work'
-const TOO_LONG = 'it took too long'
 
 export async function registerWorkTool($: EngineInterface) {
   await $.tool.register({

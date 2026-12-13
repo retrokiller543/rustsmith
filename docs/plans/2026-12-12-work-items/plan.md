@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-tasks-from-registry
+**Branch:** feat/workflow/42-project-config
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to

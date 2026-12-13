@@ -1,5 +1,6 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
+import { registerConfigHooks, registerConfigTool, startSetup, wakeSetup } from './config/register'
 import { messageOf } from './errors'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
@@ -23,6 +24,7 @@ import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const COMMAND = 'work'
+const SETUP_ARG = 'setup'
 const WORK_PANE = 'workflow-work'
 const REVIEW_PANE = 'workflow-review'
 const TASKS_PANE = 'workflow-tasks'
@@ -83,7 +85,7 @@ export const register: Register = on => {
     await $.command.register({
       name: COMMAND,
       description: 'Open the work sidebar: what needs you, worktrees and pull requests, reviews and gates, and plan tasks',
-      argumentHint: '[inbox | work | review | tasks]',
+      argumentHint: '[inbox | work | review | tasks | setup]',
     })
     void refreshEverything($).catch(ignore)
     startTimers($)
@@ -92,14 +94,17 @@ export const register: Register = on => {
     await registerTaskTools($).catch(registrationFailed($, 'task'))
     await registerGateTool($).catch(registrationFailed($, 'gate'))
     await registerShipTool($).catch(registrationFailed($, 'pull request'))
+    await registerConfigTool($).catch(registrationFailed($, 'setup'))
 
     return result
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: COMMAND }, async ($, e) => {
+    if (e.args.trim() === SETUP_ARG) return startSetup($)
+
     const shown = TABS[e.args.trim() || 'work']
 
-    if (shown === undefined) return { text: `Usage: /work [${Object.keys(TABS).join(' | ')}]` }
+    if (shown === undefined) return { text: `Usage: /work [${Object.keys(TABS).join(' | ')} | ${SETUP_ARG}]` }
 
     await refreshEverything($).catch(ignore)
 
@@ -154,6 +159,7 @@ export const register: Register = on => {
     const wasStale = isForgeStale
 
     isForgeStale = false
+    await wakeSetup($, e)
     void (wasStale ? refreshEverything($) : refreshLocalState($)).catch(ignore)
 
     return result
@@ -176,6 +182,7 @@ export const register: Register = on => {
   registerTaskHooks(on)
   registerGateHooks(on)
   registerShipHooks(on)
+  registerConfigHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, async ($, e) => drawReview($.ui.resolve(e), await readExpanded($), key => void toggleExpanded($, key)))
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))

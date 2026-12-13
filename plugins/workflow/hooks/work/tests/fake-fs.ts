@@ -111,6 +111,12 @@ export function fakeFs(on: TestOn, host: Host, trace: Trace) {
     return { value: undefined }
   })
   on('fs.remove', (_, e) => {
+    if (host.links?.[e.path] !== undefined) {
+      delete host.links[e.path]
+
+      return { value: undefined }
+    }
+
     trace.files.delete(e.path)
 
     return { value: undefined }
