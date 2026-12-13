@@ -76,7 +76,7 @@ test('the reviewer is told the worktree\'s own decisions and not those of other 
   await startSession($)
   await (await openInbox($)).unmount()
   await spawnReviewer($)
-  expect(trace.spawned[0]).toContain('- GENERAL-18 src/tz.rs: "ignore"')
+  expect(trace.spawned[0]).toContain(`- GENERAL-18 src/tz.rs (${QUESTION}): "ignore"`)
   expect(trace.spawned[0]).not.toContain('src/sync.rs')
 })
 

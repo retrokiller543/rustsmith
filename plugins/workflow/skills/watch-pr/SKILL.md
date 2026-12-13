@@ -12,8 +12,9 @@ The work is split between two parties so that waiting costs nothing:
   last-change time; comments and reviews are read only when that time moved, or after ten
   minutes. It spends no tokens. When something new turns up, it queues a prompt that wakes this
   session, so news arrives within about a minute.
-- **You** do the thinking when woken: read what changed, prepare fixes and replies, and ask the user
-  before anything leaves the machine.
+- **You** do the thinking when woken: read what changed and prepare fixes and replies. They go in
+  `pending`, which the `/work` **Needs you** tab shows, and wait there for the user's yes before
+  anything leaves the machine.
 
 Read `forge:forge` first; it says how to reach the forge and the rules for writing to it. When
 the `pulls` plugin is installed, `pulls:pr-comments` reads and answers threads (review bots
@@ -41,7 +42,7 @@ Never edit the events file. To stop watching, delete the request file; the mod t
      ones), not the session's directory; `git worktree list` names them all;
    - the current branch, when the session's directory is inside a repository;
    - when it is not, the git checkouts right below the session's directory: pick the one the
-     conversation was about, or ask.
+     conversation was about, or ask as `workflow:orchestrate` ("Ask the user") says.
 
    Run the forge CLI inside that checkout, or pass `--repo` (`-r`). If there is no pull request,
    offer to open one and stop here.

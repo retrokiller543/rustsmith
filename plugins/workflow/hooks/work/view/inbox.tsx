@@ -2,6 +2,7 @@ import type { Draft } from '../../../types'
 import { draftText } from '../inbox/answers'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Unfolded } from '../inbox/expanded'
+import { sectioned } from '../inbox/sections'
 import { isYoloable } from '../inbox/yolo'
 import { planBlock } from './plan-text'
 import { type Elements, type Tone, uniqueKeys } from './shared'
@@ -31,7 +32,7 @@ const LABEL: Record<InboxKind, { mark: string; tone: Tone; name: string }> = {
   manual: { mark: '◆', tone: 'warning', name: 'manual review' },
   plan: { mark: '?', tone: 'warning', name: 'plan question' },
   ready: { mark: '▣', tone: 'warning', name: 'plan approval' },
-  ship: { mark: '▲', tone: 'success', name: 'ready to ship' },
+  blocked: { mark: '!', tone: 'error', name: 'blocked gate' },
 }
 
 /** A short FNV-1a hash, so keys that read the same once cut still differ. */
@@ -185,7 +186,12 @@ export function drawInbox(
   return (
     <Box flexDirection="column">
       <Box key="items" flexDirection="column" overflowY="scroll">
-        {shown.map(one => itemBlock(elements, one, actions))}
+        {sectioned(shown, one => one.item.kind).map(({ section, heading, entries }) => (
+          <Box key={`section-${section}`} flexDirection="column">
+            <Text underline>{`${heading} (${entries.length})`}</Text>
+            {entries.map(one => itemBlock(elements, one, actions))}
+          </Box>
+        ))}
       </Box>
       {sendBar(elements, ready, items.length, yoloable, actions)}
     </Box>

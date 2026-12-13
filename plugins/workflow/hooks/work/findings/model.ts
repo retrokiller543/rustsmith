@@ -1,5 +1,6 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
+import { findingText } from '../gate/model'
 import type { ResultStatus, ReviewResult } from '../records'
 import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
 
@@ -102,8 +103,11 @@ export function readReport(input: Record<string, unknown>, by: string): Report {
   }
 }
 
+/** Whether the person answered this manual finding: a decision of its rule and file whose question is the finding's text or its whole one-line finding. */
 export function isDecided(result: ReviewResult, decisions: readonly Decision[]): boolean {
-  return decisions.some(decision => decision.key === reviewKey(result.id, result.file))
+  const finding = findingText({ rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text })
+
+  return decisions.some(decision => decision.key === reviewKey(result.id, result.file) && (decision.question === result.text || decision.question === finding))
 }
 
 function isOpen(result: ReviewResult, decisions: readonly Decision[]): boolean {

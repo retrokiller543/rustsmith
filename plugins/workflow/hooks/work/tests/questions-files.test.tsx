@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
+import { slug } from '../view/inbox'
 import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, shownText, titles } from './inbox-kit'
@@ -144,4 +145,64 @@ test('close_question without a worktree names the worktrees when the id is ambig
   await close($, 'Q4', { worktree: ROOT, reason: 'moot' })
   expect(trace.files.get(ELSEWHERE)).toContain('Closed: moot')
   expect(trace.files.get(QUESTIONS)).not.toContain('Closed: moot')
+})
+
+test('a question without a worktree is written to the base checkout\'s file', async ($, on) => {
+  const trace = fakeHost(on, HOST)
+
+  await startSession($)
+
+  const asked = await ask($, 'Which database?')
+
+  expect(asked.result).toMatch(/^Asked as Q1; the person was notified\. Carry on/)
+  expect(trace.files.get(ELSEWHERE)).toContain('- **Q1** (asked 1970-01-01): Which database?')
+})
+
+test('a question without a worktree is back after a restart with its number, and the next one is higher', async ($, on) => {
+  fakeHost(on, { ...HOST, files: { [ELSEWHERE]: FILE } })
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  expect(await titles(ui)).toEqual([Q4])
+  await ui.unmount()
+  expect((await ask($, 'And the cache?')).result).toMatch(/^Asked as Q6;/)
+})
+
+test('a question without a worktree gets a higher number than the file holds, also before the first refresh', async ($, on) => {
+  fakeHost(on, { ...HOST, files: { [ELSEWHERE]: FILE } })
+
+  const asked = await ask($, 'Another?')
+
+  expect(asked.result).toMatch(/^Asked as Q6;/)
+})
+
+test('a question asked where there is no repository is kept in memory and the reply says so', async ($, on) => {
+  const trace = fakeHost(on, { ...HOST, engineRepo: null })
+
+  await startSession($, '/nowhere')
+
+  const asked = await ask($, 'Which database?')
+
+  expect(asked.result).toMatch(/^Asked as Q1; the person was notified\. It is not saved: .*not in a repository.*; lost if the session restarts\./)
+  expect([...trace.files.keys()].filter(path => path.endsWith('questions.md'))).toEqual([])
+})
+
+test('a question asked outside a repository is closed by its answer once the session is in one', async ($, on) => {
+  const host = { ...HOST, cwd: '/nowhere' }
+  fakeHost(on, host)
+
+  await startSession($, '/nowhere')
+  await ask($, 'Which database?')
+
+  host.cwd = TREE
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  await ui.input({ key: `answer-${slug(questionKey({ worktree: null, id: 'Q1' }))}`, text: 'sqlite' })
+  await ui.press({ key: 'send' })
+  await ui.unmount()
+
+  expect((await close($, 'Q1')).result).toBe('Q1 was not open.')
 })

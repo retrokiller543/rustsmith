@@ -39,14 +39,31 @@ checks it (`rules:constitution`, Enforcement); `[manual]` rules are decided by t
 
 ## Ask the user
 
-Design calls that belong to the user go to the user. To put a question to them without blocking
-work that doesn't depend on it, call `mcp__workflow__ask_user`. It shows in the `/work`
-**Needs you** tab with a push notification. The user's answers come back together in one
-message, one line per item, such as `- Q3 ("…"): …`. When the message says to decide items
-yourself (the tab's Let the agent decide button), do: pick what fits the project, guided by the
-past answers in the `decisions.json` files it names, never ask about them, and list your choices
-in your reply. Where work cannot go on without the answer, ask the same way and wait for it;
-where other units do not depend on it, carry on with them meanwhile.
+This is the one place that says how to ask. Every other skill points here.
+
+**What goes where**
+- **Needs you** (`mcp__workflow__ask_user`): the open questions of a plan, and any later question
+  that does not block the work or that follows from what was agreed. It shows in the `/work`
+  **Needs you** tab, and the person is notified.
+- **The dialog** (AskUserQuestion): a question the work cannot go on without, and a small choice
+  that follows from what the person just said, such as filing an issue for a gap they pointed
+  out, or ways to build something shown side by side.
+- **Never ask what a mod already asks or checks.** The workflow mod puts manual review findings
+  and plan approval in Needs you, `open_pr` asks for the pull request with its title and body in
+  view, and the forge mod asks for a commit or push that no grant covers. The one exception is a
+  gate row the person asks to answer right here (`workflow:review-gate`, "Decide").
+
+**How**
+- One `ask_user` call per question. Put the recommended option first, and write the context so it
+  stands alone: the person may read it hours later, with none of this conversation in view.
+- A reply never ends on a question. With nothing left to do, end the turn: the answer starts the
+  next one. Work that does not depend on the answer carries on meanwhile.
+- Answers come back together in one message, one line per item, such as `- Q3 ("..."): ...`.
+  When the message says to decide items yourself (the tab's Let the agent decide button), do:
+  pick what fits the project, guided by the past answers in the `decisions.json` files it names,
+  never ask about them, and list your choices in your reply.
+- Without the mod (no `ask_user` tool), or when `ask_user` fails, use the dialog. Without that
+  too, ask in the chat.
 
 ## Branch and worktree
 
@@ -150,9 +167,9 @@ Move on only when the whole wave is done and verified.
 |---|---|
 | `done` | Verify independently: read the diff of every listed and extra file (`git diff`, untracked files), run the done-when yourself, run the project's checks for the touched area, and compare the diff against the cited rules. |
 | `blocked` | If the plan, the code or the rules hold the answer, relaunch the same tier with it. If the task is too open for that tier, tighten the brief or step up one tier. If only the user can answer, ask as "Ask the user" says. |
-| `questions` | Answer what the code and plan can; batch the rest to the user as "Ask the user" says; relaunch a senior with the brief plus all answers. |
+| `questions` | Answer what the code and plan can; ask the rest as "Ask the user" says; relaunch a senior with the brief plus all answers. |
 | decisions listed | Tell the user. Where the work has a plan, the flow records them. |
-| verification fails | Relaunch the same tier with the brief and the failure output verbatim. A junior failing twice on the same thing moves to standard; any other tier failing twice means ask the user. |
+| verification fails | Relaunch the same tier with the brief and the failure output verbatim. A junior failing twice on the same thing moves to standard; any other tier failing twice means ask as "Ask the user" says. |
 
 ## Commit and open the pull request
 

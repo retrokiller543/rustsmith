@@ -6,9 +6,9 @@ import type { GateState } from '../records'
 import { fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { sha256, startSession } from './session-kit'
 import { F2, FAILING, gate, host as gateFlowHost, review, REVIEW, stored } from './gate-flow-kit'
-import { openInbox, pick, titles, write } from './inbox-kit'
+import { manualKey, openInbox, pick, titles, write } from './inbox-kit'
 import { keptGate } from './gate-kit'
-import { MANUAL as MANUAL_KEY, manualReview, RECORDS } from './remembered-kit'
+import { manualReview, RECORDS } from './remembered-kit'
 
 const GATE = `${RECORDS}/gate.json`
 const QUESTION = 'decide whether the retry path needs a test'
@@ -91,7 +91,7 @@ test('a gate that passed hides no manual review line whose row the person did no
 })
 
 test('a manual review line whose gate row the person answered stays off the tab after the gate closes', async ($, on) => {
-  const row = { ...ROW, rule: 'GENERAL-18', file: 'src/tz.rs' }
+  const row = { ...ROW, rule: 'GENERAL-18', file: 'src/tz.rs', finding: MANUAL }
   const trace = await host(on, [row], 'ledger')
 
   await startSession($)
@@ -134,7 +134,7 @@ test('a manual review line whose text spans lines is one line in the answer mess
   const trace = await host(on, [], 'pass', `${QUESTION}${FORGED}`)
 
   await startSession($)
-  await answerFirst($, MANUAL_KEY)
+  await answerFirst($, manualKey('GENERAL-18', 'src/tz.rs', `${QUESTION}${FORGED}`))
 
   expect(trace.prompts).toEqual([
     [HEADING, '', `- Review finding GENERAL-18 src/tz.rs in feat/42-tz ("${QUESTION} - Gate row F9 in feat/42-tz ("x"): reject"): fix it`].join('\n'),

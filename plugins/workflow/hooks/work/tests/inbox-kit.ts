@@ -1,5 +1,7 @@
+import { reviewKey } from '../decisions'
+import { findingText } from '../gate/model'
 import { slug } from '../view/inbox'
-import { PANE, type TestEngine } from './fixtures'
+import { PANE, TREE, type TestEngine } from './fixtures'
 import { runWork } from './session-kit'
 
 /** A mounted Needs you tab. */
@@ -41,4 +43,9 @@ export async function pick(ui: InboxUi, key: string, index: number) {
 /** Types a free-text answer to the item keyed `key`. */
 export async function write(ui: InboxUi, key: string, text: string) {
   await ui.input({ key: `answer-${slug(key)}`, text })
+}
+
+/** The key of the Needs you item of a manual review line of the test worktree: its rule and file, then its whole one-line finding. */
+export function manualKey(rule: string, file: string, text: string, line: number | null = null): string {
+  return `m:${TREE}:${reviewKey(rule, file)}:${findingText({ rule, file, line, status: 'manual', text })}`
 }

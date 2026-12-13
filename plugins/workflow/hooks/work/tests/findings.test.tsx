@@ -118,7 +118,7 @@ test('a not-applicable result is recorded, but it is neither a finding nor somet
 })
 
 test('a reviewer starts knowing what the user already decided, and its repeat is not asked again', async ($, on) => {
-  const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'q', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
+  const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'new retry path has no test — decide whether it needs one', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
   const trace = host(on, { [`${RECORDS}/decisions.json`]: JSON.stringify(decided) })
 
   await startSession($)
@@ -128,7 +128,7 @@ test('a reviewer starts knowing what the user already decided, and its repeat is
 
   const reported = await finish($)
 
-  expect(trace.spawned[0]).toContain('Already decided by the user; report these PASS, not MANUAL:\n- GENERAL-18 src/tz.rs: "ignore"')
+  expect(trace.spawned[0]).toContain('Already decided by the user; report these PASS, not MANUAL:\n- GENERAL-18 src/tz.rs (new retry path has no test — decide whether it needs one): "ignore"')
   expect(reported.text).not.toContain('Needs you')
   expect(reported.text).not.toContain('retry path')
   expect(trace.notifications).toEqual([])
@@ -268,4 +268,17 @@ test('a review of version 1 is read, and merging into it writes version 2', () =
   expect(readReviewFile(old)).not.toBeNull()
   expect(readReviewFile({ ...old, version: 3 })).toBeNull()
   expect(merged.version).toBe(2)
+})
+
+test('an answer to one finding of a rule and file does not clear another finding of it', async ($, on) => {
+  const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'rename helper has no test', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
+  const trace = host(on, { [`${RECORDS}/decisions.json`]: JSON.stringify(decided) })
+
+  await startSession($)
+  await (await openInbox($)).unmount()
+
+  const reported = await report($, { findings: [{ id: 'GENERAL-18', status: 'manual', file: 'src/tz.rs', line: 90, text: 'admin delete route has no role check' }] })
+
+  expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').verdict).toBe('failing')
+  expect(reported.result).toContain('admin delete route has no role check')
 })

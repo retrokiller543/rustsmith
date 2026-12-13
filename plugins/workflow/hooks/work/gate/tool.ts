@@ -12,6 +12,7 @@ import { capture, foreignWorktree, headOf, readJson, recordsDir, recordText, wri
 import { FINDING_STATUSES, fingerprint, isFindingStatus, RECORD_VERSION, readGate, sha256Hex, VERIFICATIONS, type GateRecord } from '../records'
 import { checkoutAt } from '../state'
 import { closeLedger, decide, startFixing } from './decide'
+import { carryAnswers } from './carry'
 import { GATE_RECORD, gateDigestIn, keepGateDigest } from './digest'
 import { ledgerFileName, ledgerSummary, renderLedger } from './markdown'
 import { choices, DECIDABLE, GATE_ACTIONS, isOpenGate, type GateAction, type GateFile, type GateFinding, type GateStep, type Verdict } from './model'
@@ -237,7 +238,10 @@ async function run($: EngineInterface, action: GateAction, input: Record<string,
   await writeRecordText($, worktree, branch, GATE_RECORD, body)
   await writeWhole($, ledgerPath, renderLedger(written))
 
-  return { ok: true, text: movement.note === null ? ledgerSummary(written, ledgerPath) : `${ledgerSummary(written, ledgerPath)}\n${movement.note}` }
+  const carried = await carryAnswers($, { repo, worktree, branch }, written.rows)
+  const notes = [movement.note, carried.failure].filter(note => note !== null)
+
+  return { ok: true, text: [ledgerSummary(written, ledgerPath, carried.rows), ...notes].join('\n') }
 }
 
 /** The main worktree of a worktree's repository, which keys the mod's store, as the board lists it; the board is refreshed once when it does not list the worktree yet. Why it cannot be named, else. */

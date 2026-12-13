@@ -5,10 +5,11 @@ import type { Question, QuestionBook, Renumbered } from '../../../types'
 import { messageOf } from '../errors'
 import { excludeRecords } from '../record-files'
 import type { Checkout } from '../state'
-import { checkoutAt } from '../state'
+import { board, checkoutAt } from '../state'
 import type { Settling } from './store'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
 
+const NO_REPOSITORY = 'the session is not in a repository'
 export const EMPTY_QUESTIONS: QuestionBook = { next: 1, open: [] }
 export const questions = atom({ plugin: 'workflow', key: 'questions' } as const, EMPTY_QUESTIONS)
 
@@ -46,9 +47,16 @@ export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
   return read($, questions)
 }
 
-/** The worktree a question belongs to: the checkout that holds the path the agent named, else the path as named. */
+/** The base checkout of the repository the session is in, where a question without a worktree is kept; null when the session is in none. */
+function baseCheckout(): string | null {
+  const repo = board.checkouts.find(checkout => checkout.isCurrent)?.repo
+
+  return board.checkouts.find(checkout => checkout.path === repo)?.path ?? null
+}
+
+/** The worktree a question belongs to: the checkout that holds the path the agent named, else the path as named, else the base checkout. */
 function worktreeOf(named: string | null): string | null {
-  return named === null ? null : (checkoutAt(named)?.path ?? named)
+  return named === null ? baseCheckout() : (checkoutAt(named)?.path ?? named)
 }
 
 /** Writes a question to its file once `.tasks/` is git-ignored: the question as written, or why it could not be (null when it has no file to go to). */
@@ -77,7 +85,7 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
     const book = await readQuestions($)
     const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, askedAt }
     const { written, cause } = await tryAppend($, file, draft, book.next)
-    const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure }
+    const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure ?? (worktree === null ? NO_REPOSITORY : undefined) }
 
     await update($, questions, current => ({ ...current, next: Math.max(current.next, numberOf(kept) + 1), open: [...current.open, kept] }))
 
@@ -125,7 +133,7 @@ export type CloseScope = { worktree?: string | null; byAgent?: boolean }
  */
 export async function closeQuestion($: EngineInterface, id: string, settling: Settling, scope: CloseScope = {}): Promise<boolean> {
   return serially(async () => {
-    const wanted = scope.worktree === undefined ? undefined : worktreeOf(scope.worktree)
+    const wanted = scope.worktree === undefined || scope.worktree === null ? scope.worktree : worktreeOf(scope.worktree)
     const book = await readQuestions($)
     const refusal = scope.byAgent === true ? refusalFor(book.renamed ?? [], id, wanted) : null
     const matching = book.open.filter(question => question.id === id && (wanted === undefined || question.worktree === wanted))

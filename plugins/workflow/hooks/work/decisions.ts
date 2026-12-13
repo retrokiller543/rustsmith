@@ -19,7 +19,7 @@ export type RememberedDecision = Decision & { branch: string | null }
 /** Where answers are recorded: the worktree and branch whose `decisions.json` holds them, and the main worktree of their repository, which keys the mod's store. */
 export type AnswerHome = { repo: string; worktree: string; branch: string | null }
 
-/** The person's answer to one gate row, kept in the mod's own store, which no agent can write: what they answered, or `YOLO_ANSWER`. */
+/** The person's answer to one gate row or manual review line, kept in the mod's own store, which no agent can write: what they answered, or `YOLO_ANSWER`. */
 export type GateAnswer = { branch: string | null; key: string; answer: string; note: string; at: string }
 
 /** The person's reply to a gate row: what they answered and their note. */
@@ -38,6 +38,11 @@ export function reviewKey(id: string, file: string | null): string {
 
 export function gateKey(id: string, finding: string): string {
   return `gate:${id}:${finding}`
+}
+
+/** The key under which the person's answer to a manual review line is kept for the gate: the whole one-line finding, as the gate row made from it will read, so only that finding is answered. */
+export function findingKey(finding: string): string {
+  return `finding:${finding}`
 }
 
 /** The fields of a stored entry: none when it is not an object. */
@@ -158,7 +163,7 @@ export function parseGateAnswers(raw: unknown): GateAnswer[] {
   })
 }
 
-/** Keeps the person's answers to gate rows, YOLO included, in the store of their repository, the only place `decide` takes them from; rejects after the last try. */
+/** Keeps the person's answers to gate rows and manual review lines, YOLO included, in the store of their repository, the only place `decide` takes them from; rejects after the last try. */
 export async function keepGateAnswers($: EngineInterface, repo: string, branch: string | null, added: readonly Decision[]): Promise<void> {
   const answers = added.map(decision => ({ branch, key: decision.key, answer: decision.answer, note: decision.note ?? '', at: decision.at }))
 
@@ -168,11 +173,14 @@ export async function keepGateAnswers($: EngineInterface, repo: string, branch: 
   }))
 }
 
+/** The person's answers kept for one branch, gate rows and review lines, as the Needs you tab kept them. */
+export async function answersOf($: EngineInterface, repo: string, branch: string | null): Promise<GateAnswer[]> {
+  return parseGateAnswers(await $.store.get(gateAnswersKey(repo))).filter(answer => answer.branch === branch)
+}
+
 /** The person's answers to the gate rows of one branch, by decision key, as the Needs you tab kept them. */
 export async function gateAnswersIn($: EngineInterface, repo: string, branch: string | null): Promise<Map<string, GateReply>> {
-  const answers = parseGateAnswers(await $.store.get(gateAnswersKey(repo)))
-
-  return new Map(answers.filter(answer => answer.branch === branch).map(answer => [answer.key, { answer: answer.answer, note: answer.note }]))
+  return new Map((await answersOf($, repo, branch)).map(answer => [answer.key, { answer: answer.answer, note: answer.note }]))
 }
 
 /**
@@ -181,7 +189,7 @@ export async function gateAnswersIn($: EngineInterface, repo: string, branch: st
  * other branches, as a message for the person, or null.
  */
 export async function recordDecisions($: EngineInterface, { repo, worktree, branch }: AnswerHome, added: readonly Decision[]): Promise<string | null> {
-  const kept = (await readDecisions($, worktree, branch)).filter(old => !added.some(fresh => fresh.key === old.key))
+  const kept = (await readDecisions($, worktree, branch)).filter(old => !added.some(fresh => fresh.key === old.key && fresh.question === old.question))
 
   await writeRecord($, worktree, branch, FILE, { version: 1, decisions: [...kept, ...added] })
 

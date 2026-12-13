@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-work-tool
+**Branch:** feat/workflow/42-asking-and-inbox
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -422,10 +422,10 @@ test file that proves it.
     T9.5); done
     when: none of the three mentions `EnterWorktree`,
     and both flows still work without the mod
-- [ ] **T4 — Asking the person, and a sectioned Needs you** (GENERAL-2, GENERAL-6) — depends on: T11;
+- [x] **T4 — Asking the person, and a sectioned Needs you** (GENERAL-2, GENERAL-6) — depends on: T11;
   done when: all criteria under "Asking the person" and "Needs you" have a passing test or, for skill
   text, a search that finds no other instruction
-  - [ ] **T4.1 — One section on how to ask** — tier: standard; files:
+  - [x] **T4.1 — One section on how to ask** — tier: standard; files:
     `skills/orchestrate/SKILL.md`, `skills/plan-first/SKILL.md`, `skills/act-first/SKILL.md`,
     `skills/watch-pr/SKILL.md`, `skills/review-gate/SKILL.md`; the section says what
     goes where, as the criteria under "Asking the person" list it (Needs you, the dialog, and what
@@ -433,36 +433,44 @@ test file that proves it.
     first, context that stands alone; the lines about "Ready to ship" go; a reply never ends on a question; nothing left to do → end the turn, the
     answer starts the next; without the mod, ask in the chat; done when: `grep -rniE
     'stop and ask|in one message|ask the user' skills` finds only lines that point to the section
-  - [ ] **T4.2 — The standing instruction and the tool's own words** — tier: junior; files: new
+  - [x] **T4.2 — The standing instruction and the tool's own words** — tier: junior; files: new
     `inbox/standing.ts`, `inbox/register.tsx`, `tests/asking.test.tsx`; a `prompt.compose` hook adds
     one `session` section `workflow:asking`, at most 60 words and always the same, last in the list;
     the `ask_user` description opens with "Ask the person a question"; its failure text names
     AskUserQuestion; tests: the section is there once, after what `next` answered; done when:
     `asking` passes
-  - [ ] **T4.3 — Every question is saved** — tier: standard; files: `inbox/questions.ts`,
+  - [x] **T4.3 — Every question is saved** — tier: standard; files: `inbox/questions.ts`,
     `inbox/store.ts`, `local.ts`, `tests/questions-files.test.tsx`; a question without a worktree
     goes to the base checkout's questions file; tests: asked without a worktree → in the file, and back
     after a restart with the same number; next one after the restart → a higher number; base not a
     repository → kept in memory, and the reply says so; done when: `questions-files` passes
-  - [ ] **T4.4 — Sections** — tier: standard; files: new `inbox/sections.ts`, `view/inbox.tsx`,
+  - [x] **T4.4 — Sections** — tier: standard; files: new `inbox/sections.ts`, `view/inbox.tsx`,
     `tests/inbox-layout.test.tsx`; adds: `Section = 'decisions' | 'questions' | 'notifications'` and
     `sectionOf(kind: InboxKind): Section`; tests: one item of each kind → three headings in order
     with counts; an empty section → no heading; done when: `inbox-layout` passes
-  - [ ] **T4.5 — No "Ready to ship" item** — tier: standard; depends on: T4.4; files:
+  - [x] **T4.5 — No "Ready to ship" item** — tier: standard; depends on: T4.4; files:
     `inbox/collect.ts`, `inbox/yolo.ts`, `inbox/sections.ts`, `tests/ready-to-ship.test.tsx`,
     `README.md` (the **Needs you** row); removes `shipItems`, the `ship` kind and its shorthands; tests: gate passed and no pull request → no
     item and no notice; done when: `ready-to-ship` passes and nothing names the `ship` kind
-  - [ ] **T4.6 — A blocked gate tells the person** — tier: standard; depends on: T4.5; files:
+  - [x] **T4.6 — A blocked gate tells the person** — tier: standard; depends on: T4.5; files:
     `gate/register.ts`, `gate/tool.ts`, `inbox/collect.ts`, `tests/gate-blocked.test.tsx`; a gate that
     closes `blocked` puts one item under Notifications, naming the branch and its open rows, and
     notifies once; the item goes when a new gate is opened; tests: closed `blocked` → one item and one
     notice; closed `pass` → none; opened again → gone; done when: `gate-blocked` passes
-  - [ ] **T4.7 — An answer is given once** — tier: standard; files: `gate/tool.ts`, `decisions.ts`,
+  - [x] **T4.7 — An answer is given once** — tier: standard; files: `gate/tool.ts`, `decisions.ts`,
     `inbox/collect.ts`, `tests/gate-answers.test.tsx`; the person's answer to a manual review finding,
     "let the agent decide" included, counts for the gate row made from that finding, read from the
     mod's own store and not from `decisions.json`; tests: answered before the gate opens → the row is
     not asked again and `decide` takes it; the finding reads differently → asked; an answer only in
     `decisions.json` → asked; done when: `gate-answers` passes
+  - [x] **T4.8 — What T11's review left** (GENERAL-8, GENERAL-16, GENERAL-17) — tier: standard; files:
+    `record-files.ts`, `checks/`, `README.md` (the line that runs the check), `tests/items-kit.ts`,
+    `tests/items-approval.test.tsx`, `tests/items-guard.test.tsx`, `tests/record-files.test.ts`;
+    `commonDirOf` also answers one absolute path with git before 2.31, which echoes `--path-format`
+    and prints a relative path; the freeze test of `checks/real-git.ts` moves to a file of its own
+    with the shared part in a kit; `put()` moves to `tests/items-kit.ts` and replaces `write()`; tests:
+    a reply the old way → the same absolute path; two repositories → different ones; done when: the
+    tests and both real-git files pass
 - [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17; its PR closes #48) — depends on: T4; done when: a plan
   with three branches shows each task once, and `run_tasks` sends each unit to its own worktree
   - [ ] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
@@ -627,6 +635,13 @@ test file that proves it.
 - **T9.5** is new: the person works in plain text and never calls a skill by name.
 - **T4.5:** the person does not want to be asked about a pull request in Needs you, because `open_pr`
   asks. The step removes the "Ready to ship" item instead of fixing its race.
+- **T10** also checks that the standing instruction on asking reaches the lead's prompt and not an
+  implementer's.
+- **T4.3:** a question without a worktree belongs to the base checkout, so its notification starts with
+  that checkout's branch. `inbox/register.tsx` looks the checkouts up first when none are known yet.
+- **T4.7:** the matching sits in `gate/carry.ts` and runs on `open` and `verify`. After
+  its review, an answer counts only for the exact finding the person read: rule, file, line and text.
+- **T4.8** is new: the three findings T11's gate deferred (F8, F9, F10).
 - **T4.7** is new: in T11's gate the person had already answered a manual finding, and the gate asked
   for the same decision again.
 - **T4.6** is new: #45, which T1's pull request (#51) closes, also says that a gate closing `blocked`

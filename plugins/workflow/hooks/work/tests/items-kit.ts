@@ -136,3 +136,10 @@ export function keptItems(items: readonly WorkItem[], approved: string | null = 
 
   return { [itemsKey(ROOT)]: { version: 1, items }, [reviewsKey(ROOT)]: { version: 1, reviews } }
 }
+
+/** Writes a file through the Write tool; the refusal, or '' when it went through. */
+export async function put($: TestEngine, path: string, content: string): Promise<string> {
+  const { deny } = await $.tool.call({ tool: 'Write', file_path: path, content })
+
+  return deny ?? ''
+}

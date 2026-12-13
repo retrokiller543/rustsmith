@@ -1,10 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 
-import { questionKey } from '../inbox/collect'
+import { type InboxKind, questionKey } from '../inbox/collect'
+import { type Section, sectionOf } from '../inbox/sections'
 import { slug } from '../view/inbox'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, TREE, type TestEngine } from './fixtures'
+import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, ROOT, TREE, type TestEngine } from './fixtures'
 import { startSession } from './session-kit'
-import { ask, openInbox, titles } from './inbox-kit'
+import { ask, openInbox, shownText, titles } from './inbox-kit'
+import { manualReview, RECORDS } from './remembered-kit'
 
 const HOST = { commands: { ...NO_FORGE, ...COMMON_DIR_REPLY } }
 const CONTEXT = `Plan: ${TREE}/docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.`
@@ -53,11 +55,45 @@ test('Send is there before anything is answered, and handing over to the agent c
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([])
 
-  await ui.press({ key: `short-${slug(questionKey({ worktree: null, id: 'Q1' }))}-2` })
+  await ui.press({ key: `short-${slug(questionKey({ worktree: ROOT, id: 'Q1' }))}-2` })
   expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label).slice(-3)).toEqual([
     'Send 1 answer',
     'Discard',
     'Let the agent decide the other 1',
   ])
+  await ui.unmount()
+})
+
+test('each kind of item belongs to one section', () => {
+  const kinds: Record<InboxKind, Section> = {
+    question: 'questions',
+    plan: 'questions',
+    manual: 'decisions',
+    decision: 'decisions',
+    approval: 'decisions',
+    ready: 'decisions',
+    blocked: 'notifications',
+  }
+
+  for (const [kind, section] of Object.entries(kinds)) expect(sectionOf(kind as InboxKind)).toBe(section)
+})
+
+test('the tab names each section that has items, with its count, and no other', async ($, on) => {
+  fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/review.json`]: JSON.stringify(manualReview('does the retry path need a test?')) } })
+  await startSession($)
+
+  const only = await openInbox($)
+
+  expect(await shownText(only)).toContain('Decisions (1)')
+  expect(await shownText(only)).not.toContain('Questions')
+  await only.unmount()
+
+  await ask($, 'Name the flag?')
+  await ask($, 'Which port?')
+
+  const ui = await openInbox($)
+  const lines = (await shownText(ui)).split('\n')
+
+  expect(lines.filter(line => /^(Decisions|Questions|Notifications) \(/.test(line))).toEqual(['Decisions (1)', 'Questions (2)'])
   await ui.unmount()
 })

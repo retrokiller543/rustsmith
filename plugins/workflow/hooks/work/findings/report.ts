@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Decision } from '../decisions'
 import { readDecisions } from '../decisions'
+import { oneLine } from '../one-line'
 import { captureLine, foreignWorktree, headOf, readJson, recordsDir, writeRecord } from '../record-files'
 import { queue } from '../queue'
 import { fingerprint } from '../records'
@@ -39,7 +40,7 @@ export function decidedNote(decisions: readonly Decision[]): string | null {
 
   return [
     'Already decided by the user; report these PASS, not MANUAL:',
-    ...decided.map(decision => `- ${decision.id}${decision.subject === '' ? '' : ` ${decision.subject}`}: "${decision.answer}"`),
+    ...decided.map(decision => `- ${decision.id}${decision.subject === '' ? '' : ` ${decision.subject}`} (${oneLine(decision.question)}): "${decision.answer}"`),
   ].join('\n')
 }
 

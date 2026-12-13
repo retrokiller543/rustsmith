@@ -6,7 +6,7 @@ import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
-import { checkoutAt } from '../state'
+import { board, checkoutAt } from '../state'
 import { drawInbox } from '../view/inbox'
 import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers } from './answers'
 import { collectInbox, unsavedNote } from './collect'
@@ -14,6 +14,7 @@ import { readUnfolded, toggleExpanded, turnTo } from './expanded'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
 import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions, takeNotices, text } from './questions'
+import { withStanding } from './standing'
 
 export const INBOX_PANE = 'workflow-inbox'
 
@@ -38,7 +39,7 @@ export async function registerInboxTools($: EngineInterface) {
   await $.tool.register({
     name: ASK_TOOL,
     description:
-      'Leave a question for the person in the /work "Needs you" tab and notify them, without stopping. Keep working on what does not depend on it; their answers arrive together in one message. Use for decisions only the person can make, not for anything the code or plan already answers.',
+      'Ask the person a question: it goes to the /work "Needs you" tab and they are notified, without stopping. Keep working on what does not depend on it; their answers arrive together in one message. Use for decisions only the person can make, not for anything the code or plan already answers.',
     inputSchema: ASK_SCHEMA,
     isDeferred: false,
   })
@@ -68,11 +69,11 @@ export async function refreshAfter($: EngineInterface): Promise<string> {
     )
 }
 
-/** Looks the question's worktree up when no refresh has found it yet; why that failed, when it did. */
+/** Looks the question's worktree, or the checkouts when it names none, up when no refresh has found it yet; why that failed, when it did. */
 async function findWorktree($: EngineInterface, input: Record<string, unknown>): Promise<string | undefined> {
   const worktree = text(input.worktree)
 
-  if (worktree === '' || checkoutAt(worktree) !== null) return undefined
+  if (worktree === '' ? board.checkouts.length > 0 : checkoutAt(worktree) !== null) return undefined
 
   return refreshLocal($).then(() => undefined, (error: unknown) => messageOf(error))
 }
@@ -92,6 +93,12 @@ async function send($: EngineInterface, isYolo: boolean) {
 }
 
 export function registerInboxHooks(on: On) {
+  on('prompt.compose', async (_, e, next) => {
+    const result = await next(e)
+
+    return { sections: withStanding(result.sections) }
+  }).catch(($, e, next) => next(e))
+
   on('tool.run', { tool: ASK_NAME }, async ($, e) => {
     const question = await recordAsk($, e as Record<string, unknown>)
 
@@ -100,7 +107,7 @@ export function registerInboxHooks(on: On) {
     await noticeInbox($)
 
     return reply(`Asked as ${question.id}; the person was notified.${question.file === undefined ? ` It is ${unsavedNote(question)}.` : ''} Carry on with what does not depend on it.${await takeNotices($)}`)
-  }).catch(($, e, next) => ({ deny: `ask_user could not record the question: ${next.error.message}; ask it in the chat instead.` }))
+  }).catch(($, e, next) => ({ deny: `ask_user could not record the question: ${next.error.message}; ask it with AskUserQuestion instead.` }))
 
   on('tool.run', { tool: CLOSE_NAME }, async ($, e) => {
     const id = text(e.id)

@@ -7,17 +7,12 @@ import { partsOf, revealed } from '../view/plan-text'
 import { slug } from '../view/inbox'
 import { ROOT, type TestEngine } from './fixtures'
 import { openInbox, pick, shownText, titles, type InboxUi } from './inbox-kit'
-import { answer, begin, changed, COPY, DRAFT, keptItems, PLAN, planItem, readyKey, registered, show, SLUG, unset, work } from './items-kit'
+import { answer, begin, changed, COPY, DRAFT, keptItems, PLAN, planItem, put, readyKey, registered, show, SLUG, unset, work } from './items-kit'
 import { sha256 } from './session-kit'
 
 const OTHER = PLAN.replace('Button', 'Menu')
 const APPROVED: PlanReview['answer'] = { isApproved: true, text: 'Approve', at: 'now' }
 const PROSE = 'a line of the plan that goes on for a while, so the text gets long\n'
-
-/** Writes the draft through the Write tool; the refusal, or '' when it went through. */
-async function write($: TestEngine, content: string): Promise<string> {
-  return (await $.tool.call({ tool: 'Write', file_path: DRAFT, content })).deny ?? ''
-}
 
 /** Presses the button of the plan's item that shows another part of its text. */
 async function unfold(ui: InboxUi, text: string, name: 'more' | 'next' | 'back') {
@@ -148,8 +143,8 @@ test('an approved plan is set up and frozen with the text its digest names, from
     trace.store.set(itemsKey(ROOT), { version: 1, items: [unset({ approved })] })
     trace.store.set(reviewsKey(ROOT), { version: 1, reviews })
 
-    expect(await write($, OTHER)).toContain('it is frozen')
-    expect(await write($, PLAN)).toBe('')
+    expect(await put($, DRAFT, OTHER)).toContain('it is frozen')
+    expect(await put($, DRAFT, PLAN)).toBe('')
     trace.files.set(DRAFT, draft)
     expect(await work($, 'approve')).toContain('is checked out in')
     expect(trace.files.get(COPY)).toBe(PLAN)
@@ -162,9 +157,9 @@ test('when the approved text is lost nothing is committed; it can be written bac
   const trace = await begin($, on, { files: { [DRAFT]: OTHER }, store: { [itemsKey(ROOT)]: { version: 1, items: [unset({ approved })] }, [reviewsKey(ROOT)]: { version: 1, reviews: [later] } } })
 
   expect(await work($, 'approve')).toContain(`is lost, and its draft holds another one. Write exactly that text to ${DRAFT}`)
-  expect(await write($, OTHER)).toContain('could not be found to compare with')
+  expect(await put($, DRAFT, OTHER)).toContain('could not be found to compare with')
   expect(changed(trace.calls)).toEqual([])
-  expect(await write($, PLAN)).toBe('')
+  expect(await put($, DRAFT, PLAN)).toBe('')
   trace.files.set(DRAFT, PLAN)
   expect(await work($, 'draft', { slug: 'next' })).toContain(`still works on the plan ${SLUG}`)
   trace.files.set(DRAFT, OTHER)

@@ -1,9 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 
+import { collapsePath } from './tasks/plan-path'
+
 const RECORDS_DIR = '.tasks'
 export const DETACHED = 'detached'
 const EXCLUDE_LINE = `/${RECORDS_DIR}/`
 const TIMEOUT_MS = 20_000
+const ECHOED = '--path-format=absolute\n'
 
 /** The folder holding a worktree's records of every branch. */
 export function recordsRoot(worktree: string): string {
@@ -60,9 +63,17 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** The absolute path of the git directory every worktree of a path's repository shares, or null when git cannot name it. */
+/** A path made absolute from a folder, with `.` and `..` resolved. */
+function resolveFrom(folder: string, path: string): string {
+  return collapsePath(path.startsWith('/') ? path : `${folder}/${path}`)
+}
+
+/** The absolute path of the git directory every worktree of a path's repository shares, or null when git cannot name it; git before 2.31 echoes `--path-format` and prints the path relative to the folder, which is made absolute here. */
 export async function commonDirOf($: EngineInterface, path: string): Promise<string | null> {
-  return captureLine($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], path)
+  const out = (await capture($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], path))?.trim()
+  const dir = out?.startsWith(ECHOED) === true ? out.slice(ECHOED.length).trim() : out
+
+  return dir === undefined || dir === '' ? null : resolveFrom(path, dir)
 }
 
 /** Why the mod refuses to work on a worktree an agent named: null when it belongs to the repository of the session's directory. */

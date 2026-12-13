@@ -97,3 +97,8 @@ export function isPutAside(row: GateRow): boolean {
 export function resolvedDisposition(kind: Ledger['kind']): Disposition {
   return kind === 'code' ? 'fixed' : 'incorporated'
 }
+
+/** Whether a row is settled for a pass: put aside, or fixed and found resolved by a verifying review. */
+export function isSettled(row: GateRow): boolean {
+  return isPutAside(row) || ((row.disposition === 'fixed' || row.disposition === 'incorporated') && row.verification === 'resolved')
+}

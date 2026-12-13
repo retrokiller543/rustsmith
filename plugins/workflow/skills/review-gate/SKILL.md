@@ -70,11 +70,13 @@ directory). A refusal comes back as an error that says what to do; read it and c
    `reason` may be left out on such a row: the user's answer becomes it. A row the user
    left to you ("Decide these yourself") is decided by you, with your own `reason` for
    `deferred` and `rejected`.
-   An urgent row may be asked in the dialog (AskUserQuestion) instead: open the question
-   with `Gate row <id> in <branch>`, quote the row's finding word for word after it, as the
-   Needs you tab does (`Gate row F1 in <branch> ("<finding>")`), or the answer does not
-   count, and offer `fix it`, `defer` and `reject`. An answer that timed out does not count either. The mod
-   settles the row from the answer the dialog returns, as if it had been given in the tab,
+   A manual finding the user already answered in the tab before `open` is not asked again: the
+   reply names its row and the answer, and you record it with `decide` at once.
+   Only when the user asks to answer a row right here, use the dialog (AskUserQuestion): open
+   the question with `Gate row <id> in <branch>`, quote the row's finding word for word after
+   it, as the Needs you tab does (`Gate row F1 in <branch> ("<finding>")`), or the answer does
+   not count, and offer `fix it`, `defer` and `reject`. An answer that timed out does not count
+   either. The mod settles the row from the answer the dialog returns, as if it had been given in the tab,
    so call `decide` afterwards. A dismissed dialog settles nothing; the row stays in the tab.
 4. **Fix.** Call `fixing`, then have the fixes made as the caller specified.
 5. **Verify.** Repeat the same review on the same scope, then call `verify`. Anything
@@ -84,8 +86,8 @@ directory). A refusal comes back as an error that says what to do; read it and c
    open row nowhere cannot show it fixed, so `verify` refuses it and names those rules:
    run the reviewers that own them, then call `verify` again.
 6. Fix whatever is new or not addressed, review and `verify` once more, then call
-   `close`. Still open after that, `close` gives `blocked`: stop and take it to the user.
-   No further loops. Otherwise call `close` as soon as every row is settled.
+   `close`. Still open after that, `close` gives `blocked`: stop and take it to
+   the user as `workflow:orchestrate` ("Ask the user") says. No further loops. Otherwise call `close` as soon as every row is settled.
 
 A manual review finding that an open gate holds is answered once, on its gate row. The
 `/work` **Needs you** tab lists the row and not the review line; once the user's answer
@@ -108,4 +110,4 @@ to you needs your `reason`; a row with no answer yet is refused.
 (fixed · deferred · rejected), and the ledger path the tool reported.
 
 The gate records the git tree of the files it passed on, so committing exactly those files
-keeps it current for `open_pr` and **Ready to ship**.
+keeps it current for `open_pr`.
