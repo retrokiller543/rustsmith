@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Split } from '../view/card'
 import { cellsOf } from '../view/cells'
-import { card, chip, choiceButtons, codeBlock, fileLink, progressBar, pullLink, sectionRule, splitBar } from '../view/card'
+import { card, chip, choiceButtons, codeBlock, fileLink, placeLink, progressBar, pullLink, sectionRule, splitBar } from '../view/card'
 import type { Elements } from '../view/shared'
 import { drawingPane } from './drawing-kit'
 import { texts } from './session-kit'
@@ -119,6 +119,28 @@ test('progress, code and links draw the engine elements, and a link without a us
   expect(drawn.slice(-4)).toEqual(['src/io.rs:7', 'nowhere', '#56', '#57'])
   await ui.unmount()
 })
+
+const PLACES: { what: string; file: string; link?: [string, string]; text?: string }[] = [
+  { what: 'a path in the worktree', file: 'src/io.rs', link: ['io.rs:7', 'file:///w/tree/src/io.rs'] },
+  { what: 'an absolute path in the worktree', file: '/w/tree/src/io.rs', link: ['io.rs:7', 'file:///w/tree/src/io.rs'] },
+  { what: 'a path that goes up and stays in the worktree', file: 'src/../docs/./a.md', link: ['a.md:7', 'file:///w/tree/docs/a.md'] },
+  { what: 'a path that goes up out of the worktree', file: '../../etc/passwd', text: '/etc/passwd:7' },
+  { what: 'an absolute path outside the worktree', file: '/etc/passwd', text: '/etc/passwd:7' },
+  { what: 'an absolute path that goes up out of the worktree', file: '/w/tree/../io.rs', text: '/w/io.rs:7' },
+  { what: "a folder whose name starts with the worktree's", file: '../tree-old/io.rs', text: '/w/tree-old/io.rs:7' },
+]
+
+for (const worktree of ['/w/tree', '/w/other/../tree/']) {
+  for (const { what, file, link, text } of PLACES) {
+    test(`${what} ${worktree} is ${link === undefined ? 'its whole path as plain text' : 'a link to the file'}`, async ($, on) => {
+      const ui = await drawingPane($, on).draw(48, elements => placeLink(elements, { worktree, file, line: 7 }))
+
+      expect((await ui.findAll({ type: 'Link' })).map(one => [one.props.label, one.props.href])).toEqual(link === undefined ? [] : [link])
+      expect(await texts(ui)).toEqual(text === undefined ? [] : [text])
+      await ui.unmount()
+    })
+  }
+}
 
 test('a path that cannot be encoded gives its label as plain text', async ($, on) => {
   const pane = drawingPane($, on)

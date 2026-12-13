@@ -1,10 +1,13 @@
 import type { RenderChildren, RenderElement } from 'claude-code'
 
 import type { Option } from '../../../types'
+import { locationOf } from '../gate/model'
+import { isInside } from '../state'
+import { collapsePath } from '../tasks/plan-path'
 import { isWebAddress } from '../watch/clean'
 import { cellsOf } from './cells'
 import { revealed } from './plan-text'
-import { type Elements, type Tone } from './shared'
+import { type Elements, type Tone, baseName } from './shared'
 
 const RULE = '─'
 const BAR = '━'
@@ -25,6 +28,9 @@ export type Choices = { id: string; options: readonly Option[]; picked: readonly
 
 /** What a link draws and where it goes: the text, and a path or URL that is null when there is none. */
 export type LinkTarget = { label: string; target: string | null }
+
+/** A place in a file of a worktree, its path absolute or taken inside the worktree. */
+export type Place = { worktree: string; file: string; line: number | null }
 
 /** How many lines of a bar each state gets: `ok`, `error` and `warning`, in that order, drawn in success, error and warning. */
 export type Split = { ok: number; error: number; warning: number }
@@ -187,6 +193,14 @@ function fileHref(target: string | null): string | null {
 /** A place in a file as a link to `file://` and the absolute path; plain text when the path is missing or not absolute. */
 export function fileLink(elements: Elements, link: LinkTarget) {
   return linkTo(elements, link, fileHref(link.target))
+}
+
+/** A place in a worktree as a link named after its file. An agent wrote the path, so one that leads out of the worktree is no link: it is plain text, with the whole path it leads to. */
+export function placeLink(elements: Elements, { worktree, file, line }: Place) {
+  const path = collapsePath(file.startsWith('/') ? file : `${worktree}/${file}`)
+  const isLinked = isInside(path, collapsePath(worktree))
+
+  return fileLink(elements, { label: locationOf({ file: path, line }, isLinked ? baseName : undefined) ?? '', target: isLinked ? path : null })
 }
 
 /** The address of an `http` or `https` URL as the engine measures it, percent-encoded; null when there is none or it does not parse. */

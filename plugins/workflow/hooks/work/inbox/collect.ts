@@ -10,6 +10,7 @@ import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
 import type { Checkout } from '../state'
 import { board } from '../state'
+import type { Place } from '../view/card'
 import { doneKey } from '../watch/model'
 import { approvalCard, blockedCard, consentCard, doneCard, gateCard, handoffCard, manualCard, planQuestionCard, questionCard, readyCard } from './cards'
 
@@ -41,8 +42,8 @@ export type InboxItem = {
   options: Option[]
   /** Whether the answer is about exactly the words of `body`, as an approval is. */
   isExact: boolean
-  /** The place in a file the item is about, its path absolute or inside the worktree. */
-  place: { worktree: string; file: string; line: number | null } | null
+  /** The place in a file the item is about, or null. */
+  place: Place | null
   /** The web address the item is about, or null. */
   url: string | null
   isMulti?: boolean

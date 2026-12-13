@@ -1,14 +1,13 @@
 import type { RenderElement } from 'claude-code'
 
 import type { Draft } from '../../../types'
-import { locationOf } from '../gate/model'
 import { draftText } from '../inbox/answers'
 import { CHIP } from '../inbox/cards'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Unfolded } from '../inbox/expanded'
-import { type CardTone, card, chip, choiceButtons, fileLink, pullLink, shownLabel } from './card'
+import { type CardTone, card, chip, choiceButtons, placeLink, pullLink, shownLabel } from './card'
 import { partsOf, revealed, shownLine } from './plan-text'
-import { type Elements, baseName } from './shared'
+import type { Elements } from './shared'
 
 /** What the controls of a card do: open it, pick an option, write or undo the answer, show or fold a plan's text, turn to another part of a long text, or put a notice away. */
 export type CardActions = {
@@ -129,13 +128,6 @@ export function foldedCard(elements: Elements, { item, id, draft }: Shown, actio
       </Box>
     </Button>,
   )
-}
-
-/** The place an item is about as a link to the file, a relative path taken inside its worktree. */
-function placeLink(elements: Elements, { worktree, file, line }: NonNullable<InboxItem['place']>) {
-  const target = file.startsWith('/') ? file : `${worktree.replace(/\/+$/, '')}/${file}`
-
-  return fileLink(elements, { label: locationOf({ file, line }, baseName) ?? '', target })
 }
 
 /** The shown part of a body, with what a plan says above its text and the number of the part when there are several. */
