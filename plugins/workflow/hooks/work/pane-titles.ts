@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { collectInbox } from './inbox/collect'
 import { readQuestions } from './inbox/questions'
 import { type DockedPane, INBOX_PANE, REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
+import { countOf } from './records'
 import { board, repaint } from './state'
 
 /** One tab of the sidebar: the pane it is and its name, which its title starts with. */
@@ -25,7 +26,7 @@ export const TABS: Record<string, Tab> = {
 
 /** How many findings failed in the last review of every checkout; the manual ones are counted in Needs you. */
 function failedFindings(): number {
-  return board.checkouts.flatMap(({ records }) => records.review?.results ?? []).filter(result => result.status === 'fail').length
+  return countOf(board.checkouts.flatMap(({ records }) => records.review?.results ?? []), 'fail')
 }
 
 /** The title of each tab by its pane: the name, with its count when there is one. */
