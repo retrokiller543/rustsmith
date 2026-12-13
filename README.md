@@ -217,13 +217,10 @@ The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. The
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
-| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, a gate that closed blocked, and what `workflow:watch-pr` did under one of your grants (a notice with a Seen button). The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Each item is a card, and one is open at a time. Its whole text is
-drawn as Markdown, the answers are buttons, and a note field takes your own words. A plan to approve
-has a chip of its own, PLAN APPROVAL. A finding with a fix shows the fix as a diff. Nothing in it asks
-about opening a pull request: `open_pr` asks for that itself. Answer each one in place, with a shorthand (Fix it, Ignore, Approve, an agent's option) or your own words, then send them all as one message. |
-| **Work** | each item of this session as a card: its stage (plan, build, ship, green, review or merged), its tasks, its running agents, and a tree of its stacks and branches, each with its pull request, CI, review threads and what keeps the branch from being green. A stage that rests on facts nobody could read is marked `?`. Merged items fold. Below come what other sessions registered (dimmed), the other checkouts of the repository and the watched pull requests. |
-| **Review** | per branch, the verdict and how many rules passed, failed, wait for you or were not checked, with a bar. Each finding and each open gate row is a line that opens into a card with its text, its code and its fix. |
-| **Tasks** | each plan with its branches in stack order and their tasks, each with its mark (see below), the implementer's tier, what it waits on and the latest tool of a running agent. Finished branches fold. Then the waves, which tasks can run together, and the Review line, which counts the branches whose gate passed. A task is complete only once the review gate of its branch passed or its pull request merged. |
+| **Needs you** | everything waiting on you: questions an agent asked through the `ask_user` tool, fix or reply drafts `workflow:watch-pr` holds for approval, gate rows marked `needs-decision`, review lines marked `manual`, the unanswered bullets of a plan's `## Open questions`, a gate that closed blocked, and what `workflow:watch-pr` did under one of your grants (a notice with a Seen button). The tab has three sections, **Decisions**, **Questions** and **Notifications**, and lists only those that have items. Each item is a card, and one is open at a time. Its whole text is drawn as Markdown, the answers are buttons, and a note field takes your own words. A plan to approve has a chip of its own, PLAN APPROVAL. A finding with a fix shows the fix as a diff. Nothing in it asks about opening a pull request: `open_pr` asks for that itself. Answer each one in place, then send them all as one message. |
+| **Work** | each item of this session as a card: its stage (plan, build, ship, green, review or merged), its tasks, its running agents, and a tree of its stacks and branches, each with its pull request, CI, review threads and what keeps the branch from being green. A stage that rests on facts nobody could read is marked `?`. Merged items fold. Below come what other sessions registered (dimmed), the other checkouts of the repository, the watched pull requests, and implementers that belong to no worktree. |
+| **Review** | per branch, the verdict and how many rules passed, failed, wait for you or were not checked, with a bar. Each finding and each open gate row is a line that opens into a card with its text, its code and its fix. Tools that failed to run are listed too. |
+| **Tasks** | each plan this session registered, with its branches in stack order and their tasks, each with its mark (see below), the implementer's tier, what it waits on and the latest tool of a running agent. Finished branches fold. The plans of worktrees that are not registered come after them, and those of other sessions last, dimmed. Under each plan stand the waves, which tasks can run together, and the Review line, which counts the branches whose gate passed. A task is complete only once the review gate of its branch passed or its pull request merged. |
 
 The marks of a task:
 
@@ -231,7 +228,7 @@ The marks of a task:
 |---|---|
 | `○` | not started |
 | `●` | working |
-| `◑` | built: the implementer is done, not reviewed yet |
+| `◑` | built: the task is ticked, and not reviewed yet |
 | `◎` | reviewing |
 | `↻` | fixing what a review found |
 | `✓` | complete |
@@ -266,7 +263,8 @@ Some buttons message the lead as if you had typed it, and start nothing themselv
 The Review tab reads the records `workflow:review` and `workflow:review-gate` leave in
 `<worktree>/.tasks/<branch>/` (see `skills/review/references/records.md`). A record whose commit
 or working-tree fingerprint no longer matches the worktree is marked stale, so a review never
-looks current after the code moved on. A gate also stays current after you commit exactly the files it passed on: it records their git tree.
+looks current after the code moved on. A gate also stays current after you commit exactly the files
+it passed on: it records their git tree.
 
 Each new item in **Needs you** raises a push notification, and a toast inside the session. What is
 already waiting when the session starts or reloads is listed without a notification. Agents call
