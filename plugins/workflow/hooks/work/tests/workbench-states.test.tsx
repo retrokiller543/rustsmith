@@ -1,37 +1,27 @@
 import { expect, test } from 'claude-code/testing'
 
-import { WORKBENCH_PANE } from '../panes'
+import { READER_PANE, WORKBENCH_PANE } from '../panes'
 import { fakeHost, NO_FORGE } from './fixtures'
 import { hotkeys, moveRing, shownText } from './inbox-kit'
 import { begin, DRAFT, FOLDER, PLAN, show } from './items-kit'
 import { tamper } from './reader-kit'
-import { runWork, startSession } from './session-kit'
-import { columnsOf, mountWorkbench, openWorkbench, viewKeys, workbenchSession, type WorkbenchUi } from './workbench-kit'
-
-const WORKBENCH = WORKBENCH_PANE
-const READER = 'workflow-reader'
-
-/** The element id of the item of Needs you that is open in the Workbench. */
-async function openId(ui: WorkbenchUi): Promise<string> {
-  const [key] = await viewKeys(ui)
-
-  return key?.slice('source-'.length) ?? ''
-}
+import { keysOf, runWork, startSession } from './session-kit'
+import { columnsOf, mountWorkbench, openWorkbench, viewId, workbenchSession } from './workbench-kit'
 
 test('the ring moving to an element of another card of Needs you in the Workbench opens that card', async ($, on) => {
   await workbenchSession($, on)
 
   const ui = await openWorkbench($)
-  const before = await openId(ui)
+  const before = await viewId(ui)
   const other = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).find(key => key.startsWith('open-q-') && key !== `open-${before}`)
 
-  await moveRing($, other ?? '', WORKBENCH)
+  await moveRing($, other ?? '', WORKBENCH_PANE)
   await ui.unmount()
 
   const again = await mountWorkbench($)
 
   expect(before).not.toBe('')
-  expect(`open-${await openId(again)}`).toBe(other)
+  expect(`open-${await viewId(again)}`).toBe(other)
   await again.unmount()
 })
 
@@ -39,16 +29,16 @@ test('the ring moving to an element of Work, Tasks or Review in the Workbench le
   await workbenchSession($, on)
 
   const ui = await openWorkbench($)
-  const before = await openId(ui)
+  const before = await viewId(ui)
   const elements = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).filter(key => /^(run|review|fold|toggle)/.test(key))
 
-  for (const element of elements) await moveRing($, element, WORKBENCH)
+  for (const element of elements) await moveRing($, element, WORKBENCH_PANE)
   await ui.unmount()
 
   const again = await mountWorkbench($)
 
   expect(elements.length).toBeGreaterThan(0)
-  expect(await openId(again)).toBe(before)
+  expect(await viewId(again)).toBe(before)
   await again.unmount()
 })
 
@@ -63,7 +53,7 @@ test('the dock button of a pane too narrow for columns shows the docked tab it c
   await ui.press({ key: 'narrow-dock' })
   expect(trace.opens).toHaveLength(1)
   expect(trace.opens[0]).toMatchObject({ id: 'workflow-work', title: 'Work', focus: true })
-  expect(trace.panes.has(WORKBENCH)).toBe(false)
+  expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
   await ui.unmount()
 })
 
@@ -73,8 +63,8 @@ test('the reader hint opens the Reader in place of the Workbench, which the Read
 
   trace.opens.length = 0
   await ui.press({ key: 'hint-reader' })
-  expect(trace.opens.map(({ id }) => id)).toEqual([READER])
-  expect(trace.panes.has(WORKBENCH)).toBe(false)
+  expect(trace.opens.map(({ id }) => id)).toEqual([READER_PANE])
+  expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
   await ui.unmount()
 })
 
@@ -149,7 +139,7 @@ test('a finding open in both Review and Needs you draws its stored text in both 
 
   await ui.press({ key: `review:${FOLDER}:GENERAL-18:src/tz.rs:` })
 
-  const keys = (await ui.findAll({})).flatMap(element => (element.key === undefined ? [] : [element.key]))
+  const keys = await keysOf(ui)
   const shown = await shownText(ui)
 
   expect(shown.split('second reason')).toHaveLength(3)

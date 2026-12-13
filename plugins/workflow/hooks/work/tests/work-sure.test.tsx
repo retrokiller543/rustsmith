@@ -1,30 +1,18 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { ActItem } from '../items/model'
 import { BRANCH, fakeHost, NO_FORGE, REQUEST } from './fixtures'
 import { cellsOf } from '../view/cells'
-import { BOTTOM, FOLDER, UPPER } from './items-kit'
+import { BOTTOM, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
-import { mountBand, openSidebar, runWork, startSession, texts } from './session-kit'
-import { forgeOf, openWork, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
+import { bandRow, openSidebar, openTab, runWork, startSession, texts } from './session-kit'
+import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, watching } from './work-tab-kit'
 
-const BUILT: ActItem = { kind: 'act', session: 's1', goal: 'ship the core', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: null }
 const UNREADABLE = { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } }
 
-/** What the band drew, as one row. */
-async function bandRow($: Parameters<typeof mountBand>[0]): Promise<string> {
-  const band = await mountBand($, 120)
-  const row = (await band.findAll({ type: 'Text' })).map(text => text.text ?? '').join('')
-
-  await band.unmount()
-
-  return row
-}
-
 test('a built item whose forge was not read is marked unread in the card and in the band', async ($, on) => {
-  await startWork($, on, [BUILT], [], { commands: UNREADABLE })
+  await startWork($, on, [BUILT_ACT], [], { commands: UNREADABLE })
 
-  const ui = await openWork($, 60)
+  const ui = await openTab($, 'work', 60)
   const card = await texts(ui)
 
   await ui.unmount()
@@ -33,9 +21,9 @@ test('a built item whose forge was not read is marked unread in the card and in 
 })
 
 test('small work with no passed gate is marked unread at build while the forge was not read', async ($, on) => {
-  await startWork($, on, [BUILT], [], { gates: [], commands: UNREADABLE })
+  await startWork($, on, [BUILT_ACT], [], { gates: [], commands: UNREADABLE })
 
-  const ui = await openWork($, 60)
+  const ui = await openTab($, 'work', 60)
   const card = await texts(ui)
 
   await ui.unmount()
@@ -47,7 +35,7 @@ test('small work with no passed gate is marked unread at build while the forge w
 test('a plan whose branch has tasks is a sure build though the forge was not read', async ($, on) => {
   await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { gates: [], commands: UNREADABLE }, { bottom: REGISTERED })
 
-  const ui = await openWork($, 60)
+  const ui = await openTab($, 'work', 60)
   const card = await texts(ui)
 
   await ui.unmount()
@@ -62,7 +50,7 @@ test('a branch at ship with no worktree is marked unread, though its pull reques
 
   await startWork($, on, [gone], [], {}, { draft: tick(REGISTERED, 'T1') })
 
-  const ui = await openWork($, 60)
+  const ui = await openTab($, 'work', 60)
   const card = await texts(ui)
 
   await ui.unmount()
@@ -75,9 +63,9 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
   let isDown = false
   const commands = { ...forgeOf([pull()]), ...READ_THREADS }
 
-  await startWork($, on, [BUILT], [], { commands, files: { [REQUEST]: watching(1) }, respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined) })
+  await startWork($, on, [BUILT_ACT], [], { commands, files: { [REQUEST]: watching(1) }, respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined) })
 
-  const read = await openWork($, 60)
+  const read = await openTab($, 'work', 60)
   const before = await texts(read)
 
   await read.unmount()
@@ -87,7 +75,7 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
   isDown = true
   await runWork($, 'work')
 
-  const ui = await openWork($, 60)
+  const ui = await openTab($, 'work', 60)
   const card = await texts(ui)
 
   await ui.unmount()
@@ -101,7 +89,7 @@ test('a long row of a branch in an unfolded run keeps its lead, and nothing is d
 
   await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { commands, files: { [REQUEST]: watching(2) } }, { upper: tick(REGISTERED, 'T2') })
 
-  const ui = await openWork($, 24)
+  const ui = await openTab($, 'work', 24)
   const fold = (await ui.findAll({})).find(element => element.key?.startsWith('fold-'))?.key
 
   await ui.press({ key: fold ?? 'fold-' })

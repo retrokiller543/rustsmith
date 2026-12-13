@@ -1,13 +1,27 @@
-import type { WorkItem } from '../items/model'
-import { BOTTOM, FOLDER, keptItems, UPPER } from './items-kit'
-import { PANE } from './fixtures'
+import type { ActItem, PlanItem, WorkItem } from '../items/model'
+import { allMerged, BOTTOM, FOLDER, keptItems, unset, UPPER } from './items-kit'
+import { ROOT } from './fixtures'
 import type { TestEngine, TestOn } from './fixtures'
 import { gate, type Extra, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
-import { runWork, texts } from './session-kit'
+import { openTab, texts } from './session-kit'
 import { TIP, tip } from './watch-kit'
+
+/** An act of this session on a branch without a worktree. */
+export const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix the typo', issues: ['#7'], base: 'main', branch: { name: 'fix/typo', tasks: [], worktree: null, pull: null }, handedOffAt: null }
+
+/** An act of this session that is built on the bottom branch of the registered plan, with its worktree. */
+export const BUILT_ACT: ActItem = { ...ACT, goal: 'ship the core', issues: [], branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null } }
+
+/** A plan of another session. */
+export const OTHER = unset({ session: 's2', slug: 'their-plan', draft: `${ROOT}/.tasks/drafts/their-plan/plan.md` })
 
 /** The answers that let the watch read the threads of a pull request: its tip, its view and no threads. */
 export const READ_THREADS = { [TIP]: tip('m1'), 'gh pr view': { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'abc', checks: ['SUCCESS'] }) }, 'gh api --hostname github.com --paginate --slurp repos/acme/app/': { stdout: '[[]]' } }
+
+/** The registered plan with every branch merged, as cleanup records it, and these worktrees left. */
+export function mergedPlan(worktrees: { bottom: string | null; upper: string | null } = { bottom: FOLDER, upper: null }): PlanItem {
+  return allMerged(registeredPlan(UPPER_FOLDER), branch => (branch.name === BOTTOM ? worktrees.bottom : branch.name === UPPER ? worktrees.upper : null))
+}
 
 /** The request file of a watch that follows the pull request of the bottom branch, and of the upper one when `count` is two. */
 export function watching(count: 1 | 2): string {
@@ -31,16 +45,9 @@ export async function startWork($: TestEngine, on: TestOn, items: WorkItem[], pu
   return start($, on, registeredPlan(UPPER_FOLDER), { gates: [gate(FOLDER, BOTTOM, 'pass')], store: keptItems(items, REGISTERED), commands: forgeOf(pulls), ...extra }, { bottom: tick(REGISTERED, 'T1', 'T3'), ...copies })
 }
 
-/** The Work tab mounted in a pane `columns` wide. */
-export async function openWork($: TestEngine, columns: number) {
-  await runWork($, 'work')
-
-  return $.ui.mount({ ...PANE, requestId: 'workflow-work', props: { ...PANE.props, title: 'work', bodyColumns: columns } })
-}
-
 /** Every text the Work tab drew at this width, in order. */
 export async function drawnAt($: TestEngine, columns: number): Promise<string[]> {
-  const ui = await openWork($, columns)
+  const ui = await openTab($, 'work', columns)
   const drawn = await texts(ui)
 
   await ui.unmount()

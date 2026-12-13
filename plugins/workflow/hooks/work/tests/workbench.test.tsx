@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { cellsOf } from '../view/cells'
 import { TWO_FROM, layoutOf } from '../view/workbench'
 import { ask, hotkeys } from './inbox-kit'
-import { texts } from './session-kit'
+import { keysOf, texts } from './session-kit'
 import { columnsOf, openWorkbench, WIDTHS, workbenchSession, wideTexts } from './workbench-kit'
 
 test('three columns stand side by side from 130 columns, each under its own heading and as wide as the layout says', async ($, on) => {
@@ -55,7 +55,7 @@ for (const columns of [100, 129, 130, 200]) {
     await workbenchSession($, on)
 
     const ui = await openWorkbench($, { columns })
-    const keys = (await ui.findAll({})).flatMap(element => (element.key === undefined ? [] : [element.key]))
+    const keys = await keysOf(ui)
 
     expect(keys.length).toBeGreaterThan(30)
     expect(new Set(keys).size).toBe(keys.length)

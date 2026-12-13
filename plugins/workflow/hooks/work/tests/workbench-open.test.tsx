@@ -4,14 +4,7 @@ import { NO_FORGE, fakeHost } from './fixtures'
 import { ask, FULL, hotkeys, markdown, mountInbox, shownText } from './inbox-kit'
 import { begin, DRAFT, PLAN, show } from './items-kit'
 import { runWork, startSession, texts } from './session-kit'
-import { mountWorkbench, openWorkbench, viewKeys, type WorkbenchUi } from './workbench-kit'
-
-/** The element id of the item whose Rendered and Source buttons the Workbench draws. */
-async function viewId(ui: WorkbenchUi): Promise<string> {
-  const [key] = await viewKeys(ui)
-
-  return key?.slice('source-'.length) ?? ''
-}
+import { mountWorkbench, openWorkbench, viewId } from './workbench-kit'
 
 const CONTEXT = 'It names the zone‮ of a time.\n\n- `--tz` is shorter'
 

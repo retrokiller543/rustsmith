@@ -67,6 +67,13 @@ export async function wideTexts(ui: WorkbenchUi, columns: number): Promise<strin
   return (await texts(ui)).filter(text => cellsOf(text) > widest && !text.includes(' '))
 }
 
+/** The element id of the item whose Rendered and Source buttons the Workbench draws. */
+export async function viewId(ui: WorkbenchUi): Promise<string> {
+  const [key] = await viewKeys(ui)
+
+  return key?.slice('source-'.length) ?? ''
+}
+
 /** The keys of the Source buttons the Workbench draws, one for each item that is open. */
 export async function viewKeys(ui: WorkbenchUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).flatMap(({ key = '' }) => (key.startsWith('source-') ? [key] : []))

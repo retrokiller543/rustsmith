@@ -1,5 +1,5 @@
 import { itemsKey, parseItems } from '../items/registry'
-import type { PlanItem, WorkItem } from '../items/model'
+import type { PlanItem, WorkBranch, WorkItem } from '../items/model'
 import { reviewsKey } from '../items/review'
 import { draftPath } from '../tasks/plan-path'
 import { COMMON_DIR_REPLY, fakeHost, lines, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
@@ -122,6 +122,29 @@ export function planItem(extra: Partial<PlanItem> = {}): PlanItem {
     handedOffAt: null,
     ...extra,
   }
+}
+
+/** A branch of no task, worktree or pull request, with these fields changed. */
+export function bareBranch(name: string, change: Partial<WorkBranch> = {}): WorkBranch {
+  return { name, tasks: [], worktree: null, pull: null, ...change }
+}
+
+/** `count` bare branches named `<prefix>/<number>`. */
+export function bareBranches(count: number, prefix: string): WorkBranch[] {
+  return Array.from({ length: count }, (_, at) => bareBranch(`${prefix}/${at}`))
+}
+
+/** A plan of this session whose one stack holds these branches. */
+export function planOf(slug: string, branches: WorkBranch[]): PlanItem {
+  return planItem({ slug, stacks: [{ name: 'Stack 1', base: 'main', branches }] })
+}
+
+/** The commit that merged the branches of a plan, as cleanup records it. */
+export const MERGED = 'abc'
+
+/** The plan with every branch merged, as cleanup records it; `worktreeOf` says the worktree each keeps, the one it had when left out. */
+export function allMerged(plan: PlanItem, worktreeOf: (branch: WorkBranch) => string | null = branch => branch.worktree): PlanItem {
+  return { ...plan, stacks: plan.stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => ({ ...branch, merged: MERGED, worktree: worktreeOf(branch) })) })) }
 }
 
 /** The plan of this session, approved, with no worktree yet. */
