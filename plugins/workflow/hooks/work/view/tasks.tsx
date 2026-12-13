@@ -1,9 +1,9 @@
 import { sectionRule } from './card'
 import { cellsOf, fitted } from './cells'
 import { shownLine } from './plan-text'
-import { type Elements, OTHER_SESSIONS } from './shared'
+import { type Elements, OTHER_SESSIONS, plural } from './shared'
 import { LOOK, barWidth, drawLegend, drawRow, progressLine } from './task-row'
-import { type BranchBlock, type PlanBlock, type ReviewLine, type TasksPlan, type WaveLine, LIMITS } from './tasks-plan'
+import { type BranchBlock, type PlanBlock, type ReviewLine, type TasksPlan, type WaveLine, LIMITS, foldKey, isBranchOpen } from './tasks-plan'
 
 /** What the tab is drawn from: the plans, the keys of the finished branches that are unfolded, and the columns of the pane. */
 export type TasksView = { plan: TasksPlan; unfolded: ReadonlySet<string>; columns: number }
@@ -11,19 +11,11 @@ export type TasksView = { plan: TasksPlan; unfolded: ReadonlySet<string>; column
 /** What the tab's controls do: fold a finished branch, or unfold it. */
 export type TasksActions = { toggle: (key: string) => void }
 
-/** The prefix of the keys of branches in the state of what is unfolded, which the Needs you cards share. */
-export const FOLD_PREFIX = 'tasks-fold:'
-
 const EMPTY = 'No worktree has a plan. Write one with workflow:plan-first.'
 const NO_TASKS = 'This plan has no tasks.'
 const FOOTER = 'Status is read from ticks, agents and the gate.'
 const NO_BRANCHES = 'no branches yet'
 const NOTE_CELLS = 500
-
-/** The key a branch is kept under in the state of what is unfolded. */
-export function foldKey(branch: Pick<BranchBlock, 'key'>): string {
-  return `${FOLD_PREFIX}${branch.key}`
-}
 
 /** A text as one drawn line of at most `columns` cells. */
 function fit(text: string, columns: number): string {
@@ -98,7 +90,7 @@ function branchHead(elements: Elements, branch: BranchBlock, state: { isOpen: bo
 /** A branch: its line, and its rows unless it is finished and folded. */
 function branchLines(elements: Elements, branch: BranchBlock, isDim: boolean, view: TasksView, actions: TasksActions) {
   const { Box } = elements
-  const isOpen = !branch.isFoldable || view.unfolded.has(foldKey(branch))
+  const isOpen = isBranchOpen(branch, view.unfolded)
 
   return (
     <Box key={`block-${branch.key}`} flexDirection="column">
@@ -168,7 +160,7 @@ function planBlock(elements: Elements, block: PlanBlock, view: TasksView, action
       {block.leftOut > 0 && <Text dimColor>{`${block.leftOut} more ${block.leftOut === 1 ? 'task' : 'tasks'} not shown, ${LIMITS.rows} are drawn in all`}</Text>}
       {block.waves.length > 0 && sectionRule(elements, 'WAVES', columns)}
       {block.waves.map(wave => waveLine(elements, wave, columns, block.isDim))}
-      {block.wavesLeftOut > 0 && <Text dimColor>{`${block.wavesLeftOut} more waves not shown`}</Text>}
+      {block.wavesLeftOut > 0 && <Text dimColor>{`${plural(block.wavesLeftOut, 'more wave')} not shown`}</Text>}
       {block.review !== null && sectionRule(elements, 'REVIEW', columns)}
       {block.review !== null && reviewLine(elements, block.review, columns, block.isDim)}
     </Box>

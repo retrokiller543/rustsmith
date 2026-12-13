@@ -14,5 +14,5 @@ export function actionsOn($: EngineInterface): TasksActions {
 export async function drawTasksPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const unfolded = new Set(await readExpanded($))
 
-  return drawTasks($.ui.resolve(e), { plan: planTasks(), unfolded, columns: e.props.bodyColumns }, actionsOn($))
+  return drawTasks($.ui.resolve(e), { plan: planTasks(unfolded), unfolded, columns: e.props.bodyColumns }, actionsOn($))
 }

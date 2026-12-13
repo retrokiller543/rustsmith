@@ -1,6 +1,6 @@
 import { waitingInReview } from '../inbox/collect'
 import { branchesOf, REVIEW_TASK } from '../items/checks'
-import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
+import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, itemStage, openFirst, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
 import type { PlanItem, WorkBranch } from '../items/model'
 import { type TaskStatus, taskStatus } from '../items/status'
 import type { GateRow } from '../records'
@@ -54,6 +54,19 @@ type Place = { key: string; isDim: boolean; read: (unit: PlanTask) => Reading }
 export const NO_COPY = 'No copy of its plan.md was found.'
 const NO_BRANCH = 'No branch'
 
+/** The prefix of the keys of branches in the state of what is unfolded. */
+export const FOLD_PREFIX = 'tasks-fold:'
+
+/** The key a branch is kept under in the state of what is unfolded. */
+export function foldKey(branch: Pick<BranchBlock, 'key'>): string {
+  return `${FOLD_PREFIX}${branch.key}`
+}
+
+/** Whether a branch draws its rows: all but a finished branch that has not been unfolded. */
+export function isBranchOpen(branch: Pick<BranchBlock, 'key' | 'isFoldable'>, unfolded: ReadonlySet<string>): boolean {
+  return !branch.isFoldable || unfolded.has(foldKey(branch))
+}
+
 /** The agent of a unit: the last run under its ID in the worktree of its branch. */
 function runIn(worktree: string | null, task: PlanTask): Run | null {
   return worktree === null ? null : runFor(task, runsIn(checkoutAt(worktree)?.path ?? worktree))
@@ -100,13 +113,15 @@ function wavesIn(key: string, tasks: readonly PlanTask[], statuses: ReadonlyMap<
   return { waves: lines, leftOut: all.length - lines.length }
 }
 
-/** The plan with at most `budget.rows` rows kept, in order; the rest is counted. */
-function capped(block: PlanBlock, budget: { rows: number }): PlanBlock {
+/** The plan with at most `budget.rows` rows kept, in order; the rest is counted. Only the rows of branches that are drawn open are charged and counted. */
+function capped(block: PlanBlock, budget: { rows: number }, unfolded: ReadonlySet<string>): PlanBlock {
   let leftOut = 0
 
   const sections = block.sections.map(section => ({
     ...section,
     branches: section.branches.map(branch => {
+      if (!isBranchOpen(branch, unfolded)) return branch
+
       const kept = branch.rows.slice(0, Math.max(0, budget.rows))
 
       budget.rows -= kept.length
@@ -213,13 +228,14 @@ function checkoutBlock(checkout: Checkout): PlanBlock | null {
   return blockOf(place, { issue: null, name: checkout.branch ?? '(detached HEAD)', detail: plan.slug, sections, review: line }, tasks)
 }
 
-/** What the Tasks tab draws, read from the board: the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions. At most `LIMITS.plans` plans and `LIMITS.rows` rows of tasks are kept; the rest is counted. */
-export function planTasks(): TasksPlan {
+/** What the Tasks tab draws, read from the board: the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions. This session's plans come newest first, the newest that is not merged at the top. At most `LIMITS.plans` plans and `LIMITS.rows` rows of tasks in branches that are drawn open are kept; the rest is counted. */
+export function planTasks(unfolded: ReadonlySet<string>): TasksPlan {
   const plans = board.items.filter(entry => entry.item.kind === 'plan')
   const held = new Set(plans.flatMap(({ item }) => (item.kind === 'plan' ? branchesOf(item.stacks).flatMap(branch => (branch.worktree === null ? [] : [`${branch.worktree}\n${item.slug}`])) : [])))
   const keys = uniqueKeys(plans.map(({ item }) => `plan-${item.kind === 'plan' ? item.slug : ''}`))
   const registered = plans.map((entry, at) => ({ entry, block: registeredBlock(entry, keys[at] ?? `plan-${at}`) }))
-  const own = registered.filter(({ entry }) => entry.isMine).flatMap(({ block }) => block ?? [])
+  const mine = openFirst(registered.filter(({ entry }) => entry.isMine), ({ entry }) => itemStage(entry) !== 'merged')
+  const own = mine.flatMap(({ block }) => block ?? [])
   const others = registered.filter(({ entry }) => !entry.isMine).flatMap(({ block }) => block ?? [])
   const loose = board.checkouts.filter(checkout => checkout.plan !== null && !held.has(`${checkout.path}\n${checkout.plan.slug}`)).flatMap(checkout => checkoutBlock(checkout) ?? [])
   const budget = { rows: LIMITS.rows }
@@ -231,7 +247,7 @@ export function planTasks(): TasksPlan {
 
     room.plans -= kept.length
 
-    return kept.map(block => capped(block, budget))
+    return kept.map(block => capped(block, budget, unfolded))
   }
 
   return { own: take(own), loose: take(loose), others: take(others), leftOut: Math.max(0, total - LIMITS.plans) }

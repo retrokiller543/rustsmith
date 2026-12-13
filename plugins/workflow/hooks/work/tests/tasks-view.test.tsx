@@ -168,8 +168,18 @@ test('tasks that wait on each other in a circle are drawn, in a last wave togeth
   await ui.unmount()
 })
 
-test('plans over the limit are counted, and the plans of other sessions keep their place', async ($, on) => {
-  const plans = Array.from({ length: 10 }, (_, at) => ({ ...registeredPlan(), slug: `p${at}`, draft: `${ROOT}/.tasks/drafts/p${at}/plan.md` }))
+/** A plan registered by this session whose draft copy is the registered text. */
+function planNamed(slug: string, extra: object = {}) {
+  return { ...registeredPlan(), slug, draft: `${ROOT}/.tasks/drafts/${slug}/plan.md`, ...extra }
+}
+
+/** The names of the plans a tab drew, in order. */
+function namesDrawn(drawn: string[]): string[] {
+  return drawn.filter(text => /^(p|theirs)\d?$/.test(text))
+}
+
+test('plans over the limit are counted, and the newest are the ones drawn', async ($, on) => {
+  const plans = Array.from({ length: 10 }, (_, at) => planNamed(`p${at}`))
   const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
 
   await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
@@ -177,8 +187,85 @@ test('plans over the limit are counted, and the plans of other sessions keep the
   const ui = await openAt($, 48)
   const drawn = await texts(ui)
 
-  expect(drawn.filter(text => /^p\d$/.test(text))).toHaveLength(8)
+  expect(namesDrawn(drawn)).toEqual(['p9', 'p8', 'p7', 'p6', 'p5', 'p4', 'p3', 'p2'])
   expect(drawn).toContain('2 more plans not shown')
+  await ui.unmount()
+})
+
+test('the newest plan that is not merged comes first, then the rest newest first', async ($, on) => {
+  const merged = (plan: ReturnType<typeof planNamed>) => ({ ...plan, stacks: plan.stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => ({ ...branch, merged: 'abc' })) })) })
+  const plans = [planNamed('p0'), planNamed('p1'), merged(planNamed('p2'))]
+  const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
+
+  await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
+
+  const ui = await openAt($, 48)
+
+  expect(namesDrawn(await texts(ui))).toEqual(['p1', 'p2', 'p0'])
+  await ui.unmount()
+})
+
+test('the plans of other sessions are drawn after this session\'s, under their own heading', async ($, on) => {
+  const plans = [planNamed('p0'), planNamed('p1'), planNamed('theirs', { session: 's2' })]
+  const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
+
+  await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
+
+  const ui = await openAt($, 48)
+  const drawn = await texts(ui)
+
+  expect(namesDrawn(drawn)).toEqual(['p1', 'p0', 'theirs'])
+  expect(drawn.indexOf('p0')).toBeLessThan(drawn.indexOf('Other sessions'))
+  expect(drawn.indexOf('Other sessions')).toBeLessThan(drawn.indexOf('theirs'))
+  await ui.unmount()
+})
+
+/** A plan of two branches: the bottom one with 120 tasks, all ticked, and the upper one with 80 that are not. */
+async function startFolded($: Parameters<typeof start>[0], on: Parameters<typeof start>[1]) {
+  const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => `T${from + at}`)
+  const text = planWith(...ids(1, 200).map(id => line(id, 'A task')))
+  const base = registeredPlan(UPPER_FOLDER)
+  const [first] = base.stacks
+  const [bottom, upper] = first?.branches ?? []
+  const plan = { ...base, stacks: [{ ...base.stacks[0]!, branches: [{ ...bottom!, tasks: ids(1, 120) }, { ...upper!, tasks: ids(121, 200) }] }] }
+
+  await start($, on, plan, { gates: [gate(FOLDER, BOTTOM, 'pass')] }, { draft: text, bottom: tick(text, ...ids(1, 120)), upper: text })
+}
+
+test('rows of a finished branch that is folded are not charged to the rows the tab draws', async ($, on) => {
+  await startFolded($, on)
+
+  const ui = await openAt($, 130)
+  const drawn = await texts(ui)
+
+  expect(drawn.filter(one => /^T\d+ A task/.test(one))).toHaveLength(80)
+  expect(drawn.some(one => one.includes('more tasks not shown'))).toBe(false)
+  await ui.unmount()
+})
+
+test('rows of a finished branch that is unfolded are charged like any other', async ($, on) => {
+  await startFolded($, on)
+
+  const ui = await openAt($, 130)
+
+  await ui.press({ key: FOLD_KEY })
+
+  const drawn = await texts(ui)
+
+  expect(drawn.filter(one => /^T\d+ A task/.test(one))).toHaveLength(150)
+  expect(drawn).toContain('50 more tasks not shown, 150 are drawn in all')
+  await ui.unmount()
+})
+
+test('one wave left out is counted in the singular', async ($, on) => {
+  const tasks = Array.from({ length: 25 }, (_, at) => line(`T${at + 1}`, 'Step', at === 0 ? '' : `depends on: T${at}; `))
+  const text = planWith(...tasks)
+
+  await start($, on, { ...registeredPlan(), stacks: [] }, {}, { bottom: text, draft: text })
+
+  const ui = await openAt($, 130)
+
+  expect(await texts(ui)).toContain('1 more wave not shown')
   await ui.unmount()
 })
 

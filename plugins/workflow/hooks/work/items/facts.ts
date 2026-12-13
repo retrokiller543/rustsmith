@@ -33,6 +33,14 @@ export function checkoutOfBranch(branch: WorkBranch | null): Checkout | null {
   return checkout !== null && checkout.path === branch?.worktree && checkout.branch === branch.name ? checkout : null
 }
 
+/** This session's work in the order the tabs draw it: the newest that is not merged first, then the rest newest first. `newestLast` is in the order the board holds it, the newest last. */
+export function openFirst<T>(newestLast: readonly T[], isOpen: (one: T) => boolean): T[] {
+  const newest = [...newestLast].reverse()
+  const open = newest.find(isOpen)
+
+  return open === undefined ? newest : [open, ...newest.filter(one => one !== open)]
+}
+
 /** Whether a read of the forge says what its pull requests are: it was read, or the repository has no origin and so no pull requests. Anything else, a missing read included, leaves them unknown. */
 export function isForgeStatusRead(status: ForgeStatus | undefined): boolean {
   return status?.kind === 'ok' || status?.kind === 'no-origin'
