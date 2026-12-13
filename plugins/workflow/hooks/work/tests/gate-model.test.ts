@@ -87,7 +87,7 @@ test('a row left open and a result that does not apply read back as written', ()
   expect(review?.results[0]).toMatchObject({ id: 'GENERAL-2', status: 'not-applicable' })
 })
 
-const found = (id: string, file: string, text: string, fix: string) => ({ id, by: 'r', status: 'fail' as const, file, line: 1, summary: '', text, fix })
+const found = (id: string, file: string, text: string, fix: string) => ({ id, by: 'r', status: 'fail' as const, file, line: 1, summary: '', text, fix, isFixLong: false })
 const FIRST = found('GENERAL-2', 'src/a.rs', 'flush dropped', '@@ -1 +1 @@\n-a\n+b')
 const SECOND = found('GENERAL-2', 'src/a.rs', 'open dropped', '@@ -9 +9 @@\n-c\n+d')
 const FLUSH_ROW = { rule: 'GENERAL-2', file: 'src/a.rs', finding: 'GENERAL-2 src/a.rs:1 flush dropped' }

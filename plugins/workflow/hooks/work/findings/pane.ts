@@ -1,6 +1,7 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import { reviewKey } from '../decisions'
+import { findingText } from '../gate/model'
 import type { ReviewResult } from '../records'
 import { orTell, messageOf } from '../errors'
 import { collectInbox, type InboxItem } from '../inbox/collect'
@@ -43,8 +44,9 @@ function waitingFor(plan: ReviewPlan, items: readonly InboxItem[]): Map<string, 
     const mine = items.filter(({ settles }) => settles?.worktree === checkout.path)
 
     for (const { key, subject } of findings) {
-      const { id, file, text } = subject.kind === 'result' ? subject.result : { id: '', file: null, text: '' }
-      const item = mine.find(({ kind, settles }) => kind === 'manual' && settles?.key === reviewKey(id, file) && settles.question === text)
+      const { id, file, line, text } = subject.kind === 'result' ? subject.result : { id: '', file: null, line: null, text: '' }
+      const finding = findingText({ rule: id, file, line, status: 'manual', text })
+      const item = mine.find(({ kind, settles }) => kind === 'manual' && settles?.key === reviewKey(id, file) && settles.finding === finding)
 
       if (item !== undefined) answers.set(key, item.key)
     }
@@ -108,7 +110,7 @@ async function textsOf($: EngineInterface, e: RenderInput<'Pane'>, opened: Opene
   const place = result.file === null ? null : { worktree: block.checkout.path, file: result.file, line: result.line }
   const isStale = block.checkout.records.review?.freshness === 'stale'
 
-  return withCode($, elements, key, { fix: result.fix, place, isStale }, await prepareTexts($, { surface: e.surface, elements }, text))
+  return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place, isStale }, await prepareTexts($, { surface: e.surface, elements }, text))
 }
 
 /** Draws the Review tab. Only the open finding has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */

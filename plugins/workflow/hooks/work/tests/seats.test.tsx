@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
 import { register } from '../register'
-import { openSeat } from '../seats'
+import { openSeat, wanted } from '../seats'
 import { slug } from '../view/inbox'
-import { captured, failedNext, FAILURES } from './engine-kit'
+import { captured, failedNext, FAILURES, fakeEngine } from './engine-kit'
 import { fakeHost, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { ask, fields, mountInbox, mountReader, openItem, titles } from './inbox-kit'
@@ -203,3 +203,11 @@ for (const args of ['inbox full now', 'work full', 'full', 'inbox wide', 'constr
     expect(trace.opens).toEqual([])
   })
 }
+
+test('a last seat that cannot be read is told to the person, and the dock opens on Work', async () => {
+  const { $, toasts } = fakeEngine({ brokenState: 'state is locked' })
+  const asked = await wanted($, '')
+
+  expect(asked?.seat).toBe('dock')
+  expect(toasts).toEqual(['The last seat could not be read: state is locked'])
+})

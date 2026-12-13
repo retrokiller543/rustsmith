@@ -119,3 +119,10 @@ test('an item without a text but with code still says there is no text besides t
   expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('There is no text besides the title.')
   await ui.unmount()
 })
+
+test('the open card of a review line whose fix is over the limits shows the lines around its place and says the fix was too long', async ($, on) => {
+  const ui = await cardWith($, on, { finding: { fix: `@@ -5 +5 @@\n+${'y'.repeat(200_000)}` } })
+
+  expect(await codes(ui)).toEqual([{ source: SOURCE.split('\n').slice(1, 8).join('\n'), path: 'src/tz.rs', startLine: 2 }])
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('The fix of the review was too long to show.')
+})

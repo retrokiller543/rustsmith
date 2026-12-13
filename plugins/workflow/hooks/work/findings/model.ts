@@ -3,7 +3,7 @@ import { reviewKey } from '../decisions'
 import { hasSameText } from '../gate/match'
 import { findingText, sameFinding, where } from '../gate/model'
 import type { GateRow, ResultStatus, ReviewResult } from '../records'
-import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
+import { isReadableVersion, isTooLong, MAX_FIX_LINES, readWholeResult, RECORD_VERSION, STATUSES } from '../records'
 
 /** How a verification tool fared: it ran, it could not run, or the project has none. */
 export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
@@ -32,10 +32,6 @@ export type ReviewFile = {
 
 const TOOL_STATUSES: readonly ToolStatus[] = ['ran', 'failed-to-run', 'absent']
 const DEFAULT_SCOPE = 'working tree'
-
-/** The most lines a fix may have; a longer one is left out, as is one over `MAX_FIX_CHARACTERS`. */
-export const MAX_FIX_LINES = 20
-const MAX_FIX_CHARACTERS = 4000
 
 /** What the `report_findings` tool takes. */
 export const REPORT_SCHEMA = {
@@ -96,19 +92,14 @@ function readTool(raw: unknown): ToolRun | null {
   }
 }
 
-/** Whether a fix is longer than a card shows: over `MAX_FIX_LINES` lines or `MAX_FIX_CHARACTERS` characters. */
-function isTooLong({ fix }: Pick<ReviewResult, 'fix'>): boolean {
-  return fix.length > MAX_FIX_CHARACTERS || fix.replace(/\n$/, '').split('\n').length > MAX_FIX_LINES
-}
-
 /** Reads the tool's input; each finding without its own `by` is credited to `by`, and a fix that is too long is left out and named in `longFixes`. */
 export function readReport(input: Record<string, unknown>, by: string): Report {
   const findings = Array.isArray(input.findings) ? input.findings : []
   const read = findings
-    .map(readResult)
+    .map(readWholeResult)
     .filter(result => result !== null)
     .map(result => (result.by === '' ? { ...result, by } : result))
-  const results = read.map(result => (isTooLong(result) ? { ...result, fix: '' } : result))
+  const results = read.map(result => (isTooLong(result) ? { ...result, fix: '', isFixLong: true } : result))
 
   return {
     results,
@@ -120,16 +111,26 @@ export function readReport(input: Record<string, unknown>, by: string): Report {
 }
 
 /**
- * The fix of the review line that stands for a gate row: of its rule and file (`sameFinding`), and
- * of the text the row was opened with when exactly one has it, else the only line of that rule and
- * file. Empty when none can be told to stand for it, or its fix is empty.
+ * The review line that stands for a gate row: of its rule and file (`sameFinding`), and of the
+ * text the row was opened with when exactly one has it, else the only line of that rule and file.
+ * Null when none can be told to stand for it.
  */
-export function fixFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): string {
+function standingFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): ReviewResult | null {
   const same = results.filter(result => sameFinding(row, result.id, result.file))
   const equal = same.filter(result => hasSameText(row, { rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }))
   const standing = equal.length > 0 ? equal : same
 
-  return standing.length === 1 ? (standing[0]?.fix ?? '') : ''
+  return standing.length === 1 ? (standing[0] ?? null) : null
+}
+
+/** The fix of the review line that stands for a gate row (`standingFor`); empty when none does, or its fix is empty. */
+export function fixFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): string {
+  return standingFor(row, results)?.fix ?? ''
+}
+
+/** Whether the review line that stands for a gate row (`standingFor`) had a fix that was left out for its length. */
+export function isFixLongFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): boolean {
+  return standingFor(row, results)?.isFixLong ?? false
 }
 
 /** Whether the person answered this manual finding: a decision of its rule and file whose question is the finding's text or its whole one-line finding. */
@@ -184,7 +185,8 @@ export function readReviewFile(raw: unknown): ReviewFile | null {
 
   if (file === null || !isReadableVersion(file.version) || typeof file.head !== 'string' || typeof file.fingerprint !== 'string') return null
 
-  const report = readReport({ findings: file.results, tools: file.tools }, '')
+  const report = readReport({ findings: [], tools: file.tools }, '')
+  const results = (Array.isArray(file.results) ? file.results : []).map(readWholeResult).filter(result => result !== null)
 
   return {
     version: RECORD_VERSION,
@@ -194,7 +196,7 @@ export function readReviewFile(raw: unknown): ReviewFile | null {
     at: typeof file.at === 'string' ? file.at : '',
     scope: typeof file.scope === 'string' ? file.scope : DEFAULT_SCOPE,
     verdict: 'empty',
-    results: report.results,
+    results,
     tools: report.tools,
   }
 }

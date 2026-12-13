@@ -13,6 +13,7 @@ const result = (overrides: Partial<ReviewResult>): ReviewResult => ({
   summary: '',
   text: '',
   fix: '',
+  isFixLong: false,
   ...overrides,
 })
 

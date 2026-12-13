@@ -1,6 +1,6 @@
 import type { Option, Question } from '../../../types'
 import type { RememberedDecision } from '../decisions'
-import { fixFor } from '../findings/model'
+import { fixFor, isFixLongFor } from '../findings/model'
 import { sameAsBefore } from '../findings/similar'
 import { isSettled, where } from '../gate/model'
 import { REVIEW_TASK } from '../items/checks'
@@ -21,7 +21,7 @@ import type { InboxItem, InboxKind } from './collect'
 const BRIEF_LENGTH = 100
 
 /** What a card says of its item and offers as answers: the words, without where an answer goes. */
-export type CardText = Pick<InboxItem, 'title' | 'meta' | 'body' | 'options' | 'isExact' | 'place' | 'url' | 'fix' | 'isStale'>
+export type CardText = Pick<InboxItem, 'title' | 'meta' | 'body' | 'options' | 'isExact' | 'place' | 'url' | 'fix' | 'isFixLong' | 'isStale'>
 
 /** The word on the chip of each kind of item; null for a question, which a mark tells. */
 export const CHIP: Record<InboxKind, string | null> = {
@@ -38,7 +38,7 @@ export const CHIP: Record<InboxKind, string | null> = {
 }
 
 /** What a card has when its kind says nothing else: no Markdown, no options, no place, no address, no fix. */
-const BARE = { meta: '', body: '', options: [], isExact: false, place: null, url: null, fix: '', isStale: false } satisfies Partial<CardText>
+const BARE = { meta: '', body: '', options: [], isExact: false, place: null, url: null, fix: '', isFixLong: false, isStale: false } satisfies Partial<CardText>
 
 /** The mod's own answers as options: none has a detail or is recommended. */
 function offered(...labels: readonly string[]): Option[] {
@@ -98,6 +98,7 @@ export function manualCard(checkout: Checkout, branch: string, result: ReviewRes
     options: [...before, ...offered('fix it', 'ignore')],
     place: placeIn(checkout, result),
     fix: result.fix,
+    isFixLong: result.isFixLong,
     isStale,
   }
 }
@@ -111,6 +112,7 @@ export function gateCard(checkout: Checkout, branch: string, row: GateRow): Card
     options: offered('fix it', 'defer', 'reject'),
     place: placeIn(checkout, row),
     fix: fixFor(row, checkout.records.review?.results ?? []),
+    isFixLong: isFixLongFor(row, checkout.records.review?.results ?? []),
     isStale: isStaleIn(checkout),
   }
 }

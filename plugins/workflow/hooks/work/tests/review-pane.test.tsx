@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { partsOf } from '../view/plan-text'
 import { slug } from '../view/inbox'
-import { gateKey } from '../decisions'
+import { gateKey, reviewKey } from '../decisions'
 import { type Host, type TestEngine, type TestOn, TREE } from './fixtures'
 import { actionsOn } from '../findings/pane'
 import { planReview } from '../view/review-plan'
@@ -212,4 +212,49 @@ test('a gate row answered or gone when its way is pressed says that it no longer
   answer('key')
   await settled()
   expect(toasts).toEqual(['Needs you could not be shown: it no longer waits in Needs you'])
+})
+
+test('pressing the way of the second of two manual findings of one rule, file and text opens its own card in Needs you', async ($, on) => {
+  const { files } = await seededGate([])
+  const second = { ...MANUAL, line: 70 }
+  const { ui } = await openReview($, on, { gate: null, results: [MANUAL, second], host: { files: { ...files } } })
+
+  await ui.press({ key: `review:${TREE}:GENERAL-18:src/tz.rs:70` })
+  await ui.press({ key: `answer-review:${TREE}:GENERAL-18:src/tz.rs:70` })
+  await settled()
+
+  const inbox = await mountInbox($)
+
+  expect(await openCard(inbox)).toBe(slug(`m:${TREE}:${reviewKey('GENERAL-18', 'src/tz.rs')}:GENERAL-18 src/tz.rs:70 ${MANUAL.text}`))
+  await inbox.unmount()
+  await ui.unmount()
+})
+
+test('a fix over the limits is not drawn in the tab, which shows the lines around the place and says the fix was too long', async ($, on) => {
+  const source = Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n')
+  const huge = `@@ -69 +69 @@\n+${'x'.repeat(200_000)}`
+  const { ui } = await openReview($, on, { results: [{ ...FINDING, fix: huge }], host: { files: { [`${TREE}/src/inbox/store.ts`]: source } } })
+
+  expect((await ui.findAll({ type: 'Code' })).map(code => [code.props.format, code.props.startLine])).toEqual([[undefined, 66]])
+  expect(await texts(ui)).toContain('The fix of the review was too long to show.')
+  await ui.unmount()
+})
+
+/** The files of a worktree whose finding has lines to show. */
+const STORE_FILES = { [`${TREE}/src/inbox/store.ts`]: Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n') }
+
+test('the code of the open finding of a stale review says that the lines may have moved', async ($, on) => {
+  const { ui } = await openReview($, on, { isStale: true, results: [FINDING], host: { files: STORE_FILES } })
+
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('src/inbox/store.ts:69 (the review is stale: the lines may have moved)')
+  await ui.unmount()
+})
+
+test('the code of the open finding of a current review carries no such note', async ($, on) => {
+  const { ui } = await openReview($, on, { results: [FINDING], host: { files: STORE_FILES } })
+  const drawn = JSON.stringify(await ui.findAll({ type: 'Text' }))
+
+  expect(drawn).toContain('src/inbox/store.ts:69')
+  expect(drawn).not.toContain('may have moved')
+  await ui.unmount()
 })

@@ -48,21 +48,23 @@ export function idOf(subject: Subject): string {
   return subject.kind === 'tool' ? subject.name : subject.result.id
 }
 
-/** The findings of a checkout in the order they are drawn: failures, manual lines, lines not checked, tools that failed to run; each with a key that is its own, since two lines of one rule in one file can repeat theirs. */
-function findingsOf({ path, records: { review } }: Checkout, rowIds: readonly string[]): Finding[] {
+/** The subjects of a checkout's findings in the order they are drawn: failures, manual lines, lines not checked, tools that failed to run. */
+function subjectsOf({ records: { review } }: Checkout): Subject[] {
   const results = SHOWN.flatMap(status => review?.results.filter(result => result.status === status) ?? [])
-  const subjects: Subject[] = [...results.map((result): Subject => ({ kind: 'result', result })), ...(review?.failedTools ?? []).map((name): Subject => ({ kind: 'tool', name }))]
-  const keys = uniqueKeys([...subjects.map(subject => (subject.kind === 'tool' ? `review:${path}:tool:${subject.name}` : `review:${path}:${subject.result.id}:${subject.result.file ?? ''}:${subject.result.line ?? ''}`)), ...rowIds])
-
-  return subjects.map((subject, index) => ({ key: keys[index] ?? '', subject }))
+  return [...results.map((result): Subject => ({ kind: 'result', result })), ...(review?.failedTools ?? []).map((name): Subject => ({ kind: 'tool', name }))]
 }
 
-/** The keys of the open gate rows of a checkout, unique among themselves. */
-function rowKeys({ path, records: { gate } }: Checkout): { row: GateRow; key: string }[] {
-  const rows = gate?.rows.filter(isOpenRow) ?? []
-  const keys = uniqueKeys(rows.map(row => `review:${path}:gate:${row.id}`))
+/** The findings and the open gate rows of a checkout, each with a key that is its own among all of them, since two lines of one rule in one file can repeat theirs and a finding's key can equal a row's. */
+function keyedIn(checkout: Checkout): { findings: Finding[]; rows: Row[] } {
+  const { path, records: { gate } } = checkout
+  const subjects = subjectsOf(checkout)
+  const open = gate?.rows.filter(isOpenRow) ?? []
+  const keys = uniqueKeys([...subjects.map(subject => (subject.kind === 'tool' ? `review:${path}:tool:${subject.name}` : `review:${path}:${subject.result.id}:${subject.result.file ?? ''}:${subject.result.line ?? ''}`)), ...open.map(row => `review:${path}:gate:${row.id}`)])
 
-  return rows.map((row, index) => ({ row, key: keys[index] ?? '' }))
+  return {
+    findings: subjects.map((subject, index) => ({ key: keys[index] ?? '', subject })),
+    rows: open.map((row, index) => ({ row, key: keys[subjects.length + index] ?? '' })),
+  }
 }
 
 /** Which of the checkouts are drawn, and how much of each: the first `LIMITS.blocks` that have a review or a gate, and in them findings and gate rows up to `LIMITS.rows` in all. The others are counted, not drawn. */
@@ -71,8 +73,7 @@ export function planReview(checkouts: readonly Checkout[]): ReviewPlan {
   let room = LIMITS.rows
 
   const blocks = reviewed.slice(0, LIMITS.blocks).map((checkout): Block => {
-    const rows = rowKeys(checkout)
-    const findings = findingsOf(checkout, rows.map(({ key }) => key))
+    const { findings, rows } = keyedIn(checkout)
     const shownFindings = findings.slice(0, room)
     const shownRows = rows.slice(0, room - shownFindings.length)
     const leftOut = findings.length + rows.length - shownFindings.length - shownRows.length

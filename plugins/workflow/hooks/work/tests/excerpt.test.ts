@@ -94,3 +94,9 @@ test('a file that cannot be read gives the engine\'s reason', async () => {
 
   expect(result).toEqual({ kind: 'none', reason: `src/tz.rs could not be read: read ${TREE}/src/tz.rs failed: EBUSY` })
 })
+
+test('an empty file has no lines, so a finding at its line 1 is past its end', async () => {
+  const empty = await around('src/tz.rs', 1, { files: { [`${TREE}/src/tz.rs`]: '' } })
+
+  expect(empty).toEqual({ kind: 'none', reason: 'the file has 0 lines, so line 1 is past its end' })
+})

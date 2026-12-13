@@ -92,6 +92,12 @@ Any other version reads as no review.
   are present when the finding points at code.
 - `summary` (optional): one line of at most 60 characters naming the problem alone; the
   Review tab shows it, or the first sentence of `text` when it is absent.
+- `fix` (optional): the fix as one unified-diff hunk, at most 20 lines and 4,000 characters.
+  The mod leaves out a longer one when `report_findings` records it and says so in its
+  reply; a longer one that a `review.json` holds anyway is not shown by a reader: the card
+  shows the lines around the finding's place instead and says the fix was too long, while the
+  file keeps the text, and a later report merged into the record keeps it too. The version
+  stays 2, and a file without `fix` reads as no fix.
 - `by`: the reviewer subagent, or `tool:<name>` for a tool finding.
 - `tools[].status`: `ran`, `failed-to-run` (with `text`), or `absent` (the project has
   no such tool).

@@ -33,7 +33,7 @@ function spelledInside(worktree: string, file: string): string | null {
 /** The lines of `text` around `line`, a number from 1. */
 function around(text: string, line: number): Excerpt {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
-  const count = text.endsWith('\n') ? lines.length - 1 : lines.length
+  const count = text === '' ? 0 : text.endsWith('\n') ? lines.length - 1 : lines.length
 
   if (line > count) return none(`the file has ${count} lines, so line ${line} is past its end`)
 

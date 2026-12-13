@@ -3,7 +3,7 @@ import type { RenderElement } from 'claude-code'
 import { isOpenGate, locationOf } from '../gate/model'
 import { MAX_PATH_CHARACTERS } from '../findings/excerpt'
 import type { LeadMessage } from '../lead-message'
-import type { GateRow, GateState, ResultStatus } from '../records'
+import type { GateRow, GateState, ResultStatus, ReviewRecord } from '../records'
 import { type CardTone, card, chip, placeLink, sectionRule, splitBar } from './card'
 import { fitted } from './cells'
 import { codeId } from './finding-code'
@@ -162,6 +162,14 @@ function gateRow(elements: Elements, { key, row }: { key: string; row: GateRow }
   )
 }
 
+/** What a review that has no line passed, failed, left to a person or left unchecked says of itself: the lines that did not apply, the tools that failed to run, or that no rule applied. */
+function nothingOpen({ results, failedTools }: Pick<ReviewRecord, 'results' | 'failedTools'>): string {
+  const notApplicable = results.filter(result => result.status === 'not-applicable').length
+  const said = [notApplicable > 0 ? `${notApplicable} not applicable` : '', failedTools.length > 0 ? `${plural(failedTools.length, 'tool')} failed to run` : '']
+
+  return said.filter(part => part !== '').join(SEPARATOR) || 'no rule applied'
+}
+
 /** The chips, the split bar, the counts, the scope and age, and the buttons that ask the lead for a review or a gate. */
 function verdictCard(elements: Elements, { checkout }: Block, columns: number, actions: ReviewActions) {
   const { Box, Text, Button } = elements
@@ -172,7 +180,8 @@ function verdictCard(elements: Elements, { checkout }: Block, columns: number, a
   const total = pass + fail + manual + unchecked
   const inner = innerColumns(columns)
   const tally = ` ${pass}/${total}`
-  const about = review === null ? `${gate?.kind ?? 'code'} gate${gate?.issue ? ` for ${gate.issue}` : ''}${SEPARATOR}${ago(gate?.at ?? '')}` : `${review.scope}${SEPARATOR}reviewed ${ago(review.at)}`
+  const reviewedAgo = ago(review?.at ?? '')
+  const about = review === null ? [`${gate?.kind ?? 'code'} gate${gate?.issue ? ` for ${gate.issue}` : ''}`, ago(gate?.at ?? '')] : [review.scope, reviewedAgo === '' ? '' : `reviewed ${reviewedAgo}`]
   const target = { branch: checkout.branch, worktree: checkout.path }
 
   return card(
@@ -189,10 +198,10 @@ function verdictCard(elements: Elements, { checkout }: Block, columns: number, a
           <Text dimColor>{total === 0 ? '' : tally}</Text>
         </Box>
       )}
-      <Text dimColor>{fit(review === null ? 'no review yet' : review.verdict === 'empty' ? 'no rule or tool reported anything' : counts.join(SEPARATOR), inner)}</Text>
-      <Text dimColor>{fit(about, inner)}</Text>
+      <Text dimColor>{fit(review === null ? 'no review yet' : review.verdict === 'empty' ? 'no rule or tool reported anything' : counts.length > 0 ? counts.join(SEPARATOR) : nothingOpen(review), inner)}</Text>
+      <Text dimColor>{fit(about.filter(part => part !== '').join(SEPARATOR), inner)}</Text>
       <Box flexWrap="wrap" columnGap={1} marginTop={1}>
-        <Button key={`run-${checkout.path}`} label={review === null ? 'Run review' : 'Run again'} variant="primary" onPress={() => actions.tell({ kind: 'run-review', ...target })} />
+        <Button key={`run-${checkout.path}`} label={review === null ? 'Run review' : 'Run again'} variant="primary" onPress={() => actions.tell({ kind: review === null ? 'first-review' : 'run-review', ...target })} />
         {(gate === null || !isOpenGate(gate.state)) && <Button key={`gate-${checkout.path}`} label="Open gate" onPress={() => actions.tell({ kind: 'open-gate', ...target })} />}
       </Box>
     </Box>,

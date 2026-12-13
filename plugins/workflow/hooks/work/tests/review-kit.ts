@@ -74,7 +74,7 @@ export async function openReview($: TestEngine, on: TestOn, { isStale = false, r
 
 /** A line of a review that failed, in `io.rs` at line 41, with no text unless given. */
 export function result(overrides: Partial<ReviewResult> = {}): ReviewResult {
-  return { id: 'GENERAL-12', by: 'rules:reviewer', status: 'fail', file: 'io.rs', line: 41, summary: '', text: '', fix: '', ...overrides }
+  return { id: 'GENERAL-12', by: 'rules:reviewer', status: 'fail', file: 'io.rs', line: 41, summary: '', text: '', fix: '', isFixLong: false, ...overrides }
 }
 
 /** A review of src/ made three minutes ago, as the board holds it. */
