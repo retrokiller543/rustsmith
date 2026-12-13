@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Checks a change set against the general constitution's rules tagged [review] or [manual] (GENERAL-#: correctness and errors, dependencies, code shape, testing, compatibility), the project's own P# rules, and un-numbered rules in AGENTS.md / CLAUDE.md. Always run by workflow:review. Starts with rules:constitution preloaded; the /work mod appends the P# rules to its prompt. Read-only; does not run lint or tests.
+description: Checks a change set against the general constitution's rules tagged [review] or [manual] (GENERAL-#: typed errors, dependencies, code shape, testing, compatibility), the project's own P# rules, and un-numbered rules in AGENTS.md / CLAUDE.md. Always run by workflow:review. Starts with rules:constitution preloaded; the /work mod appends the P# rules to its prompt. Read-only; does not run lint or tests.
 tools: Read, Grep, Glob, Bash, mcp__workflow__report_findings
 skills:
   - rules:constitution
@@ -55,7 +55,7 @@ Without the tool, write one line per rule you checked, then the topics you skipp
 applicable:
 
 ```
-GENERAL-2   FAIL    src/sync.rs:88   error from flush() discarded — propagate it with context
+GENERAL-17  FAIL    src/sync.rs:88   retry loop written out again — call with_retry()
 P3          FAIL    api/routes.ts:40 error returned as plain text — return problem details
 GENERAL-18  MANUAL  src/sync.rs      new retry path has no test — decide whether it needs one
 GENERAL-13  PASS

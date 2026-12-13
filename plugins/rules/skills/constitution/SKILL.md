@@ -18,16 +18,17 @@ Code that already breaks a rule is a finding only where the change touches it.
 ## Correctness and errors
 
 - **GENERAL-1** Handle every case the change introduces, including empty, missing and
-  boundary values, and keep invariants intact on every path. — `[review]`
+  boundary values, and keep invariants intact on every path.
+  — `[review: rules:bug-reviewer]`
 - **GENERAL-2** Never hide a failure: no swallowed errors, silent fallbacks or ignored
-  results. Handle an error, or propagate it with context. — `[review]`
+  results. Handle an error, or propagate it with context. — `[review: rules:bug-reviewer]`
 - **GENERAL-3** Use strictly typed errors that callers can match on. Catch-all error
   types belong in binaries, prototypes and one-off scripts. — `[review]`
 - **GENERAL-4** Release what you acquire (connections, files, locks, subscriptions,
-  temporary files) on every path, including errors. — `[review]`
+  temporary files) on every path, including errors. — `[review: rules:bug-reviewer]`
 - **GENERAL-5** Make shared state safe under concurrent access or keep it unshared. Hold
   a lock for the shortest span, at the lowest layer, and never across a wait on
-  unrelated work. — `[review]`
+  unrelated work. — `[review: rules:bug-reviewer]`
 - **GENERAL-6** Model a finite set of choices known at build time as an enum or union
   type, not as strings, booleans or packed integers. — `[review]`
 

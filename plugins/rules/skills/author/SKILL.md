@@ -44,9 +44,10 @@ A list item under the `##` section for its topic, written as an instruction:
   or `[manual]`. Use `[manual]` when the rule needs intent or a trade-off a diff cannot
   show; it stays a human decision, by design.
 - **Reviewer:** the tagged reviewer must be installed and its description must cover the
-  rule. `P#` and `GENERAL-#` `[review]` rules go to `rules:reviewer`; security rules to
-  `rules:security-reviewer`. A plugin constitution with `[review]` or `[manual]` rules
-  needs its own `agents/reviewer.md`.
+  rule. `P#` and `GENERAL-#` `[review]` rules go to `rules:reviewer`; rules about how the code
+  behaves when it runs to `rules:bug-reviewer`; security rules to `rules:security-reviewer`.
+  A plugin constitution with `[review]` or `[manual]` rules needs its own
+  `agents/reviewer.md`.
 
 ## 3. Change or remove
 

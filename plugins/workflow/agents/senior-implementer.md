@@ -71,8 +71,10 @@ brief's branch only:
 
 - Show the done-when holds, and every acceptance criterion your work covers. Changed
   behaviour gets a test.
-- Run the project's format check, linter, compiler or type checker and the relevant
-  tests, using the commands its instructions or CI define. A failure in a file you did
+- While you work, run only the tests of what you are changing, when the project has a way to.
+- Before you hand back, run the project's format check, linter and compiler or type checker, and
+  last its full test suite once, using the commands its instructions or CI define. Run the suite
+  again only after a later change to the code. A failure in a file you did
   not touch is reported, not fixed.
 - Never launch servers, watchers or deployments.
 
