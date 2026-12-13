@@ -375,3 +375,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T5: when the Reader does not open, a toast says why and the text of a plan unfolds in its docked card.
 - T5: "Give the plan up" on the board is left out, since no docked action exists for it. `v` and the two
   views are in the full seat only.
+- T5, after the review: every open plan card checks its stored text, also while the text is folded. A plan
+  that is not open no longer says "exact text kept", since nothing was checked for it.
+- T5, after the review: three older test files (`config-setup`, `commit-record`, `items-guard`) now use the
+  hook recorder of `tests/engine-kit.ts` instead of their own copies.
