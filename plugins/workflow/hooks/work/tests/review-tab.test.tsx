@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { GateState } from '../records'
 import { cellsOf } from '../view/cells'
 import { drawReview, type ReviewView } from '../view/review'
-import { LIMITS } from '../view/review-plan'
+import { LIMITS, planReview } from '../view/review-plan'
 import { drawingPane } from './drawing-kit'
 import { row } from './gate-kit'
 import { type TestEngine, type TestOn } from './fixtures'
@@ -122,7 +122,7 @@ test('a checkout with only a gate has no review chip, no bar and no verdict coun
   expect(await chips(ui)).toEqual(['GATE FIXING', 'GATE'])
   expect(await ui.find({ type: 'Text', text: /^[━─]+$/ })).toBeUndefined()
   expect(await texts(ui)).toEqual(expect.arrayContaining(['no review yet', 'code gate for #59 · 1m ago']))
-  expect(await labels(ui)).toEqual(['Run review'])
+  expect(await labels(ui)).toEqual(['Run review', 'F1'])
   await ui.unmount()
 })
 
@@ -278,8 +278,8 @@ test('a finding whose id or line holds an invisible or control character draws t
 
 for (const columns of WIDTHS) {
   test(`at ${columns} columns every line of the tab takes at most the pane's cells, and the cards, chips and buttons are all there`, async ($, on) => {
-    const long = result({ summary: 'A summary that is longer than the narrow card can hold on one line', text: 'The text goes on.' })
-    const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([long, result({ id: 'RUST-31' })], { failedTools: ['clippy'] }), gate: gated([row({ id: 'F2', finding: 'retry path has no test', disposition: 'needs-decision' })], 'blocked') })], { columns })
+    const long = result({ id: 'RUST-31', summary: 'A summary that is longer than the narrow card can hold on one line', text: 'The text goes on.' })
+    const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([result(), long], { failedTools: ['clippy'] }), gate: gated([row({ id: 'F2', finding: 'retry path has no test', disposition: 'needs-decision' })], 'blocked') })], { columns })
 
     expect((await texts(ui)).filter(text => !/^━+$/.test(text)).map(text => cellsOf(text)).filter(cells => cells > columns)).toEqual([])
     expect(await chips(ui)).toEqual(expect.arrayContaining(['REVIEW FAIL', 'GATE BLOCKED', 'NOT RUN']))
@@ -287,3 +287,108 @@ for (const columns of WIDTHS) {
     await ui.unmount()
   })
 }
+
+test('a review whose results are all not applicable says how many, and one with only a tool that failed says so', async ($, on) => {
+  const { draw } = scene($, on)
+  const { ui } = await draw([checkoutOf({ review: reviewed([result({ status: 'not-applicable' }), result({ status: 'not-applicable' }), result({ status: 'not-applicable' })], { verdict: 'clear' }) })])
+
+  expect(await texts(ui)).toContain('3 not applicable')
+  await ui.unmount()
+
+  const failed = await draw([checkoutOf({ review: reviewed([], { verdict: 'failing', failedTools: ['clippy'] }) }, { path: '/work/app/other' })])
+
+  expect(await texts(failed.ui)).toContain('1 tool failed to run')
+  await failed.ui.unmount()
+})
+
+test('a review with results that none counts and no tool says that no rule applied', async ($, on) => {
+  const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([result({ status: 'not-applicable' })].slice(1), { verdict: 'clear' }) })])
+
+  expect(await texts(ui)).toContain('no rule applied')
+  await ui.unmount()
+})
+
+test('a record with no readable time leaves out the word and the separator before it', async ($, on) => {
+  const { draw } = scene($, on)
+  const review = await draw([checkoutOf({ review: reviewed([result()], { at: 'not a time' }) })])
+
+  expect(await texts(review.ui)).toContain('src/')
+  await review.ui.unmount()
+
+  const gate = await draw([checkoutOf({ gate: gated([row({ id: 'F1', disposition: 'open' })], 'fixing', { at: 'not a time' }) })])
+
+  expect(await texts(gate.ui)).toContain('code gate for #59')
+  await gate.ui.unmount()
+})
+
+test('the first review of a checkout asks the lead without the word again, a later one with it', async ($, on) => {
+  const { draw } = scene($, on)
+  const first = await draw([checkoutOf({ gate: gated([]) })])
+
+  await first.press(`run-${WORKTREE}`)
+  expect(first.pressed).toEqual([['tell', { kind: 'first-review', branch: 'tasks', worktree: WORKTREE }]])
+  await first.ui.unmount()
+
+  const later = await draw([checkoutOf({ review: reviewed([result()]) })])
+
+  await later.press(`run-${WORKTREE}`)
+  expect(later.pressed).toEqual([['tell', { kind: 'run-review', branch: 'tasks', worktree: WORKTREE }]])
+  await later.ui.unmount()
+})
+
+test('a finding with no summary and no text draws no empty line when it is open', async ($, on) => {
+  const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([result()]) })])
+
+  expect((await ui.findAll({ type: 'Text' })).filter(text => text.text.trim() === '')).toEqual([])
+  await ui.unmount()
+})
+
+test('a gate row with no finding draws only its reason', async ($, on) => {
+  const { ui } = await scene($, on).draw([checkoutOf({ gate: gated([row({ id: 'F1', finding: '', reason: 'out of scope', disposition: 'open' })]) })])
+
+  expect(await texts(ui)).toContain('out of scope')
+  expect((await ui.findAll({ type: 'Text' })).filter(text => text.text.trim() === '')).toEqual([])
+  await ui.unmount()
+})
+
+test('a finding whose key equals the key of a gate row keeps it, and every key of the plan is unique', () => {
+  const clash = checkoutOf({ review: reviewed([result({ id: 'gate', file: 'a', line: 1 })]), gate: gated([row({ id: 'a:1', disposition: 'open' })]) })
+  const [block] = planReview([clash]).blocks
+  const keys = [...(block?.findings ?? []).map(({ key }) => key), ...(block?.rows ?? []).map(({ key }) => key)]
+
+  expect(keys).toEqual([`review:${WORKTREE}:gate:a:1`, `review:${WORKTREE}:gate:a:1-2`])
+})
+
+test('the number a repeated key takes is never the key of a gate row', () => {
+  const again = result({ id: 'gate', file: 'a', line: 1 })
+  const [block] = planReview([checkoutOf({ review: reviewed([again, again]), gate: gated([row({ id: 'a:1-2', disposition: 'open' })]) })]).blocks
+  const keys = [...(block?.findings ?? []).map(({ key }) => key), ...(block?.rows ?? []).map(({ key }) => key)]
+
+  expect(new Set(keys).size).toBe(3)
+})
+
+test('an open gate row with only a reason, and one with no text at all, draw no empty line', async ($, on) => {
+  const { draw } = scene($, on)
+  const reasonKey = `review:${WORKTREE}:gate:F1`
+  const only = await draw([checkoutOf({ gate: gated([row({ id: 'F1', finding: '', reason: 'out of scope', disposition: 'open' })]) })], { view: { open: reasonKey }, markdown: { [`reason-${reasonKey}`]: 'out of scope' } })
+
+  expect((await only.ui.findAll({ type: 'Markdown' })).map(markdown => markdown.props.text)).toEqual(['out of scope'])
+  expect((await only.ui.findAll({ type: 'Text' })).filter(text => text.text.trim() === '')).toEqual([])
+  await only.ui.unmount()
+
+  const none = await draw([checkoutOf({ gate: gated([row({ id: 'F1', disposition: 'open' })]) })], { view: { open: reasonKey } })
+
+  expect(await none.ui.findAll({ type: 'Markdown' })).toEqual([])
+  expect((await none.ui.findAll({ type: 'Text' })).filter(text => text.text.trim() === '')).toEqual([])
+  await none.ui.unmount()
+})
+
+test('pressing a folded gate row asks to open it, and the way to Needs you stays outside the pressable part', async ($, on) => {
+  const key = `review:${WORKTREE}:gate:F2`
+  const { ui, pressed, press } = await scene($, on).draw([checkoutOf({ gate: gated([row({ id: 'F2', finding: 'retry path has no test', disposition: 'needs-decision' })]) })], { view: { waits: new Set([key]) } })
+
+  await press(key)
+  await press(`answer-${key}`)
+  expect(pressed).toEqual([['open', key], ['answer', key]])
+  await ui.unmount()
+})

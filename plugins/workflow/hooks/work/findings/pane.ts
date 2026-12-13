@@ -1,7 +1,8 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import { reviewKey } from '../decisions'
-import type { ReviewResult } from '../records'
+import { findingText } from '../gate/model'
+import type { GateRow, ReviewResult } from '../records'
 import { orTell, messageOf } from '../errors'
 import { collectInbox, type InboxItem } from '../inbox/collect'
 import { keepOnly, readUnfolded, turnTo } from '../inbox/expanded'
@@ -16,7 +17,7 @@ import { cardKeys } from '../view/inbox'
 import { innerColumns } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
 import { type ReviewActions, drawReview } from '../view/review'
-import { type Block, type ReviewPlan, bodyOf, openKey, planReview } from '../view/review-plan'
+import { type Block, type ReviewPlan, bodyOf, bodyOfRow, openKey, openableKeys, planReview } from '../view/review-plan'
 import { withCode } from './code'
 
 /** What Needs you holds of the review: the item that answers each finding or gate row of the plan, by the key the tab draws it under; or why Needs you could not be read. */
@@ -43,8 +44,9 @@ function waitingFor(plan: ReviewPlan, items: readonly InboxItem[]): Map<string, 
     const mine = items.filter(({ settles }) => settles?.worktree === checkout.path)
 
     for (const { key, subject } of findings) {
-      const { id, file, text } = subject.kind === 'result' ? subject.result : { id: '', file: null, text: '' }
-      const item = mine.find(({ kind, settles }) => kind === 'manual' && settles?.key === reviewKey(id, file) && settles.question === text)
+      const { id, file, line, text } = subject.kind === 'result' ? subject.result : { id: '', file: null, line: null, text: '' }
+      const finding = findingText({ rule: id, file, line, status: 'manual', text })
+      const item = mine.find(({ kind, settles }) => kind === 'manual' && settles?.key === reviewKey(id, file) && settles.finding === finding)
 
       if (item !== undefined) answers.set(key, item.key)
     }
@@ -72,7 +74,7 @@ async function answerIn($: EngineInterface, itemKey: string) {
 
 /** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
 export function actionsOn($: EngineInterface, plan: ReviewPlan, waits: ReadonlyMap<string, string>): ReviewActions {
-  const keys = plan.blocks.flatMap(({ findings }) => findings.map(({ key }) => key))
+  const keys = openableKeys(plan)
 
   return {
     open: key => void orTell($, 'The finding could not be opened', keepOnly($, key, keys)),
@@ -82,36 +84,50 @@ export function actionsOn($: EngineInterface, plan: ReviewPlan, waits: ReadonlyM
   }
 }
 
-/** The open finding, with the review line it is and the block of the checkout it is in. */
-type Opened = { key: string; result: ReviewResult; block: Block }
+/** The open item: a finding with the review line it is and the block of the checkout it is in, or a gate row. */
+type Opened = { kind: 'finding'; key: string; result: ReviewResult; block: Block } | { kind: 'row'; key: string; row: GateRow }
 
-/** The open finding of the plan; null when the tab has none, and for a tool that failed to run, which has no text and no code. */
+/** The open finding or gate row of the plan; null when the tab has none, and for a tool that failed to run, which has no text and no code. */
 function openedIn(plan: ReviewPlan, key: string | null): Opened | null {
   for (const block of plan.blocks) {
     const found = block.findings.find(finding => finding.key === key)
+    const gate = block.rows.find(row => row.key === key)
 
-    if (found?.subject.kind === 'result') return { key: found.key, result: found.subject.result, block }
+    if (found?.subject.kind === 'result') return { kind: 'finding', key: found.key, result: found.subject.result, block }
+    if (gate !== undefined) return { kind: 'row', key: gate.key, row: gate.row }
   }
 
   return null
 }
 
-/** The texts of the open finding as they are drawn: its text, one part of it, as Markdown, and its code; none when nothing is open. */
+/** The texts of the open item as they are drawn: a finding's text, one part of it, as Markdown and its code, or a gate row's finding and reason, one part of each; none when nothing is open. */
 async function textsOf($: EngineInterface, e: RenderInput<'Pane'>, opened: Opened | null, part: number): Promise<ReadonlyMap<string, RenderElement>> {
   const elements = $.ui.resolve(e)
+  const surface = { surface: e.surface, elements }
+  const columns = innerColumns(e.props.bodyColumns)
 
   if (opened === null) return new Map()
 
+  if (opened.kind === 'row') {
+    const { finding, reason } = bodyOfRow(opened.row, part)
+    const texts = [
+      ...(finding === null ? [] : [{ id: `finding-${opened.key}`, text: finding, columns }]),
+      ...(reason === null ? [] : [{ id: `reason-${opened.key}`, text: reason, columns }]),
+    ]
+
+    return prepareTexts($, surface, texts)
+  }
+
   const { key, result, block } = opened
-  const body = bodyOf(result, part)
-  const text = body === null ? [] : [{ id: `body-${key}`, text: body.text, columns: innerColumns(e.props.bodyColumns) }]
+  const body = bodyOf(result, part, columns)
+  const text = body === null ? [] : [{ id: `body-${key}`, text: body.text, columns }]
   const place = result.file === null ? null : { worktree: block.checkout.path, file: result.file, line: result.line }
   const isStale = block.checkout.records.review?.freshness === 'stale'
 
-  return withCode($, elements, key, { fix: result.fix, place, isStale }, await prepareTexts($, { surface: e.surface, elements }, text))
+  return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place, isStale }, await prepareTexts($, surface, text))
 }
 
-/** Draws the Review tab. Only the open finding has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
+/** Draws the Review tab. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
 export async function drawReviewPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const plan = planReview(board.checkouts)
   const { open: unfolded, parts } = await readUnfolded($)

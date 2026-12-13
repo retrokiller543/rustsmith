@@ -319,3 +319,11 @@ test('a fix of exactly 20 lines is kept, and a reviewer is told of the one left 
   expect(JSON.parse(trace.files.get(REVIEW) ?? '{}').results.map((result: { fix: string }) => result.fix)).toEqual([twenty, ''])
   expect(reported.result).toContain('The fix of GENERAL-4 b.rs:2 was left out for its length')
 })
+
+test('a fix over the limits that an older review.json holds whole stays whole when a later report is merged into it', () => {
+  const long = Array.from({ length: 30 }, (_, index) => `+line ${index}`).join('\n')
+  const old = readReviewFile({ version: 2, head: 'h', fingerprint: 'f', results: [{ id: 'GENERAL-2', by: 'a', status: 'fail', text: 'x', fix: long }] })
+  const merged = mergeReview(old, { results: [], tools: [], worktree: null, scope: null, longFixes: [] }, { head: 'h', fingerprint: 'f', branch: 'b', at: 'now' }, [])
+
+  expect(merged.results.map(result => [result.fix, result.isFixLong])).toEqual([[long, false]])
+})

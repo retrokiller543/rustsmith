@@ -3,16 +3,16 @@ import type { RenderElement } from 'claude-code'
 import { isOpenGate, locationOf } from '../gate/model'
 import { MAX_PATH_CHARACTERS } from '../findings/excerpt'
 import type { LeadMessage } from '../lead-message'
-import type { GateRow, GateState, ResultStatus } from '../records'
+import type { GateRow, GateState, ResultStatus, ReviewRecord } from '../records'
 import { type CardTone, card, chip, placeLink, sectionRule, splitBar } from './card'
 import { fitted } from './cells'
 import { codeId } from './finding-code'
 import { innerColumns } from './inbox-card'
 import { shownLine } from './plan-text'
-import { type Block, type Finding, type ReviewPlan, type Subject, LIMITS, bodyOf, idOf, lineOf, nameOf } from './review-plan'
+import { type Block, type Finding, type ReviewPlan, type Row, type Subject, LIMITS, LINE_ROWS, bodyOf, bodyOfRow, idOf, lineOf, nameOf, openLineOf } from './review-plan'
 import { type Elements, ageOf, baseName, plural, reviewSummary } from './shared'
 
-/** What the tab's controls do: open a finding, turn to another part of its text, go to the card in Needs you that answers a finding or gate row, and tell the lead something. */
+/** What the tab's controls do: open a finding or gate row, turn to another part of its text, go to the card in Needs you that answers a finding or gate row, and tell the lead something. */
 export type ReviewActions = {
   open: (key: string) => void
   turn: (key: string, part: number) => void
@@ -20,7 +20,7 @@ export type ReviewActions = {
   tell: (message: LeadMessage) => void
 }
 
-/** What the tab is drawn from: what of the reviews it draws, the key of the open finding, the part each text is turned to, the open finding's texts as they are drawn, the keys of what has a card in Needs you, why that could not be read when it could not, and the pane's columns. */
+/** What the tab is drawn from: what of the reviews it draws, the key of the open finding or gate row, the part each text is turned to, the open item's texts as they are drawn, the keys of what has a card in Needs you, why that could not be read when it could not, and the pane's columns. */
 export type ReviewView = {
   plan: ReviewPlan
   open: string | null
@@ -110,16 +110,21 @@ function turning({ Box, Text, Button }: Elements, key: string, { at, count }: { 
   )
 }
 
-/** The open finding: its place as a link, its line, its text as Markdown, its code, and the way to answer it in Needs you when it waits there. */
+/** The way to answer an item in Needs you, when it waits there. */
+function answering({ Button }: Elements, key: string, view: ReviewView, actions: ReviewActions) {
+  return view.waits.has(key) && <Button key={`answer-${key}`} plain label="Answer in Needs you  ›" onPress={() => actions.answer(key)} />
+}
+
+/** The open finding: its place as a link, its line on up to three rows, its text as Markdown when the line does not say it whole, its code, and the way to answer it in Needs you when it waits there. */
 function openFinding(elements: Elements, { checkout }: Block, finding: Finding, view: ReviewView, actions: ReviewActions) {
-  const { Box, Text, Button } = elements
+  const { Box, Text } = elements
   const { key, subject } = finding
   const columns = innerColumns(view.columns)
   const result = subject.kind === 'result' ? subject.result : null
   const file = result?.file ?? null
   const place = file !== null && file.length <= MAX_PATH_CHARACTERS ? placeLink(elements, { worktree: checkout.path, file, line: result?.line ?? null }) : ''
-  const body = result === null ? null : bodyOf(result, view.parts[key] ?? 0)
-  const line = fit(lineOf(subject), columns)
+  const body = result === null ? null : bodyOf(result, view.parts[key] ?? 0, columns)
+  const line = openLineOf(subject, columns)
 
   return card(
     elements,
@@ -134,32 +139,82 @@ function openFinding(elements: Elements, { checkout }: Block, finding: Finding, 
         </Box>
       )}
       {view.texts.get(codeId(key))}
-      {view.waits.has(key) && <Button key={`answer-${key}`} plain label="Answer in Needs you  ›" onPress={() => actions.answer(key)} />}
+      {answering(elements, key, view, actions)}
     </Box>,
   )
 }
 
-/** A gate row that is open: its id and status, its finding and its reason, and, when it waits for the person and has a card in Needs you, the way there. */
-function gateRow(elements: Elements, { key, row }: { key: string; row: GateRow }, view: ReviewView, actions: ReviewActions) {
+/** The chip, id and status of a gate row. */
+function gateHead(elements: Elements, { row }: Row, tone: CardTone, columns: number) {
+  const { Box, Text } = elements
+
+  return (
+    <Box columnGap={1}>
+      <Box flexShrink={0}>{chip(elements, 'GATE', tone)}</Box>
+      <Text bold>{fit(row.id, columns)}</Text>
+      <Text dimColor>{fit(row.verification ?? row.disposition, columns)}</Text>
+    </Box>
+  )
+}
+
+/** The look of a gate row's card: a row that waits for the person is a warning, any other an error. */
+function toneOfRow({ row }: Row): CardTone {
+  return row.disposition === 'needs-decision' ? 'warning' : 'error'
+}
+
+/** A gate row that is not open: its id and status, its finding and its reason cut at three rows each; pressing it anywhere but the way to Needs you opens it. */
+function foldedRow(elements: Elements, gate: Row, view: ReviewView, actions: ReviewActions) {
   const { Box, Text, Button } = elements
+  const { key, row } = gate
   const columns = innerColumns(view.columns)
-  const isWaiting = row.disposition === 'needs-decision'
-  const tone: CardTone = isWaiting ? 'warning' : 'error'
+  const tone = toneOfRow(gate)
 
   return card(
     elements,
     { id: key, tone, isFocused: false },
     <Box flexDirection="column">
-      <Box columnGap={1}>
-        <Box flexShrink={0}>{chip(elements, 'GATE', tone)}</Box>
-        <Text bold>{fit(row.id, columns)}</Text>
-        <Text dimColor>{fit(row.verification ?? row.disposition, columns)}</Text>
-      </Box>
-      {row.finding !== '' && <Text>{fitted(shownLine(row.finding), columns * 3)}</Text>}
-      {row.reason !== '' && <Text dimColor>{fitted(shownLine(row.reason), columns * 3)}</Text>}
-      {view.waits.has(key) && <Button key={`answer-${key}`} plain label="Answer in Needs you  ›" onPress={() => actions.answer(key)} />}
+      <Button key={key} plain label={fit(`${row.id} ${row.finding || row.reason}`, columns)} onPress={() => actions.open(key)}>
+        <Box flexDirection="column">
+          {gateHead(elements, gate, tone, columns)}
+          {row.finding !== '' && <Text>{fitted(shownLine(row.finding), columns * LINE_ROWS)}</Text>}
+          {row.reason !== '' && <Text dimColor>{fitted(shownLine(row.reason), columns * LINE_ROWS)}</Text>}
+        </Box>
+      </Button>
+      {answering(elements, key, view, actions)}
     </Box>,
   )
+}
+
+/** A gate row that is open: its id and status, its finding and its reason whole as Markdown, turned through in parts when long, and the way to Needs you when it waits there. */
+function openRow(elements: Elements, gate: Row, view: ReviewView, actions: ReviewActions) {
+  const { Box } = elements
+  const { key, row } = gate
+  const body = bodyOfRow(row, view.parts[key] ?? 0)
+  const tone = toneOfRow(gate)
+
+  return card(
+    elements,
+    { id: key, tone, isFocused: true },
+    <Box flexDirection="column">
+      {gateHead(elements, gate, tone, innerColumns(view.columns))}
+      {(body.finding !== null || body.reason !== null) && (
+        <Box key={`body-${key}`} flexDirection="column" marginTop={1}>
+          {body.finding !== null && view.texts.get(`finding-${key}`)}
+          {body.reason !== null && view.texts.get(`reason-${key}`)}
+          {body.count > 1 && turning(elements, key, body, actions)}
+        </Box>
+      )}
+      {answering(elements, key, view, actions)}
+    </Box>,
+  )
+}
+
+/** What a review that has no line passed, failed, left to a person or left unchecked says of itself: the lines that did not apply, the tools that failed to run, or that no rule applied. */
+function nothingOpen({ results, failedTools }: Pick<ReviewRecord, 'results' | 'failedTools'>): string {
+  const notApplicable = results.filter(result => result.status === 'not-applicable').length
+  const said = [notApplicable > 0 ? `${notApplicable} not applicable` : '', failedTools.length > 0 ? `${plural(failedTools.length, 'tool')} failed to run` : '']
+
+  return said.filter(part => part !== '').join(SEPARATOR) || 'no rule applied'
 }
 
 /** The chips, the split bar, the counts, the scope and age, and the buttons that ask the lead for a review or a gate. */
@@ -172,7 +227,8 @@ function verdictCard(elements: Elements, { checkout }: Block, columns: number, a
   const total = pass + fail + manual + unchecked
   const inner = innerColumns(columns)
   const tally = ` ${pass}/${total}`
-  const about = review === null ? `${gate?.kind ?? 'code'} gate${gate?.issue ? ` for ${gate.issue}` : ''}${SEPARATOR}${ago(gate?.at ?? '')}` : `${review.scope}${SEPARATOR}reviewed ${ago(review.at)}`
+  const reviewedAgo = ago(review?.at ?? '')
+  const about = review === null ? [`${gate?.kind ?? 'code'} gate${gate?.issue ? ` for ${gate.issue}` : ''}`, ago(gate?.at ?? '')] : [review.scope, reviewedAgo === '' ? '' : `reviewed ${reviewedAgo}`]
   const target = { branch: checkout.branch, worktree: checkout.path }
 
   return card(
@@ -189,17 +245,17 @@ function verdictCard(elements: Elements, { checkout }: Block, columns: number, a
           <Text dimColor>{total === 0 ? '' : tally}</Text>
         </Box>
       )}
-      <Text dimColor>{fit(review === null ? 'no review yet' : review.verdict === 'empty' ? 'no rule or tool reported anything' : counts.join(SEPARATOR), inner)}</Text>
-      <Text dimColor>{fit(about, inner)}</Text>
+      <Text dimColor>{fit(review === null ? 'no review yet' : review.verdict === 'empty' ? 'no rule or tool reported anything' : counts.length > 0 ? counts.join(SEPARATOR) : nothingOpen(review), inner)}</Text>
+      <Text dimColor>{fit(about.filter(part => part !== '').join(SEPARATOR), inner)}</Text>
       <Box flexWrap="wrap" columnGap={1} marginTop={1}>
-        <Button key={`run-${checkout.path}`} label={review === null ? 'Run review' : 'Run again'} variant="primary" onPress={() => actions.tell({ kind: 'run-review', ...target })} />
+        <Button key={`run-${checkout.path}`} label={review === null ? 'Run review' : 'Run again'} variant="primary" onPress={() => actions.tell({ kind: review === null ? 'first-review' : 'run-review', ...target })} />
         {(gate === null || !isOpenGate(gate.state)) && <Button key={`gate-${checkout.path}`} label="Open gate" onPress={() => actions.tell({ kind: 'open-gate', ...target })} />}
       </Box>
     </Box>,
   )
 }
 
-/** One reviewed checkout: its name with the issue of its gate and a stale mark, its verdict, its findings with the open one whole, its gate rows, and a count of the rules that passed. */
+/** One reviewed checkout: its name with the issue of its gate and a stale mark, its verdict, its findings and gate rows with the open one whole, and a count of the rules that passed. */
 function reviewBlock(elements: Elements, block: Block, view: ReviewView, actions: ReviewActions) {
   const { Box, Text } = elements
   const { checkout, findings, rows, leftOut } = block
@@ -220,14 +276,14 @@ function reviewBlock(elements: Elements, block: Block, view: ReviewView, actions
       {findings.length > 0 && sectionRule(elements, `FINDINGS · ${findings.length}`, view.columns)}
       {findings.map(finding => (finding.key === view.open ? openFinding(elements, block, finding, view, actions) : foldedFinding(elements, finding, innerColumns(view.columns), actions)))}
       {rows.length > 0 && sectionRule(elements, `GATE · ${rows.length}`, view.columns)}
-      {rows.map(row => gateRow(elements, row, view, actions))}
+      {rows.map(row => (row.key === view.open ? openRow(elements, row, view, actions) : foldedRow(elements, row, view, actions)))}
       {leftOut > 0 && <Text dimColor>{`${leftOut} more not shown, ${LIMITS.rows} are drawn in all`}</Text>}
       {passed > 0 && <Text dimColor>{`${plural(passed, 'rule')} passed`}</Text>}
     </Box>
   )
 }
 
-/** The Review tab: per reviewed checkout a verdict card, its open findings as cards of which one is open whole, its gate rows, and the branches nobody reviewed on one line. */
+/** The Review tab: per reviewed checkout a verdict card, its open findings and gate rows as cards of which one is open whole, and the branches nobody reviewed on one line. */
 export function drawReview(elements: Elements, view: ReviewView, actions: ReviewActions) {
   const { Box, Text } = elements
   const { blocks, hidden, unreviewed } = view.plan

@@ -57,16 +57,22 @@ export function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1) || path
 }
 
-/** Keys that repeat get a number, since the engine refuses a whole tree that repeats an element key. */
+/** Keys that repeat get a number, which skips any key that is taken, since the engine refuses a whole tree that repeats an element key. */
 export function uniqueKeys(keys: readonly string[]): string[] {
+  const taken = new Set(keys)
   const seen = new Map<string, number>()
+  const used = new Set<string>()
 
   return keys.map(key => {
-    const count = (seen.get(key) ?? 0) + 1
+    let count = (seen.get(key) ?? 0) + 1
+    let unique = count === 1 ? key : `${key}-${count}`
+
+    while (count > 1 && (used.has(unique) || taken.has(unique))) unique = `${key}-${++count}`
 
     seen.set(key, count)
+    used.add(unique)
 
-    return count === 1 ? key : `${key}-${count}`
+    return unique
   })
 }
 

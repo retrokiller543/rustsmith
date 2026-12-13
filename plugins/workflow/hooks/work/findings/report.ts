@@ -5,10 +5,10 @@ import { readDecisions } from '../decisions'
 import { oneLine } from '../one-line'
 import { captureLine, foreignWorktree, headOf, readJson, recordsDir, writeRecord } from '../record-files'
 import { queue } from '../queue'
-import { fingerprint } from '../records'
+import { fingerprint, MAX_FIX_LINES } from '../records'
 import { checkoutAt } from '../state'
 import type { Report, ReviewFile } from './model'
-import { isDecided, MAX_FIX_LINES, mergeReview, readReport, readReviewFile, workOrder } from './model'
+import { isDecided, mergeReview, readReport, readReviewFile, workOrder } from './model'
 
 /** A reviewer subagent the mod saw start: who it is and the worktree its prompt names. */
 type Reviewer = { by: string; worktree: string | null; order: string | null }

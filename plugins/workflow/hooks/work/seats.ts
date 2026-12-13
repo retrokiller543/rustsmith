@@ -129,9 +129,13 @@ export async function wanted($: EngineInterface, args: string): Promise<Wanted |
   return { seat: mode === undefined ? 'dock' : 'reader', tab }
 }
 
-/** The seat the person was last in, on the tab it came from; the dock opens on Work, as `/work` always did. A seat that cannot be read is the dock, which opens whatever is wrong with the state. */
+/** The seat the person was last in, on the tab it came from; the dock opens on Work, as `/work` always did. A seat that cannot be read is told to the person in a toast and is the dock, which opens whatever is wrong with the state. */
 async function lastSeat($: EngineInterface): Promise<Wanted | null> {
-  const last = await readSeat($).catch((): Seat => 'dock')
+  const last = await readSeat($).catch((error: unknown): Seat => {
+    $.ui.toast(`The last seat could not be read: ${messageOf(error)}`)
+
+    return 'dock'
+  })
   const tab = last === 'dock' ? tabNamed(DEFAULT_TAB) : tabAt(await readFrom($))
 
   return tab === undefined ? null : { seat: last, tab }

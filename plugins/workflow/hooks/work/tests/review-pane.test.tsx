@@ -2,10 +2,11 @@ import { expect, test } from 'claude-code/testing'
 
 import { partsOf } from '../view/plan-text'
 import { slug } from '../view/inbox'
-import { gateKey } from '../decisions'
+import { gateKey, reviewKey } from '../decisions'
 import { type Host, type TestEngine, type TestOn, TREE } from './fixtures'
 import { actionsOn } from '../findings/pane'
-import { planReview } from '../view/review-plan'
+import { bodyOf, planReview } from '../view/review-plan'
+import { innerColumns } from '../view/inbox-card'
 import { fakeEngine } from './engine-kit'
 import { row, seededGate } from './gate-kit'
 import { stateHolds } from './inbox-cards-kit'
@@ -73,7 +74,7 @@ test('what an earlier version kept as unfolded, gate rows and several findings, 
 
   expect(await Promise.all([KEY, KEY_70, KEY_71].map(async key => (await ui.find({ key: `card-${key}` }))?.props.borderStyle))).toEqual(['round', 'bold', 'round'])
   await ui.press({ key: KEY })
-  expect(store.kept).toEqual([gateRow, KEY])
+  expect(store.kept).toEqual([KEY])
   await ui.unmount()
 })
 
@@ -212,4 +213,97 @@ test('a gate row answered or gone when its way is pressed says that it no longer
   answer('key')
   await settled()
   expect(toasts).toEqual(['Needs you could not be shown: it no longer waits in Needs you'])
+})
+
+test('pressing the way of the second of two manual findings of one rule, file and text opens its own card in Needs you', async ($, on) => {
+  const { files } = await seededGate([])
+  const second = { ...MANUAL, line: 70 }
+  const { ui } = await openReview($, on, { gate: null, results: [MANUAL, second], host: { files: { ...files } } })
+
+  await ui.press({ key: `review:${TREE}:GENERAL-18:src/tz.rs:70` })
+  await ui.press({ key: `answer-review:${TREE}:GENERAL-18:src/tz.rs:70` })
+  await settled()
+
+  const inbox = await mountInbox($)
+
+  expect(await openCard(inbox)).toBe(slug(`m:${TREE}:${reviewKey('GENERAL-18', 'src/tz.rs')}:GENERAL-18 src/tz.rs:70 ${MANUAL.text}`))
+  await inbox.unmount()
+  await ui.unmount()
+})
+
+test('a fix over the limits is not drawn in the tab, which shows the lines around the place and says the fix was too long', async ($, on) => {
+  const source = Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n')
+  const huge = `@@ -69 +69 @@\n+${'x'.repeat(200_000)}`
+  const { ui } = await openReview($, on, { results: [{ ...FINDING, fix: huge }], host: { files: { [`${TREE}/src/inbox/store.ts`]: source } } })
+
+  expect((await ui.findAll({ type: 'Code' })).map(code => [code.props.format, code.props.startLine])).toEqual([[undefined, 66]])
+  expect(await texts(ui)).toContain('The fix of the review was too long to show.')
+  await ui.unmount()
+})
+
+/** The files of a worktree whose finding has lines to show. */
+const STORE_FILES = { [`${TREE}/src/inbox/store.ts`]: Array.from({ length: 80 }, (_, at) => `line ${at + 1}`).join('\n') }
+
+test('the code of the open finding of a stale review says that the lines may have moved', async ($, on) => {
+  const { ui } = await openReview($, on, { isStale: true, results: [FINDING], host: { files: STORE_FILES } })
+
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('src/inbox/store.ts:69 (the review is stale: the lines may have moved)')
+  await ui.unmount()
+})
+
+test('the code of the open finding of a current review carries no such note', async ($, on) => {
+  const { ui } = await openReview($, on, { results: [FINDING], host: { files: STORE_FILES } })
+  const drawn = JSON.stringify(await ui.findAll({ type: 'Text' }))
+
+  expect(drawn).toContain('src/inbox/store.ts:69')
+  expect(drawn).not.toContain('may have moved')
+  await ui.unmount()
+})
+
+const SENTENCE = `${'The question text is written to the file without any escaping and a newline in it breaks the format '.repeat(2).trim()}.`
+const ROW_KEY = `review:${TREE}:gate:F2`
+const LONG_ROW = { id: 'F2', finding: 'The retry path has no test. '.repeat(8).trim(), reason: 'There is no harness for it yet, so the test waits. '.repeat(6).trim(), disposition: 'needs-decision' }
+
+test('a one-sentence finding too long for its line is read whole in its body at 48 columns, and a short one draws no body', async ($, on) => {
+  const cut = { ...FINDING, text: SENTENCE }
+  const short = { text: 'Escape it before writing.' }
+  const result = (text: string) => ({ id: 'G', by: '', status: 'fail' as const, file: null, line: null, summary: '', text, fix: '', isFixLong: false })
+
+  expect(bodyOf(result(SENTENCE), 0, innerColumns(48))?.text).toBe(SENTENCE)
+  expect(bodyOf(result(short.text), 0, innerColumns(48))).toBeNull()
+
+  const { ui } = await openReview($, on, { results: [cut] })
+
+  expect(await markdown(ui)).toEqual([SENTENCE])
+  await ui.unmount()
+})
+
+test('a short one-sentence finding draws no body in the tab', async ($, on) => {
+  const { ui } = await openReview($, on, { results: [{ ...FINDING, text: 'Escape it before writing.' }] })
+
+  expect(await markdown(ui)).toEqual([])
+  await ui.unmount()
+})
+
+test('pressing a gate row opens it whole, finding and reason as Markdown, and folds the finding that was open', async ($, on) => {
+  const { ui } = await openReview($, on, { results: [FINDING], rows: [LONG_ROW] })
+
+  expect(await markdown(ui)).toEqual([LONG])
+  await ui.press({ key: ROW_KEY })
+  expect(await markdown(ui)).toEqual([LONG_ROW.finding, LONG_ROW.reason])
+  expect((await ui.find({ key: `card-${ROW_KEY}` }))?.props.borderStyle).toBe('bold')
+  expect((await ui.find({ key: `card-${KEY}` }))?.props.borderStyle).toBe('round')
+  await ui.unmount()
+})
+
+test('a very long reason of a gate row is turned through in parts', async ($, on) => {
+  const reason = 'It names the zone of a time.\n'.repeat(1000)
+  const { ui } = await openReview($, on, { results: [], rows: [{ ...LONG_ROW, reason }] })
+
+  await ui.press({ key: ROW_KEY })
+  expect(await markdown(ui)).toEqual([LONG_ROW.finding, partsOf(reason)[0]])
+  expect(await texts(ui)).toContain(`part 1 of ${partsOf(reason).length}`)
+  await ui.press({ key: `next-${ROW_KEY}` })
+  expect(await markdown(ui)).toEqual([partsOf(reason)[1]])
+  await ui.unmount()
 })
