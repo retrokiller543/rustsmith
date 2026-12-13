@@ -98,8 +98,8 @@ test('progress, code and links draw the engine elements, and a link without a us
   const ui = await pane.draw(48, elements => (
     <elements.Box flexDirection="column">
       {progressBar(elements, 'Tasks', 3, 10)}
-      {codeBlock(elements, { source: '@@ -1 +1 @@\n-a\n+b', path: 'io.rs', startLine: 40, isDiff: true })}
-      {codeBlock(elements, { source: 'let n = 1', path: 'io.rs', startLine: 40, isDiff: false })}
+      {codeBlock(elements, { source: '@@ -1 +1 @@\n-a\n+b', path: 'io.rs', format: 'diff' })}
+      {codeBlock(elements, { source: 'let n = 1', path: 'io.rs', format: 'source', startLine: 40 })}
       {fileLink(elements, { label: 'io.rs:41', target: '/work/my tree/io.rs' })}
       {fileLink(elements, { label: 'src/io.rs:7', target: 'src/io.rs' })}
       {fileLink(elements, { label: 'nowhere', target: null })}
@@ -141,8 +141,8 @@ test('characters that draw as nothing in agent text are spelled out, and the opt
       {sectionRule(elements, 'P\u202Ea', 20)}
       {fileLink(elements, { label: 'x\u202Ey', target: '/x' })}
       {pullLink(elements, { label: '#5\u{10EEEE}', target: null })}
-      {codeBlock(elements, { source: 'a\u001Bb\u202Ec', path: 'p\u001B.rs', startLine: 1, isDiff: false })}
-      {codeBlock(elements, { source: '@@ -1 +1 @@\n-a\u001B\n+b', path: 'p\u202E.rs', startLine: 1, isDiff: true })}
+      {codeBlock(elements, { source: 'a\u001Bb\u202Ec', path: 'p\u001B.rs', format: 'source', startLine: 1 })}
+      {codeBlock(elements, { source: '@@ -1 +1 @@\n-a\u001B\n+b', path: 'p\u202E.rs', format: 'diff' })}
       {progressBar(elements, 'T\u001Bt', 1, 2)}
     </elements.Box>
   ))
@@ -218,8 +218,8 @@ test('figures that are no figures, a line number the engine does not take and a 
       {progressBar(elements, '  ', Number.NaN, 0)}
       {splitBar(elements, { ok: 1.5, error: -2, warning: Number.NaN }, 5.5)}
       {splitBar(elements, { ok: 0, error: 0, warning: 0 }, -3)}
-      {codeBlock(elements, { source: 'x', path: 'a.rs', startLine: 0, isDiff: false })}
-      {codeBlock(elements, { source: 'x', path: 'a.rs', startLine: 1_000_000_001, isDiff: false })}
+      {codeBlock(elements, { source: 'x', path: 'a.rs', format: 'source', startLine: 0 })}
+      {codeBlock(elements, { source: 'x', path: 'a.rs', format: 'source', startLine: 1_000_000_001 })}
       {fileLink(elements, { label: '', target: '/a' })}
       {fileLink(elements, { label: '  ', target: '/b' })}
       {sectionRule(elements, 'Plan', Number.NaN)}

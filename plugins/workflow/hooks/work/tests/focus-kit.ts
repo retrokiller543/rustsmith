@@ -5,6 +5,7 @@ import { registerFocusHooks } from '../inbox/focus'
 import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
 
+/** The mod's `ui.focus` hook as the engine calls it. */
 type FocusHook = ($: EngineInterface, e: { requestId: string; element?: string }, next: (e: unknown) => Promise<unknown>) => Promise<unknown>
 
 /** A question of the Needs you tab, with no worktree. */

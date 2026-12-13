@@ -1,6 +1,7 @@
 import type { RenderChildren } from 'claude-code'
 
 import type { Option } from '../../../types'
+import { isWebAddress } from '../watch/clean'
 import { cellsOf } from './cells'
 import { revealed } from './plan-text'
 import { type Elements, type Tone } from './shared'
@@ -10,7 +11,6 @@ const BAR = '━'
 const MAX_HREF = 2048
 const MAX_START_LINE = 1_000_000_000
 const BUTTON_CHROME = '[  ]'.length
-const URL_START = /^https?:\/\//i
 const BLANK_LABEL = '–'
 const BAR_TONES = ['success', 'error', 'warning'] as const
 
@@ -27,7 +27,7 @@ export type LinkTarget = { label: string; target: string | null }
 export type Split = { ok: number; error: number; warning: number }
 
 /** The source of a code block, with the file it comes from. A diff is drawn as hunks; any other source is numbered from `startLine`. */
-export type CodeSource = { source: string; path: string; startLine: number; isDiff: boolean }
+export type CodeSource = { source: string; path: string } & ({ format: 'diff' } | { format: 'source'; startLine: number })
 
 /** A count or size as a whole number of at least `least`; `least` when it is not a finite number, so that no figure can break a drawing. */
 function whole(figure: number, least: number): number {
@@ -138,10 +138,15 @@ export function splitBar({ Box, Text }: Elements, split: Split, width: number) {
 }
 
 /** Code with its lines numbered, from the highest number the engine takes when `startLine` is past it, or a diff drawn as hunks. */
-export function codeBlock({ Code }: Elements, { source, path, startLine, isDiff }: CodeSource) {
-  const shown = { source: revealed(source), path: revealed(path) }
+export function codeBlock({ Code }: Elements, code: CodeSource) {
+  const shown = { source: revealed(code.source), path: revealed(code.path) }
 
-  return isDiff ? <Code {...shown} format="diff" /> : <Code {...shown} startLine={Math.min(MAX_START_LINE, whole(startLine, 1))} />
+  switch (code.format) {
+    case 'diff':
+      return <Code {...shown} format="diff" />
+    case 'source':
+      return <Code {...shown} startLine={Math.min(MAX_START_LINE, whole(code.startLine, 1))} />
+  }
 }
 
 /** A link to `href` with the label, or with its address when the label is blank; the label as plain text when `href` is null or longer than the engine takes. */
@@ -169,7 +174,7 @@ export function fileLink(elements: Elements, link: LinkTarget) {
 
 /** The address of an `http` or `https` URL as the engine measures it, percent-encoded; null when there is none or it does not parse. */
 function hrefOf(target: string | null): string | null {
-  if (target === null || !URL_START.test(target)) return null
+  if (target === null || !isWebAddress(target)) return null
 
   try {
     return new URL(target).href
