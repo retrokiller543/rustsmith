@@ -7,6 +7,7 @@ import { safeLine } from '../ship/model'
 import { type BoardItem, type ForgeStatus, board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
 import { cellsOf, fitted } from './cells'
+import { taskCount } from './tasks-plan'
 import { type Elements, type Tone, FORGE_NAME, activeRuns, plural, pullParts, reviewSummary, runsIn, watchTone } from './shared'
 
 const SEPARATOR = ' · '
@@ -147,7 +148,7 @@ function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const green = pulls.filter(pull => redReasons(pull).length === 0).length
   const paths = new Set(branches.flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
   const agents = [...paths].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length
-  const progress = entry.progress
+  const tasks = taskCount(entry.progress)
   const isReady = stage === 'review' && !isUnknown
   const awaiting = typeof waiting === 'number' ? 0 : (board.watch?.pending ?? 0)
   const ready = branches.length > 1 ? 'stack ready for you' : 'ready for you'
@@ -156,7 +157,7 @@ function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
     { kind: 'name', text: nameOf(entry) },
     { kind: 'stage', text: `${stageName(stage)}${isPullStage && isUnknown ? '?' : ''}` },
     ...redParts(entry),
-    ...(stage === 'build' && progress !== null && progress.total > 0 ? [{ kind: 'count' as const, text: `${progress.done}/${progress.total} tasks` }] : []),
+    ...(stage === 'build' && tasks !== null ? [{ kind: 'count' as const, text: `${tasks.done}/${tasks.total} tasks` }] : []),
     ...(agents > 0 ? [{ kind: 'count' as const, text: plural(agents, 'agent') }] : []),
     ...(isReady && green > 0 ? [{ kind: 'count' as const, text: `${green} PR${green === 1 ? '' : 's'} green` }] : []),
     ...(isReady ? [{ kind: 'person' as const, text: ready, tone: 'success' as const }] : []),

@@ -139,6 +139,13 @@ export function isUnit(task: PlanTask): boolean {
   return task.parent === null && task.id !== REVIEW_TASK
 }
 
+/** How many of a plan's tasks are ticked and how many it has, counting the lines of the plan to build and not their steps or the Review line; null without a plan or any such task. */
+export function taskCount(progress: { tasks: readonly PlanTask[] } | null): { done: number; total: number } | null {
+  const units = (progress?.tasks ?? []).filter(isUnit)
+
+  return units.length === 0 ? null : { done: units.filter(task => task.done).length, total: units.length }
+}
+
 /** The Review line of a registered plan: the branches through their review, and the findings that wait on the person in any of their worktrees. */
 function registeredReview(entry: BoardItem, plan: PlanItem, review: PlanTask): ReviewLine {
   const branches = branchesOf(plan.stacks)

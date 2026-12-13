@@ -47,26 +47,26 @@ async function rowOf($: TestEngine, columns: number): Promise<string> {
 test('the band is one row for the newest unmerged item: its name, its stage and its tasks', async ($, on) => {
   const look = await banded($, on)
 
-  expect(await look()).toBe('● 2026-12-12-export Build · 2/6 tasks  /work')
+  expect(await look()).toBe('● 2026-12-12-export Build · 2/5 tasks  /work')
 })
 
 test('the band names an item by its first issue', async ($, on) => {
   const look = await banded($, on, { items: [{ ...registeredPlan(UPPER_FOLDER), issues: ['#42', '#43'] }] })
 
-  expect(await look()).toBe('● #42 Build · 2/6 tasks  /work')
+  expect(await look()).toBe('● #42 Build · 2/5 tasks  /work')
 })
 
 test('the band counts the agents that run in the item', async ($, on) => {
   const look = await banded($, on, { items: [{ ...registeredPlan(UPPER_FOLDER), issues: ['#42'] }] })
 
   await spawnImplementer($, `Build T2 of the plan`, 'format offsets', FOLDER)
-  expect(await look()).toBe('● #42 Build · 2/6 tasks · 1 agent  /work')
+  expect(await look()).toBe('● #42 Build · 2/5 tasks · 1 agent  /work')
 })
 
 test('what is red comes before the counts, and a failed CI names its pull request', async ($, on) => {
   const look = await banded($, on, { pulls: [PULL] })
 
-  expect(await look()).toBe('● 2026-12-12-export Build · CI failed on #12 · 2/6 tasks  /work')
+  expect(await look()).toBe('● 2026-12-12-export Build · CI failed on #12 · 2/5 tasks  /work')
 })
 
 test('a forge that cannot be read is red, and the stage is not claimed as known', async ($, on) => {
@@ -140,7 +140,7 @@ test('what waits in Needs you is counted as its tab counts it, and drawing reads
   await ask($, 'Which port?')
   await ask($, 'Which flag?')
   isDrawing = true
-  expect(await look()).toBe('● 2026-12-12-export Build · 2/6 tasks · ◆ 2 need you  /work')
+  expect(await look()).toBe('● 2026-12-12-export Build · 2/5 tasks · ◆ 2 need you  /work')
   expect(reads).toBe(0)
 })
 
@@ -149,7 +149,7 @@ test('a count of Needs you that could not be read is said, not left out', async 
 
   const look = await banded($, on)
 
-  expect(await look()).toBe('● 2026-12-12-export Build · 2/6 tasks · ◆ ? need you  /work')
+  expect(await look()).toBe('● 2026-12-12-export Build · 2/5 tasks · ◆ ? need you  /work')
 })
 
 test('in a narrow band the counts drop first, then what is red and what needs you, until the name and the stage are left', async ($, on) => {
@@ -158,8 +158,8 @@ test('in a narrow band the counts drop first, then what is red and what needs yo
 
   await ask($, 'Which port?')
   await spawnImplementer($, `Build T2 of the plan`, 'format offsets', FOLDER)
-  expect(await look()).toBe('● #42 Build · CI failed on #12 · 2/6 tasks · 1 agent · ◆ 1 need you  /work')
-  expect(await look(64)).toBe('● #42 Build · CI failed on #12 · 2/6 tasks · ◆ 1 need you  /work')
+  expect(await look()).toBe('● #42 Build · CI failed on #12 · 2/5 tasks · 1 agent · ◆ 1 need you  /work')
+  expect(await look(64)).toBe('● #42 Build · CI failed on #12 · 2/5 tasks · ◆ 1 need you  /work')
   expect(await look(52)).toBe('● #42 Build · CI failed on #12 · ◆ 1 need you  /work')
   expect(await look(48)).toBe('● #42 Build · CI failed on #12  /work')
   expect(await look(30)).toBe('● #42 Build · CI faile…  /work')

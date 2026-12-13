@@ -8,7 +8,7 @@ import { board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
 import { shownLine } from './plan-text'
 import { type Tone, baseName, forgeLine, plural, pullParts, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
-import { NO_COPY, isUnit } from './tasks-plan'
+import { NO_COPY, taskCount } from './tasks-plan'
 
 /** How many items, branches in all, agents of one item or checkout, other checkouts, watched pull requests, problems of the watch, notes of one item and repositories the tab draws; the rest is counted. The engine refuses a drawing of more than 100,000 characters. */
 export const LIMITS = { items: 12, branches: 60, runs: 6, checkouts: 12, pulls: 8, problems: 6, notes: 6, repos: 8 }
@@ -298,7 +298,6 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, budget: { bra
   const cleanUp = isMine && stage === 'merged' && worktrees > 0 ? { name: workName(item), worktrees } : null
   const paths = new Set(branchesIn(item).flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
   const notes = [...(item.kind === 'plan' && progress === null ? [NO_COPY] : []), ...entry.refusals]
-  const units = (progress?.tasks ?? []).filter(isUnit)
   const { runs, leftOut: runsLeftOut } = someRuns([...paths].flatMap(path => runsIn(path)))
 
   return {
@@ -311,7 +310,7 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, budget: { bra
     isMine,
     isDefault,
     status: statusOf(entry, stage, atStage, cleanUp),
-    progress: progress === null || units.length === 0 ? null : { done: units.filter(task => task.done).length, total: units.length },
+    progress: taskCount(progress),
     sections,
     branchesLeftOut: leftOut,
     runs,
