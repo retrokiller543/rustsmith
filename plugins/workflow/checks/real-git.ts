@@ -4,9 +4,12 @@ import * as path from 'node:path'
 
 import { engine, git, gitFails, PLAN_PATH, removeFolders, REPO_ROOT, repository, worktreeOf } from './real-git-kit'
 
-const { addWorktree, commitPlan, mainWorktreeOf } = await import('../hooks/work/items/git')
+const { addWorktree, commitPlan, commitPlanFile, mainWorktreeOf } = await import('../hooks/work/items/git')
+const { mergedTexts } = await import('../hooks/work/items/merged')
 const { parseStacks } = await import('../hooks/work/items/stacks')
 const { parsePlan } = await import('../hooks/work/plan')
+const { fingerprint, readRecords } = await import('../hooks/work/records')
+const { reviewedTree } = await import('../hooks/work/gate/tree')
 const { defaultBranchOf, hasBaseOf, ORIGIN_REFS } = await import('../hooks/work/ship/facts')
 
 afterEach(removeFolders)
@@ -29,6 +32,60 @@ test('a new branch is made from its base at the right path with no upstream, and
   expect(gitFails(repo, 'config', '--get', 'branch.feat/a.merge')).toBe(true)
   expect(await addWorktree(engine(), repo, 'feat/a', 'master')).toEqual({ ok: true, worktree: `${root}/app-worktrees/feat+a`, isNew: false })
   expect(git(repo, 'worktree', 'list', '--porcelain').split('\n').filter(line => line === 'branch refs/heads/feat/a')).toHaveLength(1)
+})
+
+const APPROVED = { slug: 'p', approved: { digest: 'd', at: 'then' }, stacks: [{ name: 'Stack 1', base: 'master', branches: [] }] } as unknown as Parameters<typeof mergedTexts>[2]
+
+test('what is merged is the plan on origin/<base>: a remote branch or path that is missing is nothing, git failing otherwise is an error', async () => {
+  const { root, repo } = repository()
+
+  expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([])
+
+  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
+  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  git(repo, 'fetch', '-q')
+  expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([])
+
+  fs.mkdirSync(path.join(repo, 'docs/plans/p'), { recursive: true })
+  fs.writeFileSync(path.join(repo, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
+  git(repo, 'add', PLAN_PATH)
+  git(repo, 'commit', '-q', '-m', 'plan')
+  expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([])
+
+  git(repo, 'push', '-q', 'origin', 'master')
+  expect(await mergedTexts(engine(), repo, APPROVED)).toEqual(['- [x] **T1 — A** — done when: x\n'])
+  expect(await mergedTexts(engine(), repo, { ...APPROVED, approved: null })).toEqual([])
+  await expect(mergedTexts(engine(), root, APPROVED)).rejects.toThrow('git could not look for')
+})
+
+test('a push of a branch of the plan that a later stack is based on merges nothing', async () => {
+  const { root, repo } = repository()
+  const stacked = { ...APPROVED, stacks: [{ name: 'S1', base: 'master', branches: [{ name: 'feat/a', tasks: ['T1'], worktree: null, pull: null }] }, { name: 'S2', base: 'feat/a', branches: [] }] } as unknown as Parameters<typeof mergedTexts>[2]
+
+  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
+  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  git(repo, 'checkout', '-q', '-b', 'feat/a')
+  fs.mkdirSync(path.join(repo, 'docs/plans/p'), { recursive: true })
+  fs.writeFileSync(path.join(repo, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
+  git(repo, 'add', PLAN_PATH)
+  git(repo, 'commit', '-q', '-m', 'plan')
+  git(repo, 'push', '-q', 'origin', 'feat/a')
+  git(repo, 'fetch', '-q')
+
+  expect(git(repo, 'rev-parse', '--verify', `refs/remotes/origin/feat/a:${PLAN_PATH}`)).not.toBe('')
+  expect(await mergedTexts(engine(), repo, stacked)).toEqual([])
+})
+
+test('the plan is committed as the file stands, and a second commit of it makes none', async () => {
+  const { repo } = repository()
+  const tree = await worktreeOf(repo, 'feat/a')
+
+  fs.mkdirSync(path.join(tree, 'docs/plans/p'), { recursive: true })
+  fs.writeFileSync(path.join(tree, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
+
+  expect(await commitPlanFile(engine(), tree, 'p')).toEqual({ ok: true, isCommitted: true })
+  expect(await commitPlanFile(engine(), tree, 'p')).toEqual({ ok: true, isCommitted: false })
+  expect(git(tree, 'show', `HEAD:${PLAN_PATH}`)).toBe('- [x] **T1 — A** — done when: x')
 })
 
 test('a later branch starts from the one below it', async () => {
@@ -235,4 +292,36 @@ test('every plan of this repository with a ## Stacks section reads as stacks tha
 
     for (const task of whole) expect(placed.includes(task.id) || noBranch.includes(task.id)).toBe(true)
   }
+})
+
+test('a pass stays current while an untracked file keeps the reviewed content, and an edit makes it stale', async () => {
+  const { repo } = repository()
+  const tree = await worktreeOf(repo, 'feat/a')
+  const names = ['new file.txt', 'odd "name".txt', 'line\nbreak.txt']
+  const head = () => git(tree, 'rev-parse', 'HEAD')
+  const freshness = async () => (await readRecords(engine(), tree, 'feat/a', head())).gate?.freshness
+
+  for (const name of names) fs.writeFileSync(path.join(tree, name), 'one\n')
+
+  const stamped = { version: 1, state: 'pass', kind: 'code', head: head(), fingerprint: await fingerprint(engine(), tree), tree: await reviewedTree(engine(), tree), at: 'then', issue: null, rows: [] }
+  const records = `${tree}/.tasks/feat+a`
+
+  fs.mkdirSync(records, { recursive: true })
+  fs.writeFileSync(`${records}/gate.json`, JSON.stringify(stamped))
+  expect(await freshness()).toBe('current')
+
+  fs.writeFileSync(path.join(tree, names[1] ?? ''), 'two\n')
+  expect(await freshness()).toBe('stale')
+
+  fs.writeFileSync(path.join(tree, names[1] ?? ''), 'one\n')
+  expect(await freshness()).toBe('current')
+
+  fs.writeFileSync(path.join(tree, 'added.txt'), 'x\n')
+  expect(await freshness()).toBe('stale')
+  fs.rmSync(path.join(tree, 'added.txt'))
+
+  git(tree, 'add', '-A', '--', ...names.slice(0, 2))
+  git(tree, 'add', '-A', '--', names[2] ?? '')
+  git(tree, 'commit', '-q', '-m', 'as reviewed')
+  expect((await readRecords(engine(), tree, 'feat/a', head())).gate?.freshness).toBe('current')
 })

@@ -184,8 +184,9 @@ export async function gateAnswersIn($: EngineInterface, repo: string, branch: st
 }
 
 /**
- * Adds decisions to a worktree's `decisions.json`, a newer answer to the same key replacing the
- * older, then to the remembered decisions of its repository. Answers what could not be kept for
+ * Adds decisions to a worktree's `decisions.json`, then to the remembered decisions of its
+ * repository. A newer answer replaces an older one only with the same key and the same question;
+ * an answer to another question under the same key is kept beside it. Answers what could not be kept for
  * other branches, as a message for the person, or null.
  */
 export async function recordDecisions($: EngineInterface, { repo, worktree, branch }: AnswerHome, added: readonly Decision[]): Promise<string | null> {

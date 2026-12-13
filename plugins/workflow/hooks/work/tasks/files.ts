@@ -63,3 +63,8 @@ export function filesOf(block: string): string[] {
 
   return [...new Set(paths)]
 }
+
+/** The paths each task and step of a plan names, by its ID; empty for one without `files:`. */
+export function filesByTask(text: string): Map<string, string[]> {
+  return new Map([...taskBlocks(text)].map(([key, block]) => [key, filesOf(block)]))
+}

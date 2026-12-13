@@ -3,12 +3,14 @@ import { parsePlan, prose } from '../plan'
 import { isBranchName } from '../ship/input'
 import { safeLine } from '../ship/model'
 import { isProtected } from '../ship/refusals'
+import type { PlanTask } from '../state'
 import type { Stack, WorkBranch, WorkItem } from './model'
 
 const ORIGIN = 'origin/'
 const KEPT_BY_GIT = /^(refs|heads|tags|remotes|origin)\//i
 const TITLE = /^# (.+)$/m
-const REVIEW_TASK = 'Review'
+/** The line of a plan that is not a task to build: the review of its branches. */
+export const REVIEW_TASK = 'Review'
 
 /** The branches of a plan's stacks, in order. */
 export function branchesOf(stacks: readonly Stack[]): WorkBranch[] {
@@ -61,12 +63,24 @@ export function claimProblem(items: readonly WorkItem[], name: string, session: 
   return holder.kind === 'plan' ? `${name} is a branch of the plan ${holder.slug}` : `${name} is the branch of another session's work`
 }
 
-/** Whether every task of a plan but Review is ticked in one of its copies, since each branch's copy ticks its own; a plan without tasks is not done. */
-export function isBuilt(copies: readonly string[]): boolean {
-  const tasks = copies.flatMap(text => parsePlan('', text).tasks).filter(task => task.id !== REVIEW_TASK)
-  const done = new Set(tasks.filter(task => task.done).map(task => task.id))
+/** The tasks and steps of a plan's copies, each once and in order of first appearance, ticked when any copy has it ticked: each branch's copy ticks its own. */
+export function mergedTasks(copies: readonly string[]): PlanTask[] {
+  const merged = new Map<string, PlanTask>()
 
-  return tasks.length > 0 && tasks.every(task => done.has(task.id))
+  for (const task of copies.flatMap(text => parsePlan('', text).tasks)) {
+    const held = merged.get(task.id)
+
+    merged.set(task.id, held === undefined ? task : { ...held, done: held.done || task.done })
+  }
+
+  return [...merged.values()]
+}
+
+/** Whether every task of a plan but Review is ticked in one of its copies; a plan without tasks is not done. */
+export function isBuilt(copies: readonly string[]): boolean {
+  const tasks = mergedTasks(copies).filter(task => task.id !== REVIEW_TASK)
+
+  return tasks.length > 0 && tasks.every(task => task.done)
 }
 
 /** A plan's heading on one line, or its slug when it has none. */

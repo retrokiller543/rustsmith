@@ -5,9 +5,8 @@ import { reviewsKey } from '../items/review'
 import { EXCLUDE, ROOT, TREE, type TestEngine } from './fixtures'
 import { entry, LIST, listing } from './git-kit'
 import { ask, openInbox, pick, shownText, titles, write } from './inbox-kit'
-import { ADD_BOTTOM, answer, begin, BOTTOM, changed, COPY, DRAFT, FOLDER, keptItems, PLAN, planItem, readyKey, registered, show, SLUG, unset, UPPER, work } from './items-kit'
+import { ADD_BOTTOM, answer, begin, BOTTOM, changed, COMMIT, COPY, DRAFT, FOLDER, keptItems, PLAN, planItem, readyKey, registered, show, SLUG, unset, UPPER, work } from './items-kit'
 
-const COMMIT = `git commit --only -m docs(plan): add the plan ${SLUG} -- docs/plans/${SLUG}/plan.md`
 const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix it', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: null }
 
 /** The titles on the Needs you tab now. */
@@ -370,4 +369,12 @@ test('a subagent cannot use the tool, and an unknown action is refused', async (
   expect(byAgent.text).toContain('belongs to the lead')
   expect(await work($, 'finish')).toContain('action must be one of draft, ready, approve, branch, start')
   expect(registered(trace)).toEqual([])
+})
+
+test('a second plan is refused, and the first stays registered, while the draft of the first is a link and may be written elsewhere', async ($, on) => {
+  const elsewhere = `${ROOT}/elsewhere.md`
+  const trace = await begin($, on, { files: { [elsewhere]: PLAN }, links: { [DRAFT]: elsewhere }, store: keptItems([planItem({ approved: null })], null) })
+
+  expect(await work($, 'draft', { slug: 'next' })).toContain(`is not the draft of ${SLUG}: a link leads it elsewhere.`)
+  expect(registered(trace)).toMatchObject([{ slug: SLUG }])
 })

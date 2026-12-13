@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Decision } from './decisions'
 import { readDecisions } from './decisions'
 import { capture, captureLine, isRecord, parseJson, readJson, recordsDir } from './record-files'
+import { untrackedFreshness } from './untracked'
 
 /** How one rule or tool finding of a review came out. */
 export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked' | 'not-applicable'
@@ -239,10 +240,13 @@ export async function readRecords($: EngineInterface, worktree: string, branch: 
   const needsPrint = isMoved || [review, gate].some(record => record !== null && record.head === head)
   const print = needsPrint ? await fingerprint($, worktree) : null
   const headTree = isMoved ? await captureLine($, ['git', 'rev-parse', 'HEAD^{tree}'], worktree) : null
+  const cleanPrint = await sha256Hex('')
+  const gateStanding = gate === null ? null : gateFreshness(gate, head, print, headTree, cleanPrint)
+  const isUntrackedToCheck = gate !== null && gate.tree !== null && gate.head === head && gateStanding === 'current' && print !== cleanPrint
 
   return {
     review: review === null ? null : { ...review, freshness: freshnessOf(review, head, print) },
-    gate: gate === null || read === null ? null : { ...gate, freshness: gateFreshness(gate, head, print, headTree, await sha256Hex('')), digest: read.digest },
+    gate: gate === null || read === null ? null : { ...gate, freshness: isUntrackedToCheck && gate.tree !== null ? await untrackedFreshness($, worktree, gate.tree, FINGERPRINT_PATHS) : (gateStanding ?? 'unknown'), digest: read.digest },
     decisions: await readDecisions($, worktree, branch),
   }
 }

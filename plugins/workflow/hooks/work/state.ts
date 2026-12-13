@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { ReadyPlan } from './items/model'
+import type { ReadyPlan, WorkItem } from './items/model'
 import type { Records } from './records'
 import type { WatchView } from './watch/model'
 
@@ -29,8 +29,14 @@ export type PullRequest = {
 /** A task of a plan (`T3`, `Review`) or a step of one (`T1.2`, indented under `T1`): title, tier, the tasks it waits for, and `parent`, the task a step belongs to. */
 export type PlanTask = { id: string; title: string; done: boolean; tier: Tier; dependsOn: string[]; parent: string | null }
 
-/** The plan whose `**Branch:**` line names a worktree's branch: its tasks, how many are ticked, and its unanswered questions. */
-export type PlanProgress = { slug: string; done: number; total: number; tasks: PlanTask[]; questions: string[] }
+/** The plan whose `**Branch:**` line names a worktree's branch: its tasks, how many are ticked, the files each task or step names by its ID, and its unanswered questions. */
+export type PlanProgress = { slug: string; done: number; total: number; tasks: PlanTask[]; questions: string[]; files: ReadonlyMap<string, readonly string[]> }
+
+/** The progress of a plan registered as work: its tasks ticked when any copy of the plan has them ticked, and `merged`, the IDs ticked in the plan on the remote-tracking branch of a stack's base, which only a merge brings there. */
+export type ItemProgress = PlanProgress & { merged: ReadonlySet<string> }
+
+/** A work item a repository's registry holds, with the progress of its plan (null for an act or a plan no copy of which could be read), why copies were left out, and whether this session registered it. */
+export type BoardItem = { item: WorkItem; progress: ItemProgress | null; refusals: readonly string[]; isMine: boolean }
 
 /** A git worktree of a repository the sidebar found, and its local state. */
 export type Checkout = {
@@ -63,6 +69,8 @@ export type Run = {
   status: RunStatus
   lastTool: string | null
   checkout: string | null
+  /** Whether the prompt named the worktree with a `**Worktree:**` line: such a run stays there, any other follows the files it touches. */
+  isNamed: boolean
 }
 
 /** Why pull requests are or are not shown. */
@@ -86,6 +94,8 @@ export type Board = {
   watch: WatchView | null
   /** The finished drafts of this session that wait on the person, by their repository's `repo` path. */
   readyPlans: Map<string, ReadyPlan[]>
+  /** The work items of every repository found, as the last refresh read them. */
+  items: BoardItem[]
 }
 
 export const board: Board = {
@@ -96,6 +106,7 @@ export const board: Board = {
   forge: new Map(),
   watch: null,
   readyPlans: new Map(),
+  items: [],
 }
 
 export function repaint($: EngineInterface) {

@@ -149,7 +149,7 @@ test('the tasks tab marks done, ready, waiting and running tasks', async ($, on)
   expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe('  2026-12-05-tz · 1/4')
   expect((await ui.find({ type: 'Text', text: /^T1 / }))?.text).toBe('T1 parse offsets')
   expect((await ui.find({ type: 'Text', text: /^ {6}junior/ }))?.text).toMatch(/^ {6}junior · /)
-  expect((await ui.find({ type: 'Text', text: /after T2/ }))?.text).toBe(' · senior · after T2')
+  expect((await ui.find({ type: 'Text', text: /after T2/ }))?.text).toBe(' · not started · senior · after T2')
   await ui.unmount()
 })
 

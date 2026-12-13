@@ -15,6 +15,7 @@ import { branchesOf, claimProblem, isBuilt, planTitle, stacksProblem, startProbl
 import { addWorktree, commitPlan, mainWorktreeOf } from './git'
 import type { ActItem, PlanItem, Stack, WorkItem } from './model'
 import { itemId } from './model'
+import { copiesOf } from './progress'
 import { changeItem, endItem, itemsIn, planOf, requireReadable } from './registry'
 import { approvedText, askReview, reviewOf } from './review'
 import { parseStacks } from './stacks'
@@ -67,17 +68,16 @@ async function makeRoom($: EngineInterface, repo: string, plan: PlanItem) {
   const worktrees = branchesOf(plan.stacks).flatMap(branch => branch.worktree ?? [])
   const isThere = await Promise.all(worktrees.map(worktree => $.fs.exists(worktree)))
   const isOver = plan.approved !== null && (worktrees.length > 0 ? !isThere.includes(true) : (await approvedText($, repo, plan)) === null)
-  const copies: string[] = []
-
-  for (const path of [plan.draft, ...[repo, ...worktrees].map(worktree => `${plansDir(worktree)}/${plan.slug}/plan.md`)]) {
-    if (await $.fs.exists(path)) copies.push(await $.fs.read(path))
-  }
+  const found = await copiesOf($, repo, plan)
+  const copies = found.copies.map(copy => copy.text)
 
   if (plan.handedOffAt !== null || isOver || isBuilt(copies)) return
 
   if (plan.approved !== null || copies.length > 0) {
     throw new WorkRefusal(`This session still works on the plan ${plan.slug}; a second one can start once its tasks are all ticked.${plan.approved === null ? ` To drop it instead, delete ${plan.draft}.` : ''}`)
   }
+
+  if (found.refusals.length > 0) throw new WorkRefusal(`The plan ${plan.slug} is not dropped, as it may be written: ${found.refusals.join(' ')}`)
 
   await endItem($, repo, itemId(plan))
 }

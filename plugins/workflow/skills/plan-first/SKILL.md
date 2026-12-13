@@ -83,11 +83,15 @@ Use the given path. Without one, look for `docs/plans/*/plan.md` in the base che
 worktrees `git worktree list` shows, and take the plan whose branches the user means; if there is
 no match or more than one, ask as `workflow:orchestrate` ("Ask the user") says. Once approved, the
 plan is committed on the bottom branch of the first stack, so each branch built on that one carries its own copy: read, tick and note deviations
-in the copy of the branch you are building on. `run_tasks` starts every ready unit in the worktree
-that holds the copy it is given, so with more than one branch always pass `tasks`, naming only the
-units of that branch. The branches of a later stack that starts from another base have no copy:
-tick in the one on the first stack's top branch, and brief their implementers yourself with the
-worktree of their own branch.
+in the copy of the branch you are building on. A plan the session registered (the one `plan` or
+`worktree` names, or the session's own when neither is given) runs as registered: `run_tasks`
+starts each ready unit in the worktree of its own branch, in every stack, and `task_done` ticks
+the copy of the unit's branch. A plan that another session registered is refused, and the answer
+says whose it is. Only a plan no session registered takes the plain route: `run_tasks` starts every
+ready unit in the worktree that holds the copy it is given, so with more than one branch always
+pass `tasks`, naming only the units of that branch; the branches of a later stack that starts from
+another base have no copy there, so tick in the one on the first stack's top branch, and brief
+their implementers yourself with the worktree of their own branch.
 
 Only approved plans run. Every entry under open questions must be "None" or answered; raise
 any that is not before starting. Then check:

@@ -96,6 +96,10 @@ Fields (`tier:`, `depends on:`) may wrap onto indented lines under the bold ID.
 
 `depends on:` names tasks or steps. A step also waits for whatever its task depends on.
 
+A tick means work-complete: the lead verified the done-when. A task is complete once the review
+of its branch passed. A step or task may start once what it depends on on its own branch is
+ticked. What it depends on on another branch must be complete first.
+
 **Split for juniors.** A step is `tier: junior` when it meets `workflow:orchestrate`'s
 junior criteria. Make it meet them by deciding in the plan:
 

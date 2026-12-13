@@ -148,4 +148,3 @@ export async function worktreeOf(repo: string, branch: string, base = 'master'):
 export function removeFolders() {
   for (const folder of folders.splice(0)) fs.rmSync(folder, { recursive: true, force: true })
 }
-

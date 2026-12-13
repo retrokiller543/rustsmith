@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { PlanProgress, PlanTask, Tier } from './state'
+import { filesByTask } from './tasks/files'
 
 const PLANS_DIR = 'docs/plans'
 /** A task line: its indent, its mark, its bold text, and what follows. */
@@ -175,12 +176,17 @@ export function parsePlan(slug: string, text: string): PlanProgress {
   const tasks = readTasks(text)
   const units = workUnits(tasks)
 
-  return { slug, done: units.filter(task => task.done).length, total: units.length, tasks, questions: openQuestions(text) }
+  return { slug, done: units.filter(task => task.done).length, total: units.length, tasks, questions: openQuestions(text), files: filesByTask(text) }
 }
 
 /** The folder a checkout keeps its plans in. */
 export function plansDir(root: string): string {
   return `${root}/${PLANS_DIR}`
+}
+
+/** The copy of a plan in a worktree: `docs/plans/<slug>/plan.md` of it. */
+export function copyIn(worktree: string, slug: string): string {
+  return `${plansDir(worktree)}/${slug}/plan.md`
 }
 
 /** Reads one candidate plan.md for `findPlan`: its text, or null to pass over it. */

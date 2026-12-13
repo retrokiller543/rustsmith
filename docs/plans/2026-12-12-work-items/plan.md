@@ -1,6 +1,6 @@
 # Work items: one plan, its stacks, and the stages every /work panel reads
 
-**Branch:** feat/workflow/42-asking-and-inbox
+**Branch:** feat/workflow/42-tasks-from-registry
 **Issue:** #42
 
 > Approved 2026-12-12. Paths are relative to
@@ -471,15 +471,15 @@ test file that proves it.
     with the shared part in a kit; `put()` moves to `tests/items-kit.ts` and replaces `write()`; tests:
     a reply the old way → the same absolute path; two repositories → different ones; done when: the
     tests and both real-git files pass
-- [ ] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17; its PR closes #48) — depends on: T4; done when: a plan
+- [x] **T5 — Tasks from the registry** (GENERAL-1, GENERAL-17; its PR closes #48) — depends on: T4; done when: a plan
   with three branches shows each task once, and `run_tasks` sends each unit to its own worktree
-  - [ ] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
+  - [x] **T5.1 — Items on the board** — tier: standard; files: `state.ts`, `local.ts`, `plan.ts`,
     `inbox/collect.ts`, `tests/local.test.tsx`, `tests/fixtures.ts`; adds: `BoardItem = { item:
     WorkItem; progress: PlanProgress | null; isMine: boolean }` (null for an act) and `board.items`; a checkout outside every
     registered plan still finds one by its `**Branch:**` line, compared whole and outside fences;
     tests: `feat/x` does not find the plan of `feat/x-y`; open questions of a plan show once;
     done when: `local` passes
-  - [ ] **T5.2 — `run_tasks` and `task_done`** — tier: standard; depends on: T5.1, T5.4; files:
+  - [x] **T5.2 — `run_tasks` and `task_done`** — tier: standard; depends on: T5.1, T5.4; files:
     `tasks/tool.ts`, `tasks/waves.ts`, `tasks/target.ts`, `tasks/brief.ts`, `tests/tasks-tool.test.tsx`,
     `tests/tasks-paths.test.tsx`, `tests/tasks-waves.test.ts`; with no `plan` given they use the
     session's plan, found through the registry and not by its `**Branch:**` line, which is frozen and
@@ -488,14 +488,14 @@ test file that proves it.
     another branch that is ticked but not complete → the unit waits, and the reply says for which
     review; a dependency on the same branch needs only its tick; the last tick of a branch in the first
     stack calls `commitPlan`; done when: the three test files pass
-  - [ ] **T5.3 — The Tasks tab** — tier: junior; depends on: T5.1, T5.4; files: `view/tasks.tsx`,
+  - [x] **T5.3 — The Tasks tab** — tier: junior; depends on: T5.1, T5.4; files: `view/tasks.tsx`,
     `tests/tabs.test.tsx`; per plan: slug and count of complete tasks, then each stack's branches with
     their tasks; another session's plan is dimmed under "Other sessions"; each row ends with its
     status from `taskStatus` and its details, marks `not-started` `○`, `working` `●`, `work-complete`
     `◐`, `reviewing` `◎`, `fixing` `●`, `complete` `✓`; the agent's line shows under any unit whose
     agent runs, ticked or not; the Review line counts branches whose gate passed; tests: one row per
     status, the dimmed plan, and a ticked step whose agent runs; done when: `tabs` passes
-  - [ ] **T5.4 — Task status and resumed agents** (#48; GENERAL-6) — tier: standard; depends on: T5.1;
+  - [x] **T5.4 — Task status and resumed agents** (#48; GENERAL-6) — tier: standard; depends on: T5.1;
     files: new `items/status.ts`, `runs.ts`, `register.tsx`, new `tests/items-status.test.ts`, new
     `tests/runs.test.tsx`, `skills/orchestrate/SKILL.md`, `skills/plan-first/references/plan-format.md`;
     adds: `TaskStatus`, `TaskFacts`, `taskStatus(facts: TaskFacts): TaskStatus`; an `agent.spawn` with
@@ -504,19 +504,19 @@ test file that proves it.
     the status table, and their order; a gate that passed and was opened again → `reviewing`; merged
     with the gate records gone → `complete`; resume with a message naming only `T1` → still `T1.2`;
     done when: `items-status` and `runs` pass
-- [ ] **T6 — Project config and the setup flow** (GENERAL-2, GENERAL-6, GENERAL-21) — depends on:
+- [x] **T6 — Project config and the setup flow** (GENERAL-2, GENERAL-6, GENERAL-21) — depends on:
   T4; done when: `/work setup` in a test project ends with a file that `parseConfig` reads back
-  - [ ] **T6.1 — Parser** — tier: junior; files: new `config/toml.ts`, `tests/config-toml.test.ts`;
+  - [x] **T6.1 — Parser** — tier: junior; files: new `config/toml.ts`, `tests/config-toml.test.ts`;
     adds: `parseToml(text: string): Map<string, Map<string, TomlValue>> | { line: number; problem:
     string }`; tests: the example → its values; `#` inside a string → kept; `[[x]]`, dotted key,
     multi-line string, repeated key, unclosed quote → refused with the line; done when: `config-toml`
     passes
-  - [ ] **T6.2 — Model, defaults, rendering** — tier: junior; depends on: T6.1; files: new
+  - [x] **T6.2 — Model, defaults, rendering** — tier: junior; depends on: T6.1; files: new
     `config/model.ts`, `tests/config-model.test.ts`; adds: `Config`, `ConfigError`,
     `parseConfig(text)`, `withDefaults(given, detected)`, `renderConfig(config)`; tests: rendered
     then parsed → equal; no `commit` → no check; unknown key → named with its line; version 2 → refused; done when:
     `config-model` passes
-  - [ ] **T6.3 — Setup flow and `write_config`** — tier: standard; depends on: T6.2; files: new
+  - [x] **T6.3 — Setup flow and `write_config`** — tier: standard; depends on: T6.2; files: new
     `config/setup.ts`, `config/store.ts`, `register.tsx`, `types/index.d.ts`, new
     `skills/setup/SKILL.md`, `tests/config-setup.test.tsx`; a `tool.list` hook hides the tool
     outside the flow, and the tool refuses on its own too; the skill asks through T4.1's
@@ -531,21 +531,21 @@ test file that proves it.
   refused with the output; no config → runs; another worktree, `--amend`, `--no-verify`, `-a`, a
   chained command → limited as today; the check file changed in the task worktree → no effect; done
   when: both test files pass
-- [ ] **T8 — Watcher: bots, threads, checks, conflicts** (GENERAL-1, GENERAL-2) — depends on: T4;
+- [x] **T8 — Watcher: bots, threads, checks, conflicts** (GENERAL-1, GENERAL-2) — depends on: T4;
   done when: recorded answers of GitHub and Forgejo give the same events for the same story
-  - [ ] **T8.1 — Contract: what a snapshot holds** — tier: junior; files: `watch/model.ts`,
+  - [x] **T8.1 — Contract: what a snapshot holds** — tier: junior; files: `watch/model.ts`,
     `watch/files.ts`, `tests/watch-model.test.tsx`; adds: `Activity.isBot: boolean`,
     `Activity.thread: { id: string; isResolved: boolean } | null`, `Head.checks: { name: string;
     state: CiState }[]`, `Head.isConflicted: boolean | null`, `Head.base: string`, and the changes
     `conflict` and `base-moved`; an old ledger still reads; done when: `watch-model` passes
-  - [ ] **T8.2 — GitHub** — tier: standard; depends on: T8.1; files: `watch/github.ts`, `github.ts`,
+  - [x] **T8.2 — GitHub** — tier: standard; depends on: T8.1; files: `watch/github.ts`, `github.ts`,
     `tests/watch-github.test.tsx`; threads through GraphQL `reviewThreads`, bots by `user.type`;
     tests: resolved thread, bot review, two checks with one failing, `CONFLICTING`, `UNKNOWN` → null;
     done when: `watch-github` passes
-  - [ ] **T8.3 — Forgejo** — tier: standard; depends on: T8.1; files: `watch/forgejo.ts`,
+  - [x] **T8.3 — Forgejo** — tier: standard; depends on: T8.1; files: `watch/forgejo.ts`,
     `forgejo.ts`, `tests/watch-forgejo.test.tsx`; tests: the same story; what the server does not say →
     null, never a guess; done when: `watch-forgejo` passes
-  - [ ] **T8.4 — Events and the skill** — tier: standard; depends on: T8.2, T8.3; files:
+  - [x] **T8.4 — Events and the skill** — tier: standard; depends on: T8.2, T8.3; files:
     `watch/watcher.ts`, `ship/register.ts`, `skills/watch-pr/SKILL.md`, `tests/watch.test.tsx`; the
     wake text names the failing checks and tells bots from people; `open_pr`'s answer and the skill
     say to start watching the pull request without asking; tests: conflict → one event, not one per poll; base
@@ -633,15 +633,59 @@ test file that proves it.
 - **T9.2** also covers a plan that is given up, and one whose session is gone: until then, an approved
   plan holds its session's place, and a new session cannot go on with it.
 - **T9.5** is new: the person works in plain text and never calls a skill by name.
+- **T8.4:** the person decided that a grant is their standing yes for everything it covers: the lead
+  acts under it and reports, and asks only without one. The request file gets a `done` list for what
+  was done. Passing an approval from Needs you on to the forge mod, so that its own prompt does not ask again,
+  belongs to the follow-up issue on the inbox contract.
 - **T4.5:** the person does not want to be asked about a pull request in Needs you, because `open_pr`
   asks. The step removes the "Ready to ship" item instead of fixing its race.
 - **T10** also checks that the standing instruction on asking reaches the lead's prompt and not an
   implementer's.
 - **T4.3:** a question without a worktree belongs to the base checkout, so its notification starts with
   that checkout's branch. `inbox/register.tsx` looks the checkouts up first when none are known yet.
-- **T4.7:** the matching sits in `gate/carry.ts` and runs on `open` and `verify`. After
-  its review, an answer counts only for the exact finding the person read: rule, file, line and text.
+- **T4.7:** the matching sits in `gate/carry.ts` and runs after every gate action. After
+  its review, an answer counts only for the exact finding the person read (rule, file, line and text),
+  the latest answer wins, and `decisions.json` keeps one entry per finding instead of per rule and file.
 - **T4.8** is new: the three findings T11's gate deferred (F8, F9, F10).
+- **T5.1, T5.2:** a plan has one copy per branch of the first stack, beside its draft. A unit counts as
+  ticked when any copy has it ticked, as `work draft` already reads it. `task_done` ticks the copy in
+  the worktree of the branch that owns the task. A task of another stack or of **No branch** has none
+  there, so it is ticked in the draft, which no gate covers. `run_tasks` reads the plan from the same
+  place and still takes `plan` or `worktree` for a plan that is not registered.
+- **T5.1:** the board shows a registry it cannot read as none, and now says so once in a toast.
+- **T5.3:** a plan that is not registered, such as this one, is still drawn from its checkout, with the
+  same statuses. Built by a standard implementer, since that needs judgement.
+- **T5:** a unit also counts as merged when it is ticked in the plan on the remote's base branch, read from
+  git. Without it a branch's tasks would stop being complete once its worktree is removed, and the next
+  branch would wait forever. The base checkout's file is no proof, since an agent may tick there.
+- **T5:** a pass counts only while the gate tool wrote it, it reviewed code and it covers the current files,
+  as `open_pr` has it. A branch changed after its pass is `work-complete` until it is reviewed again.
+- **T5:** `run_tasks` and `task_done` are for the lead: a subagent is refused, and so is a plan another
+  session registered. A named plan that is registered takes the same route as no name at all.
+- **T5, T9:** a branch of a later stack that is merged and whose worktree is gone keeps its dependents
+  waiting, since tasks of a later stack are ticked only in the draft. T9.2 removes the worktrees, so it
+  records the merge on the branch first.
+- **T5:** the sampled gate tests are split into smaller ones over the same cases, because one ran past its
+  time limit whenever the machine was busy.
+- **T6, T8:** both start beside T5, because they need only T4. Their branches begin at T4's branch and are
+  rebased onto the one below them before their review, so each review covers what will be merged.
+- **T8.1:** a snapshot also holds the newest commit of the base branch (`Head.baseCommit`), so new commits
+  on a watched branch below count as a moved base; new commits on any other base are not news.
+- **T8.3:** Forgejo answers `mergeable: false` for a conflict, a running check, a failed check and a
+  draft alike, so a conflict there stays unknown and raises no event. Its API has no account type
+  either: only system accounts and logins ending in `[bot]` count as bots.
+- **T8.4:** the ledger also keeps how many bot threads are still open (`PullLedger.openBotThreads`),
+  because T9 derives "green" from it.
+- **T6.3:** the setup flow opens with `/work setup`, and also when the lead loads the setup skill,
+  because the person asks in plain text instead of typing commands. A subagent cannot open it.
+- **T6.3:** `write_config` asks the person before it runs the command, showing it whole, unless their own
+  Bash rules allow it: the lead can open the setup by itself, and the saved command later runs before
+  every implementer commit. The tool joins only at the turn after the setup opened, so the mod wakes
+  the lead once when the skill opened it. `parseToml` also answers the line of each key and table.
+- **T10** also checks `/work setup` and a setup asked for in plain text, since no test can raise
+  `tool.list`.
+- **T5** also corrects what T4's gate deferred (F15, the text on how `decisions.json` replaces an
+  answer) and a blank line git reports at the end of `checks/real-git-kit.ts`.
 - **T4.7** is new: in T11's gate the person had already answered a manual finding, and the gate asked
   for the same decision again.
 - **T4.6** is new: #45, which T1's pull request (#51) closes, also says that a gate closing `blocked`

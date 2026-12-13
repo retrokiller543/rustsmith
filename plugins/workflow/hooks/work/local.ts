@@ -6,10 +6,11 @@ import { messageOf } from './errors'
 import { loadGateDigests } from './gate/digest'
 import { sweepGoneBranches } from './inbox/cleanup'
 import { syncQuestions } from './inbox/questions'
+import { readItems } from './items/progress'
 import { loadReadyPlans } from './items/review'
 import { findPlan } from './plan'
 import { readRecords } from './records'
-import type { Checkout } from './state'
+import type { BoardItem, Checkout } from './state'
 import { board, isInside, repaint } from './state'
 import { readRequest, watchPaths } from './watch/files'
 
@@ -159,15 +160,36 @@ async function noticeStored($: EngineInterface, repos: readonly string[]) {
   }
 }
 
+/** Reads each repository's work items onto the board, and tells the person once per distinct message about a registry that could not be read; the others are shown without it. */
+async function noticeItems($: EngineInterface, repos: readonly string[]) {
+  const read = repos.map(async (repo): Promise<{ items: BoardItem[]; failure: string | null }> => {
+    try {
+      return { items: await readItems($, repo), failure: null }
+    } catch (error) {
+      return { items: [], failure: `Work items could not be loaded: ${repo}: ${messageOf(error)}` }
+    }
+  })
+  const loaded = await Promise.all(read)
+
+  board.items = loaded.flatMap(({ items }) => items)
+
+  for (const { failure } of loaded) {
+    if (failure !== null) noticeQuestionsFailure($, failure)
+  }
+}
+
 export async function refreshLocal($: EngineInterface) {
   const cwd = await $.session.cwd()
   const folders = [...new Set([cwd, startDir ?? cwd])]
   const repos = await findRepos($, folders, await watchedWorktrees($))
   const checkouts = repos.flatMap(({ repo, copies }) => copies.map(copy => readCheckout($, copy, repo, cwd)))
+  const repoPaths = [...new Set(repos.map(({ repo }) => repo))]
 
   board.searched = folders
   board.checkouts = await Promise.all(checkouts)
-  await noticeStored($, [...new Set(board.checkouts.map(checkout => checkout.repo))])
+
+  await noticeStored($, repoPaths)
+  await noticeItems($, repoPaths)
   await noticeQuestions($, board.checkouts)
   repaint($)
 }

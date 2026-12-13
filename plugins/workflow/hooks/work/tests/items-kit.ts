@@ -14,6 +14,8 @@ export const UPPER = 'feat/export-ui'
 export const FOLDER = `${ROOT}-worktrees/feat+export-core`
 export const COPY = `${FOLDER}/docs/plans/${SLUG}/plan.md`
 export const ADD_BOTTOM = `git worktree add -q --no-track -b ${BOTTOM} -- ${FOLDER} refs/remotes/origin/main`
+/** The git command that commits the plan's copy in the bottom worktree. */
+export const COMMIT = `git commit --only -m docs(plan): add the plan ${SLUG} -- docs/plans/${SLUG}/plan.md`
 export const PLAN = lines(
   '# CSV export',
   '',
@@ -43,6 +45,7 @@ export const GIT: Host['commands'] = {
   ...COMMON_DIR_REPLY,
   'git symbolic-ref refs/remotes/origin/HEAD': { stdout: 'refs/remotes/origin/main\n' },
   'git rev-parse --verify --quiet refs/remotes/origin/main^{commit}': { stdout: 'abc\n' },
+  'git rev-parse --verify --quiet refs/remotes/origin/main:docs/plans/': { exitCode: 1, stderr: '' },
   'git check-ref-format --branch': {},
   'git show-ref': { exitCode: 1 },
   [LIST]: { stdout: listing(entry(ROOT, 'main')) },

@@ -4,20 +4,22 @@ import { messageOf } from '../errors'
 import { refreshAfter } from '../inbox/register'
 import { text } from '../inbox/questions'
 import { change } from '../inbox/store'
-import { branchOf, parsePlan, workUnits } from '../plan'
+import { parsePlan, workUnits } from '../plan'
 import { queue } from '../queue'
+import { runningIn } from '../runs'
 import type { PlanTask } from '../state'
-import { board, checkoutAt } from '../state'
 import { agentFor, briefFor, descriptionFor } from './brief'
 import { checkPlan } from './check'
-import { filesOf, taskBlocks } from './files'
 import { checkoutOf, writtenPath } from './plan-path'
+import { calledPlan, commitLastTick, registeredSource, tickingFor } from './registered'
+import type { Place, Source } from './source'
+import { sourceOf } from './source'
 import { forgetUnit, noteAgent, noteStarted, openStarted } from './started'
-import type { Denied, Target } from './target'
-import { missing, movedSince, readChecked, resolvePlan } from './target'
+import type { Denied } from './target'
+import { missing, movedSince, readChecked } from './target'
 import type { TickResult } from './tick'
 import { tickTask } from './tick'
-import type { Wave } from './waves'
+import type { Wave, Waits } from './waves'
 import { isNamed, isOpenUnit, pickWave, waitsFor } from './waves'
 
 const RUN_TOOL = 'run_tasks'
@@ -28,6 +30,7 @@ const BAD_TASKS = 'run_tasks: tasks must be a list of task IDs such as ["T2"]'
 const NO_ID = '(no ID given)'
 const NO_BACKGROUND = 'Background agents are off in this session; launch the implementers with the Agent tool.'
 const NEXT_WAVE = "Their reports arrive as background agents' reports do. Verify each unit, tick it with task_done, then call run_tasks again for the next wave."
+const LEAD_ONLY = 'run_tasks and task_done belong to the lead; a subagent works in the worktree it was given.'
 const MISSING: TickResult = { kind: 'missing' }
 
 /** What the `run_tasks` tool takes. */
@@ -69,30 +72,22 @@ function idsOf(value: unknown): { only: string[] | null } | Denied {
   return ids.length > 0 && ids.every(id => id !== '') ? { only: ids } : { deny: BAD_TASKS }
 }
 
-/** The IDs of the units of a worktree's plan whose agents are running now: the first word of a run's label. */
-function runningIn(worktree: string): Set<string> {
-  const home = checkoutAt(worktree)?.path ?? worktree
-  const runs = [...board.runs.values()].filter(run => run.status === 'running' && run.checkout === home)
-
-  return new Set(runs.map(run => run.label.split(' ')[0] ?? ''))
-}
-
 /** What starting one unit came to: its agent (null when the engine started one without naming it), or why it was refused. */
 export type Spawned = { unit: PlanTask; agentId: string | null } | { unit: PlanTask; reason: string }
 
 /** Starts one unit's agent, which the caller has put on record as started; the unit is off it again when the spawn is refused or throws. */
-async function spawnUnit($: EngineInterface, unit: PlanTask, tasks: readonly PlanTask[], target: Target, text: string, notes: string | null): Promise<Spawned> {
-  const prompt = briefFor({ planPath: target.planPath, worktree: target.worktree, branch: branchOf(text), unit, parent: tasks.find(task => task.id === unit.parent) ?? null, notes })
+async function spawnUnit($: EngineInterface, unit: PlanTask, tasks: readonly PlanTask[], place: Place, notes: string | null): Promise<Spawned> {
+  const prompt = briefFor({ planPath: place.planPath, worktree: place.worktree, branch: place.branch, unit, parent: tasks.find(task => task.id === unit.parent) ?? null, notes })
 
   const spawned = await $.agent.spawn({ prompt, description: descriptionFor(unit), subagentType: agentFor(unit.tier) }).catch((error: unknown) => ({ deny: messageOf(error), agentId: undefined }))
 
   if (spawned.deny !== undefined) {
-    forgetUnit(target.worktree, unit.id)
+    forgetUnit(place.worktree, unit.id)
 
     return { unit, reason: spawned.deny }
   }
 
-  if (spawned.agentId !== undefined) noteAgent(target.worktree, unit.id, spawned.agentId)
+  if (spawned.agentId !== undefined) noteAgent(place.worktree, unit.id, spawned.agentId)
 
   return { unit, agentId: spawned.agentId ?? null }
 }
@@ -102,7 +97,7 @@ function unitLine(unit: PlanTask) {
 }
 
 /** The lines `run_tasks` answers with: the units started and their agents, the ones held back or waiting, and the ones the engine refused. */
-export function waveLines(planPath: string, tasks: readonly PlanTask[], wave: Wave, spawns: readonly Spawned[], unknown: readonly string[] = []): string[] {
+export function waveLines(planPath: string, tasks: readonly PlanTask[], wave: Wave, spawns: readonly Spawned[], unknown: readonly string[] = [], waits?: Waits): string[] {
   const started = spawns.filter(spawned => 'agentId' in spawned)
   const refused = spawns.filter(spawned => 'reason' in spawned)
 
@@ -110,18 +105,29 @@ export function waveLines(planPath: string, tasks: readonly PlanTask[], wave: Wa
     started.length > 0 ? `Started from ${planPath}:` : `Nothing to start in ${planPath}.`,
     ...started.map(({ unit, agentId }) => `- ${unitLine(unit)}: ${agentFor(unit.tier)}, agent ${agentId ?? NO_ID}`),
     ...(wave.heldBack.length > 0 ? [`Held back (files overlap a unit being built): ${wave.heldBack.map(unit => unit.id).join(', ')}`] : []),
-    ...(wave.waiting.length > 0 ? [`Waiting on dependencies: ${wave.waiting.map(unit => `${unit.id} (after ${waitsFor(unit, tasks).join(', ')})`).join(', ')}`] : []),
+    ...(wave.waiting.length > 0 ? [`Waiting on dependencies: ${wave.waiting.map(unit => `${unit.id} (after ${(waits?.get(unit.id) ?? waitsFor(unit, tasks)).join(', ')})`).join(', ')}`] : []),
     ...(unknown.length > 0 ? [`Not in the plan: ${unknown.join(', ')}`] : []),
     ...refused.map(({ unit, reason }) => `Not started: ${unit.id}: ${reason}`),
     NEXT_WAVE,
   ]
 }
 
-/** Starts a background implementer for each ready unit of the plan and answers with their agent IDs. */
-async function runTasks($: EngineInterface, input: Record<string, unknown>) {
-  const target = await resolvePlan($, input, RUN_TOOL)
+/** The plan a call runs: this session's plan as registered, or the plan file the call names when no item has its slug; a refusal when there is none. */
+async function sourceFor($: EngineInterface, input: Record<string, unknown>): Promise<Source | Denied> {
+  const called = await calledPlan($, input, RUN_TOOL)
 
-  if ('deny' in target) return target
+  if ('deny' in called) return called
+
+  if (called.kind === 'registered') return registeredSource($, called.registered)
+
+  const planText = await readChecked($, called.target)
+
+  return typeof planText === 'string' ? sourceOf(called.target, planText) : planText
+}
+
+/** Starts a background implementer for each ready unit of the plan and answers with their agent IDs. Only the lead does, as only it verifies a unit. */
+async function runTasks($: EngineInterface, input: Record<string, unknown>, agentId: string | undefined) {
+  if (agentId !== undefined) return { deny: LEAD_ONLY }
 
   const narrowed = idsOf(input.tasks)
 
@@ -129,32 +135,37 @@ async function runTasks($: EngineInterface, input: Record<string, unknown>) {
 
   if (!(await $.agent.limits()).isBackgroundEnabled) return { deny: NO_BACKGROUND }
 
-  const planText = await readChecked($, target)
+  const source = await sourceFor($, input)
 
-  if (typeof planText !== 'string') return planText
+  if ('deny' in source) return source
 
-  const { tasks } = parsePlan('', planText)
+  const { tasks, files, worktrees, waits, name } = source
 
-  if (tasks.length === 0) return { deny: `${target.planPath} has no task lines.` }
+  if (tasks.length === 0) return { deny: `${name} has no task lines.` }
 
-  const recorded = openStarted(target.worktree, tasks)
-  const files = new Map([...taskBlocks(planText)].map(([key, block]) => [key, filesOf(block)]))
+  const recorded = worktrees.flatMap(worktree => openStarted(worktree, tasks))
   const only = narrowed.only ?? []
   const isRestarted = (id: string) => isNamed({ id, parent: tasks.find(task => task.id === id)?.parent ?? null }, only)
-  const running = new Set([...runningIn(target.worktree), ...recorded.filter(id => !isRestarted(id))])
-  const wave = pickWave({ tasks, files, running, only: narrowed.only })
-  const unknown = only.filter(id => !tasks.some(task => task.id === id))
+  const running = new Set([...worktrees.flatMap(worktree => [...runningIn(worktree)]), ...recorded.filter(id => !isRestarted(id))])
   const pending = workUnits(tasks).filter(isOpenUnit)
-  const spawns: Spawned[] = []
+  const unplaced = pending.filter(unit => typeof source.placeOf(unit) === 'string' && (waits?.get(unit.id)?.length ?? 0) === 0)
+  const wave = pickWave({ tasks, files, running, only: narrowed.only, waits, skip: new Set(unplaced.map(unit => unit.id)) })
+  const unknown = only.filter(id => !tasks.some(task => task.id === id))
+  const unready = unplaced.filter(unit => !running.has(unit.id) && (narrowed.only === null || isNamed(unit, narrowed.only)))
+  const spawns: Spawned[] = unready.map(unit => ({ unit, reason: String(source.placeOf(unit)) }))
 
-  if (pending.length === 0) return reply([`Every unit of ${target.planPath} is ticked. Verify the tasks whose steps are all ticked, then run the review.`])
+  if (pending.length === 0) return reply([`Every unit of ${name} is ticked. Verify the tasks whose steps are all ticked, then run the review.`])
 
   for (const unit of wave.start) {
-    noteStarted(target.worktree, unit.id)
-    spawns.push(await spawnUnit($, unit, tasks, target, planText, text(input.notes) || null))
+    const place = source.placeOf(unit)
+
+    if (typeof place === 'string') continue
+
+    noteStarted(place.worktree, unit.id)
+    spawns.push(await spawnUnit($, unit, tasks, place, text(input.notes) || null))
   }
 
-  return reply(waveLines(target.planPath, tasks, wave, spawns, unknown))
+  return reply(waveLines(name, tasks, wave, spawns, unknown, waits))
 }
 
 /** The sentence that follows a ticked step when it was the last open one of its task; empty otherwise. */
@@ -166,14 +177,18 @@ function lastStepNote(ticked: string, id: string): string {
   return parent !== null && steps.every(step => step.done) ? ` Every step of ${parent} is ticked: verify ${parent}'s done-when, then tick it with task_done.` : ''
 }
 
-/** Ticks one task or step in the plan file, leaving every other line as it was. */
-async function taskDone($: EngineInterface, input: Record<string, unknown>) {
-  const target = await resolvePlan($, input, DONE_TOOL)
+/** Ticks one task or step in the plan file, leaving every other line as it was, and commits the plan when that was the last tick of its branch. Only the lead does, as the tick says it verified the unit. */
+async function taskDone($: EngineInterface, input: Record<string, unknown>, agentId: string | undefined) {
+  if (agentId !== undefined) return { deny: LEAD_ONLY }
+
   const id = text(input.task)
+  const ticking = await tickingFor($, input, id, DONE_TOOL)
   const file: { isThere: boolean; moved: Denied | null } = { isThere: true, moved: null }
   let outcome = MISSING
 
-  if ('deny' in target) return target
+  if ('deny' in ticking) return ticking
+
+  const { target } = ticking
 
   if (id === '') return { deny: 'task_done needs task (the ID of the task or step, such as T2 or T1.2).' }
 
@@ -205,13 +220,13 @@ async function taskDone($: EngineInterface, input: Record<string, unknown>) {
     case 'already':
       forgetUnit(target.worktree, id)
 
-      return reply([`${id} was already ticked.`])
+      return reply([`${id} was already ticked.${await commitLastTick($, ticking)}`])
     case 'open-steps':
       return { deny: `${id} has unticked steps: ${outcome.steps.join(', ')}. Tick them first.` }
     case 'ticked':
       forgetUnit(target.worktree, id)
 
-      return reply([`Ticked ${id}.${lastStepNote(outcome.text, id)}${await refreshAfter($)}`])
+      return reply([`Ticked ${id}.${lastStepNote(outcome.text, id)}${await commitLastTick($, ticking)}${await refreshAfter($)}`])
   }
 }
 
@@ -230,11 +245,11 @@ export async function registerTaskTools($: EngineInterface) {
 }
 
 export function registerTaskHooks(on: On) {
-  on('tool.run', { tool: RUN_NAME }, ($, e) => serially(() => runTasks($, e as Record<string, unknown>))).catch(($, e, next) => ({
+  on('tool.run', { tool: RUN_NAME }, ($, e) => serially(() => runTasks($, e as Record<string, unknown>, e.agentId))).catch(($, e, next) => ({
     deny: `run_tasks failed: ${next.error.message}. Launch the implementers with the Agent tool.`,
   }))
 
-  on('tool.run', { tool: DONE_NAME }, ($, e) => taskDone($, e as Record<string, unknown>)).catch(($, e, next) => ({
+  on('tool.run', { tool: DONE_NAME }, ($, e) => serially(() => taskDone($, e as Record<string, unknown>, e.agentId))).catch(($, e, next) => ({
     deny: `task_done failed: ${next.error.message}. The plan is unchanged unless it says otherwise; tick the line by hand.`,
   }))
 }

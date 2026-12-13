@@ -54,10 +54,10 @@ test('the tasks tab nests steps, counts a task by its steps, and holds a step ba
   const ui = await openTab($, 'tasks')
 
   expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe('  2026-12-05-tz · 1/5')
-  expect(await row(ui, 'T1')).toEqual({ mark: '  ○ ', details: ' · 1/3 steps' })
-  expect(await row(ui, 'T1.1')).toEqual({ mark: '    ✓ ', details: ' · junior' })
-  expect(await row(ui, 'T1.2')).toEqual({ mark: '    ○ ', details: ' · junior' })
-  expect(await row(ui, 'T2.1')).toEqual({ mark: '    · ', details: ' · junior · after T1' })
+  expect(await row(ui, 'T1')).toEqual({ mark: '  ○ ', details: ' · not started · 1/3 steps' })
+  expect(await row(ui, 'T1.1')).toEqual({ mark: '    ◐ ', details: ' · work complete · junior' })
+  expect(await row(ui, 'T1.2')).toEqual({ mark: '    ○ ', details: ' · not started · junior' })
+  expect(await row(ui, 'T2.1')).toEqual({ mark: '    ○ ', details: ' · not started · junior · after T1' })
   await ui.unmount()
 })
 
@@ -108,6 +108,6 @@ test('an implementer spawned for a step shows the step and its task as running',
   expect((await row(ui, 'T1.2')).mark).toBe('    ● ')
   expect((await row(ui, 'T1')).mark).toBe('  ● ')
   expect((await row(ui, 'T1.3')).mark).toBe('    ○ ')
-  expect((await row(ui, 'T2')).mark).toBe('  · ')
+  expect((await row(ui, 'T2')).mark).toBe('  ○ ')
   await ui.unmount()
 })

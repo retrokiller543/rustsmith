@@ -32,6 +32,11 @@ export function reviewerStarted(agentId: string, by: string, worktree: string | 
   reviewers.set(agentId, { by, worktree, order: null })
 }
 
+/** Whether a reviewer started for this worktree has not reported yet. */
+export function isReviewingIn(worktree: string): boolean {
+  return [...reviewers.values()].some(reviewer => reviewer.worktree === worktree)
+}
+
 /** The note added to a reviewer's prompt: what the user already decided, so it is not asked again. */
 export function decidedNote(decisions: readonly Decision[]): string | null {
   const decided = decisions.filter(decision => decision.kind === 'review')
