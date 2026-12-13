@@ -41,7 +41,7 @@ function readBranch(raw: unknown): WorkBranch | null {
 }
 
 /** One stored stack of branches; null when it does not read whole. */
-function readStack(raw: unknown): Stack | null {
+export function readStack(raw: unknown): Stack | null {
   const { name, base, branches } = fieldsOf(raw)
 
   if (typeof name !== 'string' || typeof base !== 'string' || !Array.isArray(branches)) return null
@@ -129,27 +129,38 @@ export class ItemIdError extends Error {
   }
 }
 
-/** The work items of a repository are stored in a version or shape this one does not read, which a newer version of the plugin may have written; nothing was changed. */
+/** What the mod's store keeps for a repository, as a person is told of it. */
+const KEPT = { items: 'work items', reviews: 'plan approvals' } as const
+
+/** The work items or plan approvals of a repository are stored in a version or shape this one does not read, which a newer version of the plugin may have written; nothing was changed. */
 export class ItemsUnreadableError extends Error {
-  constructor(readonly repo: string) {
-    super(`the work items of ${repo} are stored in a version or shape this version of the plugin does not read, so a newer version of it may have written them; nothing was changed`)
+  constructor(
+    readonly repo: string,
+    what: keyof typeof KEPT,
+  ) {
+    super(`the ${KEPT[what]} of ${repo} are stored in a version or shape this version of the plugin does not read, so a newer version of it may have written them; nothing was changed`)
   }
 }
 
-/** The entries a stored value lists, read or not; none when nothing is stored. Throws an `ItemsUnreadableError` when the value is there in a version or shape this one does not know, which an overwrite would lose. */
-function entriesOf(held: unknown, repo: string): unknown[] {
+/** The entries a stored value of a repository lists under `key`, read or not; none when nothing is stored. Throws an `ItemsUnreadableError` when the value is there in a version or shape this one does not know, which an overwrite would lose. */
+export function entriesOf(held: unknown, key: keyof typeof KEPT, repo: string): unknown[] {
   if (held === undefined || held === null) return []
 
-  const { version, items } = fieldsOf(held)
+  const { version, [key]: entries } = fieldsOf(held)
 
-  if (version === 1 && Array.isArray(items)) return items
+  if (version === 1 && Array.isArray(entries)) return entries
 
-  throw new ItemsUnreadableError(repo)
+  throw new ItemsUnreadableError(repo, key)
+}
+
+/** Rejects with an `ItemsUnreadableError` when the work items of a repository are stored in a version or shape this one does not read. `itemsIn` answers none then, which is right for a view but not for a decision: no plan would be frozen, and no branch taken. */
+export async function requireReadable($: EngineInterface, repo: string) {
+  entriesOf(await $.store.get(itemsKey(repo)), 'items', repo)
 }
 
 /**
  * Changes one item of a repository, found by `itemId`: `change` gets the item held now, or null
- * when there is none, and answers the item to keep, which must have the same id. The item keeps its
+ * when there is none, and every item held now, and answers the item to keep, which must have the same id. The item keeps its
  * place in the list, and a new one goes last, so the list is in order of registration. Entries that
  * do not read stay as they are, in their place. It runs again on a fresh read when another session
  * wrote in between, and the write is kept beside theirs. Rejects after the last try, with an
@@ -160,15 +171,15 @@ export async function changeItem(
   $: EngineInterface,
   repo: string,
   id: string,
-  change: (held: WorkItem | null) => WorkItem,
+  change: (held: WorkItem | null, items: readonly WorkItem[]) => WorkItem,
 ): Promise<WorkItem> {
   let kept: WorkItem | null = null
 
   await updateStore($, itemsKey(repo), { what: `the work items of ${repo}`, lost: ITEMS_LOST }, held => {
-    const entries = entriesOf(held, repo)
+    const entries = entriesOf(held, 'items', repo)
     const read = entries.map(readItem)
     const at = read.findIndex(item => item !== null && itemId(item) === id)
-    const next = change(read[at] ?? null)
+    const next = change(read[at] ?? null, read.filter(item => item !== null))
 
     if (itemId(next) !== id) throw new ItemIdError(id, itemId(next))
 
@@ -185,7 +196,7 @@ export async function endItem($: EngineInterface, repo: string, id: string): Pro
   let wasHeld = false
 
   await updateStore($, itemsKey(repo), { what: `the work items of ${repo}`, lost: ITEMS_LOST }, held => {
-    const entries = entriesOf(held, repo)
+    const entries = entriesOf(held, 'items', repo)
     const isHeld = (entry: unknown) => {
       const item = readItem(entry)
 

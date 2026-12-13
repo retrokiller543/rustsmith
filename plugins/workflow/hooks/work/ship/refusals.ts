@@ -1,11 +1,15 @@
 import type { BranchPullRequest } from '../cli'
 import type { PullRequest } from '../state'
+import { folded } from '../one-line'
 import { originName } from '../origin'
 import { closingReference, isBranchName } from './input'
 import { safeLine, type Refusal, type ShipFacts } from './model'
 
-/** The branches nobody opens a pull request from. Its twin is `PROTECTED` in plugins/forge/hooks/grants/model.ts, which refuses grants on the same branches; change both together. */
-const PROTECTED = /^(main|master|develop|release\/.*)$/
+/** The branches nobody opens a pull request from, in any case. Its twin is `PROTECTED` in plugins/forge/hooks/grants/model.ts, which refuses grants on the same branches; change both together. */
+const PROTECTED = /^(main|master|develop|release\/.*)$/i
+
+/** Why nothing is pushed or branched while origin's default branch is unknown, and what to do about it. */
+export const NO_DEFAULT = 'The default branch of origin is not known here, so nobody can tell whether a branch is protected; run `git remote set-head origin --auto`.'
 
 /** One reason to refuse, read from the facts alone; null when the facts raise none. */
 type Check = (facts: ShipFacts) => Refusal | null
@@ -29,7 +33,7 @@ const CHECKS: readonly Check[] = [
 ]
 
 export function isProtected(branch: string, defaultBranch: string | null): boolean {
-  return PROTECTED.test(branch) || branch === defaultBranch
+  return PROTECTED.test(branch) || (defaultBranch !== null && folded(branch) === folded(defaultBranch))
 }
 
 export function openPullFor(pulls: readonly BranchPullRequest[], branch: string): PullRequest | null {
@@ -60,6 +64,9 @@ export function refusalText(refusal: Refusal): string {
 
     case 'protected-branch':
       return `${safeLine(refusal.branch)} is a protected branch; open pull requests from a working branch (forge:git).`
+
+    case 'unknown-default':
+      return NO_DEFAULT
 
     case 'bad-branch':
       return `${safeLine(refusal.branch)} is not a branch name open_pr can push; rename the branch (letters, digits, ., _, / and -, starting with a letter or digit).`
@@ -118,7 +125,9 @@ function byImplementer(facts: ShipFacts): Refusal | null {
 }
 
 function protectedBranch(facts: ShipFacts): Refusal | null {
-  return isProtected(facts.branch, facts.defaultBranch) ? { kind: 'protected-branch', branch: facts.branch } : null
+  if (isProtected(facts.branch, facts.defaultBranch)) return { kind: 'protected-branch', branch: facts.branch }
+
+  return facts.defaultBranch === null ? { kind: 'unknown-default' } : null
 }
 
 function badBranch(facts: ShipFacts): Refusal | null {

@@ -1,17 +1,14 @@
-import { maskFences, parsePlan } from '../plan'
+import { idOf, maskFences, parsePlan, TASK_LINE } from '../plan'
 
 /** What ticking a task or step did: the plan text with its line ticked, or why it was not ticked. */
 export type TickResult = { kind: 'ticked'; text: string } | { kind: 'already' } | { kind: 'missing' } | { kind: 'open-steps'; steps: string[] }
 
-/** The line of a task or step `id` outside code fences, with its mark, or null when there is none. */
+/** The line of a task or step `id`, found as the plan's readers find it, outside code fences, with its mark; null when there is none. */
 function findTaskLine(text: string, id: string): { at: number; mark: string } | null {
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const task = new RegExp('^(\\s*)- \\[([ xX])\\] \\*\\*' + escaped + '(?=\\*\\*|\\s|[—–-])')
+  for (const [at, line] of maskFences(text).split(/\r?\n/).entries()) {
+    const [, , mark = ' ', head = ''] = TASK_LINE.exec(line) ?? []
 
-  for (const [at, line] of maskFences(text).split('\n').entries()) {
-    const found = task.exec(line)
-
-    if (found !== null) return { at, mark: found[2] ?? ' ' }
+    if (head !== '' && idOf(head).id === id) return { at, mark }
   }
 
   return null

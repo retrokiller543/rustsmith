@@ -14,7 +14,6 @@ const WHOLE_TASK = /^T\d+$/
 /** How a text that means to name a task starts, in a form the readers know or not. */
 const STARTS_LIKE_ID = /^T\d/i
 const NO_BRANCH = 'no branch'
-const NO_DEFAULT = 'the default branch of origin is not known here; name the base under ## Stacks as **Stack 1**: base `branch`, or run `git remote set-head origin --auto`'
 
 /** What `## Stacks` lists before any check: its stacks with their branches, and the task IDs under **No branch**. */
 type Listed = { stacks: Stack[]; noBranch: string[] }
@@ -47,16 +46,13 @@ function tasksProblem(tasks: readonly PlanTask[]): string | null {
   return repeated === undefined ? null : `the plan has more than one task "${repeated}"`
 }
 
-/** What keeps the branches of the stacks from being made, or null: an unknown default branch, a name git commands cannot take, a name used twice, or a base that is a branch of its own stack or a later one, so it is not there when the stack is started. */
+/** What keeps the branches of the stacks from being made, or null: a name git commands cannot take, a name used twice, or a base that is a branch of its own stack or a later one, so it is not there when the stack is started. */
 function branchesProblem(stacks: readonly Stack[]): string | null {
   const names = stacks.flatMap(stack => stack.branches.map(branch => branch.name))
-  const bases = stacks.map(stack => stack.base)
-  const bad = [...bases, ...names].find(name => !isBranchName(name))
+  const bad = [...stacks.map(stack => stack.base), ...names].find(name => !isBranchName(name))
   const repeated = repeatedIn(names)
   const looped = stacks.find(stack => stack.branches.some(branch => branch.name === stack.base))
   const early = stacks.find((stack, at) => stacks.slice(at + 1).some(later => later.branches.some(branch => branch.name === stack.base)))
-
-  if (bases.includes('')) return NO_DEFAULT
 
   if (bad !== undefined) return `"${bad}" is not a plain branch name`
 

@@ -68,6 +68,8 @@ const CASES: [Partial<ShipFacts>, string[]][] = [
   [{ branch: 'develop' }, ['protected-branch']],
   [{ branch: 'release/1.2' }, ['protected-branch']],
   [{ branch: 'trunk', defaultBranch: 'trunk' }, ['protected-branch']],
+  [{ defaultBranch: null }, ['unknown-default']],
+  [{ branch: 'main', defaultBranch: null }, ['protected-branch']],
   [{ dirty: ['src/a.ts'] }, ['dirty-tree']],
   [{ gate: null }, ['no-gate']],
   [{ gate: { ...GATE, kind: 'plan' } }, ['no-gate']],
@@ -97,6 +99,7 @@ const TEXTS: [Refusal, string][] = [
   [{ kind: 'detached' }, 'The worktree is on a detached HEAD; check out a branch first.'],
   [{ kind: 'implementer' }, 'An implementer may not open a pull request; report back to the lead, who opens it.'],
   [{ kind: 'protected-branch', branch: 'main' }, 'main is a protected branch; open pull requests from a working branch (forge:git).'],
+  [{ kind: 'unknown-default' }, 'The default branch of origin is not known here, so nobody can tell whether a branch is protected; run `git remote set-head origin --auto`.'],
   [{ kind: 'dirty-tree', files: ['src/a.ts'] }, 'The worktree has uncommitted changes (src/a.ts); commit them first: open_pr never commits.'],
   [
     { kind: 'no-gate' },
@@ -136,6 +139,9 @@ test('a branch is protected when it matches the pattern or is the default branch
   expect(isProtected('main', null)).toBe(true)
   expect(isProtected('release/1.2', 'trunk')).toBe(true)
   expect(isProtected('trunk', 'trunk')).toBe(true)
+  expect(isProtected('Master', null)).toBe(true)
+  expect(isProtected('Release/1.2', null)).toBe(true)
+  expect(isProtected('Trunk', 'trunk')).toBe(true)
   expect(isProtected('releases', 'master')).toBe(false)
   expect(isProtected('feat/42-tz', 'master')).toBe(false)
 })

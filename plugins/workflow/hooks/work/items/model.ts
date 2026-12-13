@@ -44,6 +44,9 @@ export type ActItem = {
 /** Any work the registry holds: a plan or an act. */
 export type WorkItem = PlanItem | ActItem
 
+/** A finished draft that waits on the person, as Needs you shows it; `text` is the exact text they are asked about, and `digest` names it. */
+export type ReadyPlan = { repo: string; slug: string; digest: string; title: string; detail: string; text: string }
+
 /** What names an item in its repository: a plan's slug, which a draft has before it has branches, or an act's branch. */
 export function itemId(item: WorkItem): string {
   return item.kind === 'plan' ? `plan:${item.slug}` : `act:${item.branch.name}`

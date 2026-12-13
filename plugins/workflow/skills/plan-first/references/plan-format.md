@@ -1,7 +1,9 @@
 # Plan format
 
 Read while writing or changing a plan (`workflow:plan-first`, "Write the plan"). The plan is a
-file an implementer subagent can work from without coming back to ask.
+file an implementer subagent can work from without coming back to ask. It is written as a draft
+at the path `work` hands out and committed as the file below once approved; after that only ticks
+and prose under `## Deviations` may change.
 
 ## The file
 
@@ -36,6 +38,13 @@ One line per affected rule, by ID, saying how the plan satisfies it, e.g.
 becomes an open question for the user unless they already decided it. Settle any
 conflict here, or write "no rules affected".
 
+## Stacks
+
+- **Stack 1**: base `master`
+  1. `feat/42-first-part`: T1, T2
+  2. `feat/42-second-part`: T3
+- **No branch**: T4
+
 ## Files to touch
 
 One path per line; for a repeated pattern, name it once with a few example paths.
@@ -59,6 +68,16 @@ struck through, or marked `Answered: <answer>`. Mark each one that way once it i
   done when: …
 - [ ] **Review** — `workflow:review` passes on the whole change
 ```
+
+## Stacks
+
+`## Stacks` is one line per stack, ``**Name**: base `branch` ``, or `**Name**` alone for origin's
+default branch. Under it the branches, bottom first, each `` `name`: `` and the whole tasks
+(`T1`, never a step) it holds, in order. Every task sits on exactly one branch, or under **No branch**. The bottom branch of
+the first stack equals the `**Branch:**` line. A base may be a branch of an earlier stack, not of
+its own or a later one. Branch names follow `forge:git`; a pull request is one branch. A plan with
+one branch may leave the section out: its `**Branch:**` line then holds every task. The mod reads
+this section when the draft is shown, and refuses a line that fits none of these forms.
 
 ## Writing tasks
 
@@ -116,6 +135,7 @@ The final review, open questions and deviations stay with the lead agent, not a 
 Keep `tier:` and `depends on:` on a task's first line; `run_tasks` and the sidebar read
 them there.
 
-**With the `/work` mod**, saving `plan.md` (Write or Edit under `docs/plans/`) answers
-with what the plan lacks: the `**Branch:**` line, task lines, or a done-when on a task or
-step. `run_tasks` and the sidebar read these, so fix them before asking for approval.
+**With the `/work` mod**, saving `plan.md` with Write or Edit, as a draft under
+`.tasks/drafts/` or under `docs/plans/`, answers with what the plan lacks: the `**Branch:**`
+line, task lines, or a done-when on a task or step. `run_tasks` and the sidebar read these, so
+fix them in the draft, before `ready`: an approved plan can no longer be changed.

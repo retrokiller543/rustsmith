@@ -5,6 +5,7 @@ import type { Draft } from '../../../types'
 import type { AnswerHome, Decision } from '../decisions'
 import { messageOf } from '../errors'
 import { keepGateAnswers, recordDecisions } from '../decisions'
+import { answerReview } from '../items/review'
 import type { InboxItem, Settles } from './collect'
 import { markAnswered } from './collect'
 import { closeQuestion } from './questions'
@@ -72,12 +73,15 @@ export async function discardDrafts($: EngineInterface) {
   await update($, drafts, () => [])
 }
 
+/** The person's answer to an item: the whole text as sent, and the option picked and the note it was made from, when the tab took them. */
+type Answered = { item: InboxItem; answer: string; note?: string; choice?: string | null }
+
 /** The drafts that still answer an item on the tab, in the tab's order. */
-export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[]): { item: InboxItem; answer: string; note: string }[] {
+export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[]): (Answered & { note: string })[] {
   return items.flatMap(item => {
     const draft = current.find(one => one.key === item.key)
 
-    return draft === undefined ? [] : [{ item, answer: draftText(draft), note: draft.note }]
+    return draft === undefined ? [] : [{ item, answer: draftText(draft), note: draft.note, choice: draft.choice }]
   })
 }
 
@@ -138,19 +142,28 @@ async function recordWorktree($: EngineInterface, home: AnswerHome, answered: re
   return notRemembered === null ? problems : [...problems, notRemembered]
 }
 
-/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree; tells the person what could not be kept. */
-export async function settle($: EngineInterface, pairs: readonly { item: InboxItem; answer: string; note?: string }[]) {
+/** Closes, hides and records what a batch answered: decisions for review lines and gate rows, per worktree, and the answer to a finished plan; tells the person what could not be kept. */
+export async function settle($: EngineInterface, pairs: readonly Answered[]) {
   const at = new Date(await $.clock.now()).toISOString()
   const problems: string[] = []
   const byWorktree = new Map<string, { home: AnswerHome; answered: Settled[] }>()
 
-  for (const { item, answer, note = '' } of pairs) {
+  for (const { item, answer, note = '', choice = null } of pairs) {
     if (item.question !== null) {
       const { id, worktree } = item.question
 
       await closeQuestion($, id, { word: 'Answered', text: answer }, { worktree }).catch((error: unknown) => {
         problems.push(`${id} answered, but its questions file could not be updated: ${messageOf(error)}`)
       })
+    }
+
+    if (item.approves !== undefined) {
+      const { slug } = item.approves
+
+      await answerReview($, item.approves, { choice, note, text: answer, at }).catch((error: unknown) => {
+        problems.push(`The plan ${slug} stays unanswered: ${messageOf(error)}`)
+      })
+      continue
     }
 
     if (item.settles === null) {

@@ -11,7 +11,7 @@ import { board, checkoutAt } from '../state'
 import { agentFor, briefFor, descriptionFor } from './brief'
 import { checkPlan } from './check'
 import { filesOf, taskBlocks } from './files'
-import { isPlanFile } from './plan-path'
+import { checkoutOf, writtenPath } from './plan-path'
 import { forgetUnit, noteAgent, noteStarted, openStarted } from './started'
 import type { Denied, Target } from './target'
 import { missing, movedSince, readChecked, resolvePlan } from './target'
@@ -243,14 +243,14 @@ function withNote(result: ToolCallResult, note: string): ToolCallResult {
   return result.deny === undefined ? { ...result, context: [...(result.context ?? []), note] } : result
 }
 
-/** After a Write or Edit of a plan.md under docs/plans/ that went through, tells the model what the plan lacks for the sidebar and `run_tasks`; the result is unchanged when it lacks nothing. */
+/** After a Write or Edit of a plan, or of a draft while it can still change, that went through, tells the model what the plan lacks for the sidebar and `run_tasks`; the result is unchanged when it lacks nothing. */
 export async function checkWrittenPlan($: EngineInterface, e: ToolCallInput, result: ToolCallResult): Promise<ToolCallResult> {
   const fields = e as Record<string, unknown>
-  const path = fields.file_path
-
   if ((e.tool !== 'Write' && e.tool !== 'Edit') || result.deny !== undefined || result.isError === true) return result
 
-  if (typeof path !== 'string' || !isPlanFile(path)) return result
+  const path = typeof fields.file_path === 'string' ? await writtenPath($, fields.file_path) : ''
+
+  if (checkoutOf(path) === null) return result
 
   const stored = typeof fields.content === 'string' && e.tool === 'Write' ? fields.content : await $.fs.read(path).catch((error: unknown) => new Error(messageOf(error)))
 

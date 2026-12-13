@@ -60,8 +60,8 @@ update.
 | `rust-project:release` | release-plz, publishing, CI, packaging |
 | `rust-project:benchmarking` | Criterion, profiling, optimization |
 | `rust-serialization:serialization` | serde, choosing data formats, compatibility, decimals |
-| `workflow:plan-first` | the full flow for a change that needs a plan: from an issue or description to `docs/plans/`, build, gate, PR, cleanup |
-| `workflow:act-first` | a small or "just do it" change with no plan: one branch, the same gate and PR, no tasks |
+| `workflow:plan-first` | the full flow for a change that needs a plan: from an issue or description to a plan the person approves (`docs/plans/`), build in worktrees the lead never enters, gate, PR, cleanup |
+| `workflow:act-first` | a small or "just do it" change with no plan: one branch in its own worktree, the same gate and PR, no tasks; it becomes a plan's bottom branch if it outgrows one PR |
 | `workflow:orchestrate` | delegating code changes to an implementer subagent of the right tier |
 | `workflow:review` | running the project's tools and checking its rules on a change |
 | `workflow:review-gate` | a review with a findings ledger that must pass before commit or PR |

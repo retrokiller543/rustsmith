@@ -6,7 +6,7 @@ import { refreshLocal } from '../local'
 import { findPlan, plansDir } from '../plan'
 import type { Checkout } from '../state'
 import { checkoutAt } from '../state'
-import { collapsePath, isPlanIn } from './plan-path'
+import { isPlanIn, writtenPath } from './plan-path'
 
 const MISSING_FILE = / failed: ENOENT$/
 
@@ -129,7 +129,7 @@ async function branchPlan($: EngineInterface, checkout: Checkout): Promise<Targe
 }
 
 /** The checkout at a path, once the session has read the worktrees if it did not know it; null when it is none. */
-async function knownCheckout($: EngineInterface, path: string) {
+export async function knownCheckout($: EngineInterface, path: string) {
   return checkoutAt(path) ?? (await refreshLocal($), checkoutAt(path))
 }
 
@@ -139,7 +139,7 @@ export async function resolvePlan($: EngineInterface, input: Record<string, unkn
   const root = text(input.worktree)
 
   if (named !== '') {
-    const planPath = collapsePath(named.startsWith('/') ? named : `${await $.session.cwd()}/${named}`)
+    const planPath = await writtenPath($, named)
     const home = await knownCheckout($, planPath)
 
     return home !== null && isPlanIn(planPath, home.path) ? checked($, home.path, planPath) : { deny: `${planPath} is not a plan: it is not <worktree>/docs/plans/<slug>/plan.md in a worktree this session knows.` }

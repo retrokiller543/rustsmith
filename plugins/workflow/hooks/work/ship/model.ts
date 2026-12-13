@@ -58,6 +58,7 @@ export type Refusal =
   | { kind: 'detached' }
   | { kind: 'implementer' }
   | { kind: 'protected-branch'; branch: string }
+  | { kind: 'unknown-default' }
   | { kind: 'bad-branch'; branch: string }
   | { kind: 'dirty-tree'; files: string[] }
   | { kind: 'no-gate' }

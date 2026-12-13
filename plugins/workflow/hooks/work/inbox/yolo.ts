@@ -13,9 +13,9 @@ const YOLO_RULES = [
   'For a plan question, mark its bullet `Answered: <your choice>`; for a gate row, record your call with the `gate` tool, action `decide`.',
 ]
 
-/** Whether YOLO may decide an item: everything but approvals, which post to the forge in the person's name, or ship a branch. */
+/** Whether YOLO may decide an item: everything but approvals, which post to the forge in the person's name, approve a plan, or ship a branch. */
 export function isYoloable(item: InboxItem): boolean {
-  return item.kind !== 'approval' && item.kind !== 'ship'
+  return item.kind !== 'approval' && item.kind !== 'ready' && item.kind !== 'ship'
 }
 
 function pastAnswers(items: readonly InboxItem[]): string {

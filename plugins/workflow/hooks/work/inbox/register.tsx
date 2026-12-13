@@ -10,7 +10,7 @@ import { checkoutAt } from '../state'
 import { drawInbox } from '../view/inbox'
 import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers } from './answers'
 import { collectInbox, unsavedNote } from './collect'
-import { readExpanded, toggleExpanded } from './expanded'
+import { readUnfolded, toggleExpanded, turnTo } from './expanded'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
 import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions, takeNotices, text } from './questions'
@@ -123,13 +123,14 @@ export function registerInboxHooks(on: On) {
     const book: QuestionBook = (await read($, { plugin: 'workflow', key: 'questions' })) ?? EMPTY_QUESTIONS
     const drafts: Draft[] = await readDrafts($)
 
-    const expanded = await readExpanded($)
+    const unfolded = await readUnfolded($)
 
-    return drawInbox($.ui.resolve(e), collectInbox(book), drafts, expanded, {
+    return drawInbox($.ui.resolve(e), collectInbox(book), drafts, unfolded, {
       choose: (item, option) => void chooseDraft($, item.key, option),
       note: (item, text) => void noteDraft($, item.key, text),
       undo: item => void clearDraft($, item.key),
       toggle: item => void toggleExpanded($, item.key),
+      turn: (item, part) => void turnTo($, item.key, part),
       send: () => void send($, false),
       yolo: () => void send($, true),
       discard: () => void discardDrafts($),

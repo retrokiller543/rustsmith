@@ -15,7 +15,7 @@ const GIT: Record<string, string> = {
   [`git -C ${DIR} rev-parse --abbrev-ref HEAD`]: 'feat/42-tz',
   [`git -C ${DIR} rev-parse --abbrev-ref --symbolic-full-name @{u}`]: 'origin/feat/42-tz',
   [`git -C ${DIR} rev-parse --path-format=absolute --git-common-dir`]: `${DIR}/.git`,
-  [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/master',
+  [`git -C ${DIR} symbolic-ref refs/remotes/origin/HEAD`]: 'refs/remotes/origin/master',
   [`git -C ${DIR} remote get-url --push --all origin`]: 'git@github.com:acme/shop.git',
   [`git -C ${DIR} remote get-url upstream`]: 'git@github.com:acme/other.git',
   ...localBranches(DIR, ['feat/42-tz', 'feat/other', 'trunk', 'master', 'develop', 'release/1.0']),
@@ -31,7 +31,7 @@ const OTHER_GIT: Record<string, string> = {
   [`git -C ${ELSEWHERE} remote get-url origin`]: 'git@github.com:acme/shop.git',
   [`git -C ${ELSEWHERE} rev-parse --abbrev-ref HEAD`]: 'feat/42-tz',
   [`git -C ${ELSEWHERE} rev-parse --path-format=absolute --git-common-dir`]: `${ELSEWHERE}/.git`,
-  [`git -C ${ELSEWHERE} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/master',
+  [`git -C ${ELSEWHERE} symbolic-ref refs/remotes/origin/HEAD`]: 'refs/remotes/origin/master',
   ...localBranches(ELSEWHERE, ['feat/42-tz']),
 }
 const PANE = {
@@ -81,7 +81,7 @@ function worktreeGit(): Record<string, string> {
     git[`git -C ${dir} remote get-url origin`] = 'git@github.com:acme/shop.git'
     git[`git -C ${dir} rev-parse --abbrev-ref HEAD`] = branch
     git[`git -C ${dir} rev-parse --path-format=absolute --git-common-dir`] = `${DIR}/.git`
-    git[`git -C ${dir} symbolic-ref --short refs/remotes/origin/HEAD`] = 'origin/master'
+    git[`git -C ${dir} symbolic-ref refs/remotes/origin/HEAD`] = 'refs/remotes/origin/master'
     Object.assign(git, localBranches(dir, [branch]))
   }
 
@@ -292,7 +292,7 @@ test('a branch grant keeps reaching a subagent beside a repo grant', async ($, o
 })
 
 test('a repo grant needs origin\'s default branch to be known and outside the protected names', async ($, on) => {
-  await startSession($, on, 'ask', { [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: 'origin/trunk' })
+  await startSession($, on, 'ask', { [`git -C ${DIR} symbolic-ref refs/remotes/origin/HEAD`]: 'refs/remotes/origin/trunk' })
   await grants($, 'add push repo')
 
   expect(await verdict($, 'git push origin trunk')).toBe('ask')
@@ -300,7 +300,7 @@ test('a repo grant needs origin\'s default branch to be known and outside the pr
 })
 
 test('a repo grant does not apply when origin has no default branch on record', async ($, on) => {
-  await startSession($, on, 'ask', { [`git -C ${DIR} symbolic-ref --short refs/remotes/origin/HEAD`]: null })
+  await startSession($, on, 'ask', { [`git -C ${DIR} symbolic-ref refs/remotes/origin/HEAD`]: null })
   await grants($, 'add push repo')
 
   expect(await verdict($, 'git push origin feat/other')).toBe('ask')

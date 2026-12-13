@@ -1,6 +1,6 @@
 ---
 name: plan-first
-description: The default flow for changing code, from idea to cleanup - read the issue, the code and the rules, write an implementation plan (docs/plans/YYYY-MM-DD-slug/plan.md) and get the user's approval, build it in dependency waves through the implementers of workflow:orchestrate, pass workflow:review-gate, open the pull request, watch it until it is green and merged, then clean up. Start from a GitHub or Forgejo issue (#42, owner/repo#42, an issue URL) or a free-form description. Use for any request to plan, spec, design, implement, build, execute or resume a change or "the plan", unless the change fits one pull request with nothing to design or the user says to just do it - that is workflow:act-first.
+description: Use when the person wants a change to code that needs thinking through first ("work on #42", "I have an idea for X", "build the CSV export", "carry on with the plan", "plan this"), from an issue (#42, owner/repo#42, an issue URL) or a description, and for resuming a plan. The default flow from idea to cleanup - reads the issue, the code and the rules, writes a plan and gets the person to approve it in Needs you, builds it in dependency waves through workflow:orchestrate, passes workflow:review-gate, opens the pull requests, watches them until merged, then cleans up. A change that fits one pull request with nothing to design, or "just do it", is workflow:act-first.
 argument-hint: "<issue | description | plan path>"
 ---
 
@@ -19,22 +19,21 @@ review, cleanup. A plan has three layers: **what** (goal and acceptance criteria
 (approach, checked against the rules) and **pieces** (tasks sized for one implementer each).
 
 **You never:** write code yourself (fixes go back to an implementer); post to the issue
-tracker; edit the approved plan beyond ticking tasks and steps, unticking a step, adding a
-fix-up step line under its task, and appending `## Deviations`. The limits on commit, push
-and pull requests are in `workflow:orchestrate`.
+tracker; edit the approved plan beyond ticks and prose under `## Deviations` (the mod refuses
+more, also a task, branch, stack or open question written there); move into a worktree. The
+limits on commit, push and pull requests are in `workflow:orchestrate`.
 
 ## Understand the request
 
 With an issue, read it completely through `issues:issue` (or `forge:forge` when the `issues`
 plugin is not installed): body, comments, linked, parent and sub-issues. Its acceptance
-criteria become the plan's.
+criteria become the plan's. With a description, take it as stated; having no issue is fine.
 
-With a description, take it as stated and ask once whether an issue exists; having none is
-fine.
-
-Collect everything unclear - goal, scope, behaviour that has to be chosen - and ask it all
-together, as `workflow:orchestrate` ("Ask the user") says, before going deeper. Gaps in the
-spec are filled by the user, not by assumption.
+Read first: the issue, the code it touches and the rules (next two sections). Then ask only what
+reading cannot settle: a gap in the request, or two sources that disagree. Detect the answer
+where you can and put it first, with its evidence (`path:line`, the issue's words), so the
+person confirms or corrects. Ask it all together, as `workflow:orchestrate` ("Ask the user")
+says, before going deeper.
 
 ## Gather the rules
 
@@ -49,37 +48,54 @@ actual files, functions and patterns, and plan to reuse them rather than inventi
 Every assumption the plan depends on gets checked against the code. If part of the change lives
 in a repository you cannot read, say so and park it under open questions or in its own plan.
 
-## Pick the branch and checkout
-
-Each plan is tied to one branch. Set it up as `workflow:orchestrate` ("Branch and worktree")
-says, and be inside the worktree before writing the plan, so the file is committed on the
-branch it describes.
-
 ## Write the plan
 
-Write `docs/plans/YYYY-MM-DD-slug/plan.md` as `references/plan-format.md` describes: the file
-layout, what the `/work` sidebar reads from it, and the rules for cutting tasks. Read it when
-you write or change a plan.
+Read `references/plan-format.md` whenever you write or change a plan: the layout, what the
+`/work` sidebar reads, the `## Stacks` section and the rules for cutting tasks. You stay in the
+base checkout throughout, and the plan is not committed until it is approved.
+
+- **With the `/work` mod:** call `mcp__workflow__work` with `action: draft`, a `slug`
+  (`YYYY-MM-DD-slug`) and the issues. It answers with the path, `.tasks/drafts/<slug>/plan.md`
+  in the base checkout, which git never sees. Write the plan there.
+- **Without it:** write the same file at that path yourself, after `git check-ignore -q .tasks/x`
+  (when it fails, add `.tasks/` to `$(git rev-parse --git-common-dir)/info/exclude`).
 
 ## Get approval
 
-Present the path, the goal, the tasks and the open questions, and iterate until the user
-approves. Nothing is built before that. A plan already approved in plan mode just needs saving
-here unchanged.
+Nothing is built before the person approves. Iterate on the draft until it is finished, with
+every open question answered.
+
+- **With the mod:** call `work` with `action: ready`. The draft shows in Needs you as "Plan
+  ready" and the person is notified. Only their answer there counts, for the exact text they saw:
+  after an edit, call `ready` again. Once they approved, call `work` with `action: approve`: the
+  mod makes the bottom branch's worktree and commits the plan there as
+  `docs/plans/<slug>/plan.md`. For each later branch of `## Stacks`, call `work` with
+  `action: branch` when its turn comes.
+- **Without it:** ask for approval as `workflow:orchestrate` ("Ask the user") says. On a yes,
+  make each branch's worktree as "Branch and worktree" there says, copy the draft to
+  `docs/plans/<slug>/plan.md` in the bottom one, and commit just that file with `git -C`.
+
+A plan already approved in plan mode is saved the same way, unchanged.
 
 ## Locate the plan and check the ground
 
-Use the given path. Without one, look in `docs/plans/` (or the project's plan folder) for the
-plan whose `**Branch:**` equals `git branch --show-current`; if there is no match or more than
-one, ask.
+Use the given path. Without one, look for `docs/plans/*/plan.md` in the base checkout and in the
+worktrees `git worktree list` shows, and take the plan whose branches the user means; if there is
+no match or more than one, ask. Once approved, the plan is committed on the bottom branch of the
+first stack, so each branch built on that one carries its own copy: read, tick and note deviations
+in the copy of the branch you are building on. `run_tasks` starts every ready unit in the worktree
+that holds the copy it is given, so with more than one branch always pass `tasks`, naming only the
+units of that branch. The branches of a later stack that starts from another base have no copy:
+tick in the one on the first stack's top branch, and brief their implementers yourself with the
+worktree of their own branch.
 
 Only approved plans run. Every entry under open questions must be "None" or answered; raise
 any that is not before starting. Then check:
 
-- You are on the plan's branch. If not, do not switch this checkout; move into its worktree as
-  "Pick the branch and checkout" describes.
-- `git status --short` is clean apart from what the plan accounts for. Show anything else to the
-  user and ask, since it would end up mixed into the result.
+- Each branch you are about to build on has its worktree (`work` with `action: branch`, or by
+  hand as in "Get approval"). Stay in the base checkout: implementers get the worktree's path.
+- `git -C <worktree> status --short` is clean apart from what the plan accounts for. Show
+  anything else to the user and ask, since it would end up mixed into the result.
 - You know the project's rules and check commands, so you can run the checks yourself.
 
 ## Build in waves
@@ -96,8 +112,8 @@ each unit:
    same way when it passes (`task_done` refuses a task with unticked steps). When the steps
    don't fit together, untick the step that owns the file and relaunch it with the failure
    output, so the Tasks tab shows it running and the count stays honest. When no step owns the
-   file, add a `- [ ] **T1.n — …**` line under the task, with tier, files and done when, run it,
-   and record it under `## Deviations`.
+   file, the plan is frozen, so describe the fix-up under `## Deviations` and brief an implementer
+   with that text; the Tasks tab does not show it.
 2. Decisions an implementer reports are written under `## Deviations`.
 3. If reality forced a different route (a wrong task, an extra file or step), append what
    changed and why to `## Deviations` and tell the user. If it touches the goal, the acceptance
@@ -105,16 +121,16 @@ each unit:
 
 ## Gate the result
 
-Run `workflow:review-gate` with kind `code`, the working tree as scope, the plan's issue if any,
-and implementers as the ones who fix (plan path, the unit that owns the file, and the finding
-verbatim). On pass, tick **Review**. On blocked, stop and report.
+Run `workflow:review-gate` with kind `code`, the worktree of each branch as scope, the plan's
+issue if any, and implementers as the ones who fix (plan path, the unit that owns the file, and
+the finding verbatim). On pass, tick **Review**. On blocked, stop and report.
 
 Then walk the acceptance criteria one by one: met (and how) or not met (and why).
 
 ## Report
 
 - **Plan:** path, tasks ticked, deviations
-- **Changed:** `git status --short`
+- **Changed:** `git -C <worktree> status --short`
 - **Verified:** per task, the commands and outcomes
 - **Acceptance criteria:** status of each
 - **Review:** pass or blocked; fixed · deferred · rejected; ledger path

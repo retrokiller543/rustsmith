@@ -31,7 +31,7 @@ export type Host = {
   brokenClock?: string
   /** Whether the primary worktree is on a detached HEAD. */
   detachedRoot?: boolean
-  /** The folders `fs.list` names inside a directory. */
+  /** The folders `fs.list` names inside a directory. A `git worktree add` that succeeds adds the folder it makes. */
   dirs?: Record<string, string[]>
   /** Symbolic links: the path of each, and the real path it leads to, which `fs.stat` answers when asked to resolve. Only the path itself is led, not the paths beneath it. */
   links?: Record<string, string>
@@ -266,11 +266,14 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     const line = e.argv.join(' ')
     const cwd = e.init?.cwd ?? ''
     const head = line === 'git rev-parse HEAD' ? host.heads?.[cwd] : undefined
+    const added = /^git worktree add .*-- (\S+)/.exec(line)?.[1]
     const reply = head === undefined
       ? (replyFor(host.commandsIn?.[cwd] ?? {}, e.argv) ?? replyFor(host.commands, e.argv) ?? { exitCode: 127 })
       : { stdout: `${head}\n` }
 
     calls.push(line)
+
+    if (added !== undefined && (reply.exitCode ?? 0) === 0) host.dirs = { ...host.dirs, [added]: [] }
 
     if (e.init?.env !== undefined) trace.envs.set(line, e.init.env)
 

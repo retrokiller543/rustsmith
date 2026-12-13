@@ -52,22 +52,29 @@ where other units do not depend on it, carry on with them meanwhile.
 
 Work happens on a branch named and based as `forge:git` describes (the project's own
 instructions or branch pattern win), never on an integration or protected branch (`main`,
-`master`, `develop`, `release/*`, or whatever the project lists).
+`master`, `develop`, `release/*`, or whatever the project lists). New branches start from the
+project's integration branch: whatever its instructions say, else `origin`'s default
+(`git symbolic-ref refs/remotes/origin/HEAD`).
 
-- Already on it: stay.
-- Not on it: do not switch the main checkout. Work in a worktree instead, beside the project at
+**You stay in the checkout the session started in, the base, and never move into a worktree**,
+by a tool or by `cd`. Implementers get the worktree's absolute path in their brief and work
+there; you read and verify it by path (`git -C <worktree>`), and the commands that need a
+checkout run there the same way.
+
+- **With the `/work` mod** (the `mcp__workflow__work` tool exists), the worktree comes from
+  `work`: `start` for small work (a goal and a branch; the base is `origin`'s default when left
+  out), `approve` and `branch` for the branches of a plan (`workflow:plan-first`). It makes the
+  worktree beside the project, as below, and answers with its path. It refuses a protected
+  branch, a name git does not take and a branch that belongs to other work.
+- **Without it**, make the worktree yourself, beside the project at
   `../<project>-worktrees/<branch, / replaced by +>`, never inside it: editors index a checkout
-  inside the project as part of it (Java and Rust tooling badly so). With neither branch nor
-  worktree existing, run `git worktree add -b <branch> ../<project>-worktrees/<folder> <base>`;
-  with a branch but no worktree, `git worktree add ../<project>-worktrees/<folder> <branch>`.
-  Then `EnterWorktree` that path. With a worktree already listed by `git worktree list`, enter
-  it. Apply any worktree setup the project documents.
+  inside the project as part of it. With neither branch nor worktree,
+  `git worktree add -b <branch> ../<project>-worktrees/<folder> <base>`; with a branch but no
+  worktree, `git worktree add ../<project>-worktrees/<folder> <branch>`; with a worktree in
+  `git worktree list`, use that one. Apply any worktree setup the project documents.
 
-Work that belongs to an existing branch, such as a CI fix or a review comment, stays on
-that branch, in its worktree.
-
-New branches start from the project's integration branch: whatever its instructions say, else
-`origin`'s default (`git symbolic-ref refs/remotes/origin/HEAD`).
+Work that belongs to an existing branch, such as a CI fix or a review comment, stays on that
+branch, in its worktree.
 
 ## Choose a tier
 

@@ -4,6 +4,7 @@ import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { sameAsBefore, similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
 import { isOpenGate, sameFinding } from '../gate/model'
+import type { ReadyPlan } from '../items/model'
 import { oneLine, plain } from '../one-line'
 import { splitQuestion } from '../plan'
 import type { ReviewResult } from '../records'
@@ -11,8 +12,8 @@ import { isProtected } from '../ship/refusals'
 import type { Checkout } from '../state'
 import { board } from '../state'
 
-/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, or a branch whose gate passed and that has no pull request yet. */
-export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ship'
+/** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, or a branch whose gate passed and that has no pull request yet. */
+export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'ship'
 
 /** What one decision is about: its key, the rule or row id, the file or finding, and the question asked. */
 export type Subject = { key: string; id: string; subject: string; question: string }
@@ -38,15 +39,18 @@ export type InboxItem = {
   /** The agent's question this item answers: its id and the worktree it is about. */
   question: { id: string; worktree: string | null } | null
   settles: Settles | null
+  /** The finished plan this item's answer approves or sends back. */
+  approves?: ReadyPlan
 }
 
-const KIND_ORDER: readonly InboxKind[] = ['question', 'approval', 'decision', 'manual', 'plan', 'ship']
+const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'approval', 'decision', 'manual', 'plan', 'ship']
 const SHORTHANDS: Record<InboxKind, readonly string[]> = {
   question: [],
   manual: ['fix it', 'ignore'],
   decision: ['fix it', 'defer', 'reject'],
   plan: [],
   approval: ['approve', 'skip'],
+  ready: ['Approve', 'Changes needed'],
   ship: ['Commit, push and open the PR', 'Commit only', 'Not yet'],
 }
 const COMMITTED_SHORTHANDS = ['Push and open the PR', 'Not yet']
@@ -228,6 +232,22 @@ function approvalItems(): InboxItem[] {
   }))
 }
 
+/** The finished drafts of this session that the person has not answered. Their key holds the digest, so a draft shown again after an edit is a new item. */
+function readyItems(): InboxItem[] {
+  return [...board.readyPlans.values()].flat().map(plan => ({
+    key: `r:${plan.repo}:${plan.slug}:${plan.digest}`,
+    kind: 'ready',
+    branch: null,
+    title: `Plan ready: ${plan.title}`,
+    detail: plan.detail,
+    shorthands: [...SHORTHANDS.ready],
+    prompt: `Plan ready: ${plan.slug} ("${plan.title}")`,
+    question: null,
+    settles: null,
+    approves: plan,
+  }))
+}
+
 /** Everything that waits on the person, agents' questions first. */
 export function collectInbox(book: QuestionBook): InboxItem[] {
   const asked: InboxItem[] = book.open.map(question => ({
@@ -241,7 +261,7 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     question: { id: question.id, worktree: question.worktree },
     settles: null,
   }))
-  const items = [...asked, ...approvalItems(), ...board.checkouts.flatMap(checkoutItems)].filter(item => !answered.has(item.key))
+  const items = [...asked, ...readyItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems)].filter(item => !answered.has(item.key))
 
   return items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }

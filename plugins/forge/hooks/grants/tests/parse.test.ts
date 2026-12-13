@@ -115,8 +115,8 @@ test('grants on protected branches or mismatched targets are refused', () => {
 })
 
 // The workflow mod's isProtected (ship/refusals.ts) holds the same pattern; change both together.
-test('the protected branches are main, master, develop and release/*', () => {
-  for (const branch of ['main', 'master', 'develop', 'release/1.2']) {
+test('the protected branches are main, master, develop and release/*, in any case', () => {
+  for (const branch of ['main', 'master', 'develop', 'release/1.2', 'Master', 'Release/1.2']) {
     expect(refusal('push', { kind: 'branch', repo: REPO, branch })).toMatch(/protected/)
   }
 
