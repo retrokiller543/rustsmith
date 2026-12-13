@@ -263,7 +263,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     `Excerpt = { kind: 'lines'; start: number; text: string } | { kind: 'none'; reason: string }`:
     three lines each side, at most 1 MB read. Refused: an absolute path, one that leaves the
     worktree, and a link that leads out of it. A stale review says that the lines may have moved.
-- [ ] **T7 — Review as cards** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T6;
+- [x] **T7 — Review as cards** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T6;
   files: `view/review.tsx`, `view/shared.tsx`, `lead-message.ts`, `register.tsx`,
   `tests/review-tab.test.tsx`, `tests/tabs.test.tsx`; done when: the checks pass and the mounted tab
   matches `After-Review.dc.html`.
