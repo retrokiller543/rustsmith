@@ -98,6 +98,8 @@ export type Host = {
   /** Values the store holds before the test, by key. */
   store?: Record<string, unknown>
   brokenPanes?: string
+  /** Why the engine places no pane that asks for a full seat: its open answers `isPlaced: false` with this reason. */
+  unplacedFull?: string
   /** A message every store read fails with. */
   brokenStore?: string
   /** Another session's change to a store key: the first `times` (one) conditional writes to it miss, and the key then holds this value. */
@@ -106,8 +108,8 @@ export type Host = {
   concurrent?: { path: string; text: string; /** The write then rejects, as one that waited too long on another session's does, instead of answering a miss. */ rejects?: boolean }
 }
 
-/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the open panes with their titles by id, and every open of a pane in order. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: Map<string, string>; opens: { id: string; title?: string }[] }
+/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the open panes with their titles by id, and every open of a pane in order with what it asked for. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: Map<string, string>; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true }[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -250,10 +252,18 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   on('command.run', () => ({ text: '' }))
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.open', (_, e) => {
+    trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape })
+
+    if (e.placement === 'full' && host.unplacedFull !== undefined) return { value: { isPlaced: false as const, reason: host.unplacedFull } }
+
     trace.panes.set(e.id, e.title ?? e.id)
-    trace.opens.push({ id: e.id, title: e.title })
 
     return { value: { isPlaced: true } }
+  })
+  on('ui.close', (_, e) => {
+    trace.panes.delete(e.id)
+
+    return { value: undefined }
   })
   on('ui.panes', () => (host.brokenPanes === undefined ? { value: [...trace.panes].map(([id, title]) => ({ id, title, isShown: true, isFocused: false, isPlaced: true })) } : { deny: host.brokenPanes }))
   on('ui.focus', { plugin: '*' }, () => ({}))

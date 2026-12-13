@@ -38,11 +38,11 @@ export async function shownText(ui: InboxUi): Promise<string> {
 }
 
 /** How a test draws the tab: how many columns the pane has, and whether it has the keyboard. */
-export type InboxSize = { columns?: number; isFocused?: boolean }
+export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string }
 
-/** The Needs you tab as a pane `columns` wide, with the keyboard or without. */
-export async function mountInbox($: TestEngine, { columns = 60, isFocused = false }: InboxSize = {}) {
-  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused } })
+/** The Needs you tab, or the pane `requestId` names, as a pane `columns` wide, with the keyboard or without. */
+export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, requestId = 'workflow-inbox' }: InboxSize = {}) {
+  return $.ui.mount({ ...PANE, requestId, props: { ...PANE.props, title: 'Needs you', bodyColumns: columns, isFocused } })
 }
 
 /** Opens the Needs you tab with `/work inbox` and mounts it as `mountInbox` does. */

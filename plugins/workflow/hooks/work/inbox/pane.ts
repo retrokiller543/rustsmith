@@ -1,6 +1,6 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
-import { messageOf } from '../errors'
+import { orTell } from '../errors'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
 import { INBOX_PANE } from '../panes'
@@ -16,11 +16,6 @@ import { readQuestions } from './questions'
 import { inTabOrder } from './sections'
 import { hydrateSeen, markSeen } from './seen'
 import { sendYolo } from './yolo'
-
-/** Waits for what a control of the tab started, which nothing else does: a failure is told to the person, who would see nothing happen. */
-async function orTell($: EngineInterface, problem: string, work: Promise<unknown>) {
-  await work.catch((error: unknown) => $.ui.toast(`${problem}: ${messageOf(error)}`))
-}
 
 /** Sends the drafts, with `isYolo` handing the rest to the agent. */
 async function send($: EngineInterface, isYolo: boolean) {
