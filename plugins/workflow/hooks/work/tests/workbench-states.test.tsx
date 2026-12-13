@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { READER_PANE, WORKBENCH_PANE } from '../panes'
 import { fakeHost, NO_FORGE } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
+import { settled } from './focus-kit'
 import { hotkeys, moveRing, shownText } from './inbox-kit'
 import { begin, DRAFT, FOLDER, PLAN, show } from './items-kit'
 import { tamper } from './reader-kit'
@@ -162,6 +163,27 @@ test('a plan whose stored text changed under its approval says so in red in the 
   expect(await shownText(ui)).toContain('2 tasks · 20 lines')
   expect(await hotkeys(ui)).toContain('a: Approve a')
   await ui.unmount()
+})
+
+test('Answer in Needs you of a review line in the Workbench opens that card there and not the docked tab', async ($, on) => {
+  const trace = await workbenchSession($, on)
+  const ui = await openWorkbench($)
+  const finding = await viewId(ui)
+  const question = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).find(key => key.startsWith('open-q-'))
+
+  await moveRing($, question ?? '', WORKBENCH_PANE)
+  expect(await viewId(ui)).not.toBe(finding)
+  trace.opens.length = 0
+  await ui.press({ key: `review:${FOLDER}:GENERAL-18:src/tz.rs:` })
+  await ui.press({ key: `answer-review:${FOLDER}:GENERAL-18:src/tz.rs:` })
+  await settled()
+  expect(trace.opens).toEqual([])
+  await ui.unmount()
+
+  const again = await mountWorkbench($)
+
+  expect(await viewId(again)).toBe(finding)
+  await again.unmount()
 })
 
 test('a finding open in both Review and Needs you draws its stored text in both without a key standing twice', async ($, on) => {

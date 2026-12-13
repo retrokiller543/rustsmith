@@ -116,7 +116,7 @@ test('Escape in the Reader goes to the docked tab it came from, also when it was
   expect(held.seat).toBe('dock')
 })
 
-test('w in the Reader opens the Workbench and closes the Reader, and Escape in it goes to the docked tab the Reader came from', async () => {
+test('the Workbench opened in place of the Reader closes it, and Escape in the Workbench goes to the docked tab the Reader came from', async () => {
   const { $, closedBy, closes, opens, held } = seatSession({ stored: { seat: 'reader', seatFrom: REVIEW }, listed: [READER, REVIEW] })
 
   await openSeat($, 'workbench', await readFrom($))
