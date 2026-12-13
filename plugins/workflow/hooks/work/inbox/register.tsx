@@ -27,10 +27,13 @@ function reply(text: string) {
   return { result: text }
 }
 
-/** Checks for new items needing the person, notifies about them and puts the counts in the titles of the tabs. */
+/** Checks for new items needing the person, notifies about them and puts the counts in the titles of the tabs. The titles are synced when the questions cannot be read too, so a count that cannot be read is said so; the failure still reaches the caller. */
 export async function noticeInbox($: EngineInterface) {
-  await noticeNew($, await readQuestions($))
-  await syncTitles($)
+  try {
+    await noticeNew($, await readQuestions($))
+  } finally {
+    await syncTitles($)
+  }
 }
 
 export async function registerInboxTools($: EngineInterface) {

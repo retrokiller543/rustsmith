@@ -10,7 +10,7 @@ import { branchesOf } from './checks'
 import type { PlanItem, WorkBranch } from './model'
 import { branchesIn } from './model'
 import type { BranchFacts, PullFacts, Stage } from './stages'
-import { branchStage, isPullRead, planStage } from './stages'
+import { branchStage, isOpen, isPullRead, planStage } from './stages'
 import type { TaskFacts } from './status'
 import { taskStatus } from './status'
 
@@ -128,17 +128,27 @@ export function forgeOf(entry: BoardItem): ForgeStatus[] {
   return [...repos].map((repo): ForgeStatus => board.forge.get(repo) ?? { kind: 'waiting' })
 }
 
-/** Whether every fact the stage of an item rests on was read, which the band and the Work tab both ask. At ship, green and review the forge of the item's repositories was read; at green and review the threads of the pull requests of the branches at that stage were read too. Other stages rest on nothing the forge says. */
+/** The open and draft pull requests of the branches of an item, as the board knows them. A merged or closed one is not among them. */
+export function openPulls(entry: BoardItem): PullFacts[] {
+  return branchesIn(entry.item).flatMap(branch => branchFacts(entry, branch).pull ?? []).filter(pull => isOpen(pull))
+}
+
+/** Whether the stage of a branch rests on what the forge says of its pull request: at ship, green and review always, and at build for work without tasks that has no pull request, since the pull request is what would make it built. */
+function restsOnForge(stage: Stage, { ticks, pull }: BranchFacts): boolean {
+  return stage === 'build' ? ticks === null && pull === null : stage === 'ship' || stage === 'green' || stage === 'review'
+}
+
+/** Whether every fact the stage of an item rests on was read, which the band and the Work tab both ask. For the branches at that stage that rest on the forge (see `restsOnForge`) the forge of the item's repositories must have been read, and there must be at least one such read, and each of the branches must have a checkout, since pull requests are kept by checkout path and a branch without one has none to look up. At green and review the threads of those pull requests must have been read too. Other stages rest on nothing the forge says. */
 export function isStageRead(entry: BoardItem, stage: Stage): boolean {
-  if (stage !== 'ship' && stage !== 'green' && stage !== 'review') return true
+  const here = branchesIn(entry.item).map(branch => ({ branch, facts: branchFacts(entry, branch) })).filter(({ facts }) => branchStage(facts) === stage)
+  const asking = here.filter(({ facts }) => restsOnForge(stage, facts))
+  const statuses = forgeOf(entry)
 
-  if (!forgeOf(entry).every(status => isForgeStatusRead(status))) return false
+  if (asking.length === 0) return true
 
-  if (stage === 'ship') return true
+  if (statuses.length === 0 || !statuses.every(status => isForgeStatusRead(status)) || asking.some(({ branch }) => checkoutOfBranch(branch) === null)) return false
 
-  const facts = branchesIn(entry.item).map(branch => branchFacts(entry, branch))
-
-  return facts.filter(one => branchStage(one) === stage).every(one => isPullRead(one.pull))
+  return stage === 'ship' || stage === 'build' || asking.every(({ facts }) => isPullRead(facts.pull))
 }
 
 /** The rows of a checkout's gate that are not settled and name a file that one of `files` can be: the open rows in a unit's files. A checkout that is none, or has no gate the gate tool wrote, has none. */

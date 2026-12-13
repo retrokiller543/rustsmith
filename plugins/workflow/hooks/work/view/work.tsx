@@ -16,9 +16,9 @@ const NEEDS_YOU = 'need you ›'
 
 /** The way into Needs you: how many things wait there, which is the whole tab's count, since the board cannot tell which item each belongs to. A count that is not known yet or could not be read is drawn as unknown; nothing is drawn when nothing waits. */
 function needsYou({ Box, Text, Button }: Elements, waiting: WaitingCount, actions: WorkActions) {
-  if (waiting === 0) return null
-
   const count = typeof waiting === 'number' ? String(waiting) : '?'
+
+  if (waiting === 0) return null
 
   return (
     <Box key="needs-you">

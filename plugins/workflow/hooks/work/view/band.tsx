@@ -1,4 +1,4 @@
-import { branchFacts, checkoutOfBranch, forgeOf, isStageRead, itemStage } from '../items/facts'
+import { checkoutOfBranch, forgeOf, isStageRead, itemStage, openPulls } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
 import { type Stage, redReasons } from '../items/stages'
 import { plain } from '../one-line'
@@ -112,7 +112,7 @@ function stageName(stage: Stage): string {
 
 /** What is red for the item, in words: a failed CI, a conflict, a forge that cannot be read, and what the watch could not do. */
 function redParts(entry: BoardItem): Part[] {
-  const pulls = branchesIn(entry.item).flatMap(branch => branchFacts(entry, branch).pull ?? [])
+  const pulls = openPulls(entry)
   const failed = pulls.filter(pull => pull.ci === 'failed').map(pull => `CI failed on #${pull.number}`)
   const conflicts = pulls.filter(pull => pull.isConflicted === true).map(pull => `#${pull.number} conflicts`)
   const down = forgeOf(entry).flatMap(status => (status.kind === 'error' ? [`${FORGE_NAME[status.forge]} cannot be read`] : []))
@@ -134,7 +134,7 @@ function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const stage = itemStage(entry)
   const branches = branchesIn(entry.item)
   const isSure = isStageRead(entry, stage)
-  const pulls = branches.flatMap(branch => branchFacts(entry, branch).pull ?? []).filter(pull => pull.state === 'open' || pull.state === 'draft')
+  const pulls = openPulls(entry)
   const green = pulls.filter(pull => redReasons(pull).length === 0).length
   const paths = new Set(branches.flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
   const agents = [...paths].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length

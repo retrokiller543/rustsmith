@@ -140,6 +140,18 @@ test('a handed over item whose pull request went red again is not ready', async 
   expect(row).not.toContain('ready for you')
 })
 
+test('a merged pull request whose CI failed is not red while the branches above it are not merged', async ($, on) => {
+  const plan = registeredPlan(UPPER_FOLDER)
+  const [first] = plan.stacks
+  const bottom = first?.branches.map(branch => (branch.name === BOTTOM ? { ...branch, pull: 12 } : branch)) ?? []
+  const stacked = { ...plan, stacks: first === undefined ? [] : [{ ...first, branches: bottom }] }
+  const look = await banded($, on, { items: [stacked], pulls: [{ ...PULL, state: 'MERGED' }], commands: READ_THREADS, files: { [REQUEST]: watching(1) } })
+  const row = await look()
+
+  expect(row).not.toContain('CI failed')
+  expect(await look.dot()).not.toBe('error')
+})
+
 test('what waits in Needs you is counted as its tab counts it, and drawing reads nothing', async ($, on) => {
   let isDrawing = false
   let reads = 0
@@ -167,6 +179,21 @@ test('a count of Needs you that could not be read is said, not left out', async 
   const look = await banded($, on)
 
   expect(await look()).toBe('● 2026-12-12-export Build · 2/5 tasks · ◆ ? need you  /work')
+})
+
+test('a count of Needs you that cannot be read on a refresh replaces the one made before', async ($, on) => {
+  let isDown = false
+
+  on('state.get', (_, e, next) => (isDown ? { deny: 'no state here' } : next(e)))
+
+  const look = await banded($, on)
+
+  await ask($, 'Which port?')
+  expect(await look()).toContain('◆ 1 need you')
+
+  isDown = true
+  await ask($, 'Which flag?')
+  expect(await look()).toContain('◆ ? need you')
 })
 
 test('in a narrow band the counts drop first, then what is red and what needs you, until the name and the stage are left', async ($, on) => {

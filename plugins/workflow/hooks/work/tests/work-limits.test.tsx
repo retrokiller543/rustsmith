@@ -127,3 +127,16 @@ test('a plan that is not merged is not left out of the Tasks tab for plans that 
   expect(own).toHaveLength(8)
   expect(leftOut).toBe(2)
 })
+
+test('a plan of another session that is not merged is not left out of the Tasks tab for plans of this session that are', () => {
+  const merged = (at: number) => planItem({ slug: `done-${at}`, stacks: [{ name: 'Stack 1', base: 'main', branches: [{ name: `feat/done-${at}`, tasks: [], worktree: null, pull: null, merged: 'abc' }] }] })
+  const entry = (item: ReturnType<typeof planItem>, isMine: boolean): BoardItem => ({ item, progress: null, refusals: [], isMine })
+
+  board.items = [...Array.from({ length: 8 }, (_, at) => entry(merged(at), true)), entry(planItem({ slug: 'live', session: 's2' }), false)]
+
+  const { own, others, leftOut } = planTasks(NONE)
+
+  expect(others.map(block => block.name)).toEqual(['live'])
+  expect(own).toHaveLength(7)
+  expect(leftOut).toBe(1)
+})

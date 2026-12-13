@@ -98,9 +98,9 @@ export function wavesOf(tasks: readonly PlanTask[]): string[][] {
   const units = tasks.filter(task => task.parent === null && UNIT_ID.test(task.id))
   const ids = new Set(units.map(unit => unit.id))
   const unitOf = (id: string): string | undefined => {
-    if (ids.has(id)) return id
-
     const parent = tasks.find(other => other.id === id)?.parent
+
+    if (ids.has(id)) return id
 
     return parent !== null && parent !== undefined && ids.has(parent) ? parent : undefined
   }

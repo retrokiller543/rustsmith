@@ -32,6 +32,45 @@ test('a built item whose forge was not read is marked unread in the card and in 
   expect(await bandRow($)).toContain('Ship?')
 })
 
+test('small work with no passed gate is marked unread at build while the forge was not read', async ($, on) => {
+  await startWork($, on, [BUILT], [], { gates: [], commands: UNREADABLE })
+
+  const ui = await openWork($, 60)
+  const card = await texts(ui)
+
+  await ui.unmount()
+  expect(card).toEqual(expect.arrayContaining([' BUILD ? ', '●Build ?', 'being built, pull requests not read yet']))
+  expect(card).not.toContain('being built')
+  expect(await bandRow($)).toContain('Build?')
+})
+
+test('a plan whose branch has tasks is a sure build though the forge was not read', async ($, on) => {
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [], { gates: [], commands: UNREADABLE }, { bottom: REGISTERED })
+
+  const ui = await openWork($, 60)
+  const card = await texts(ui)
+
+  await ui.unmount()
+  expect(card).toContain('being built')
+  expect(await bandRow($)).toContain('Build ')
+  expect(await bandRow($)).not.toContain('Build?')
+})
+
+test('a branch at ship with no worktree is marked unread, though its pull request number is kept', async ($, on) => {
+  const [first] = registeredPlan().stacks
+  const gone = { ...registeredPlan(), handedOffAt: '2026-12-12T10:00:00Z', stacks: [{ ...(first ?? { name: 'Stack 1', base: 'main' }), branches: [{ name: BOTTOM, tasks: ['T1'], worktree: null, pull: 12 }] }] }
+
+  await startWork($, on, [gone], [], {}, { draft: tick(REGISTERED, 'T1') })
+
+  const ui = await openWork($, 60)
+  const card = await texts(ui)
+
+  await ui.unmount()
+  expect(card).toEqual(expect.arrayContaining([' SHIP ? ', '●Ship ?', 'built, pull requests not read yet']))
+  expect(card).not.toContain('built, no pull request yet')
+  expect(await bandRow($)).toContain('Ship?')
+})
+
 test('a re-read of the forge that fails leaves green marked unread in the card and in the band', async ($, on) => {
   let isDown = false
   const commands = { ...forgeOf([pull()]), ...READ_THREADS }

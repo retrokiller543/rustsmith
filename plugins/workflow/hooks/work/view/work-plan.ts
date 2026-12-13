@@ -281,7 +281,7 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
     case 'plan':
       return isWaitingApproval(entry.item) ? 'waiting for your approval' : 'draft, not approved yet'
     case 'build':
-      return 'being built'
+      return isSure ? 'being built' : 'being built, pull requests not read yet'
     case 'ship':
       return closed > 0 ? closedStatus(closed, lines.length) : isSure ? 'built, no pull request yet' : 'built, pull requests not read yet'
     case 'green':
@@ -356,10 +356,10 @@ function checkoutParts(checkout: Checkout): Part[] {
 
 /** How much a checkout matters when only some are drawn, the lowest first: the one the person is in, then one with a failed CI, a failing or open review or findings that wait, then the rest. */
 function checkoutRank(checkout: Checkout): number {
-  if (checkout.isCurrent) return 0
-
   const tone = reviewSummary(checkout.records)?.tone
   const isUrgent = board.pullRequests.get(checkout.path)?.ci === 'failed' || tone === 'error' || tone === 'warning' || waitingInReview(checkout) > 0
+
+  if (checkout.isCurrent) return 0
 
   return isUrgent ? 1 : 2
 }

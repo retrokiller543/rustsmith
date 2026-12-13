@@ -6,6 +6,7 @@ import { briefOf } from '../view/shared'
 import { BRANCH, fakeHost, NO_FORGE } from './fixtures'
 import { GATE, REVIEW } from './review-kit'
 import { openTab, spawnImplementer, startSession } from './session-kit'
+import { row } from './tasks-tab-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -46,7 +47,7 @@ test('records of another version or with unknown states are ignored', () => {
   expect(parseReview(REVIEW)?.failedTools).toEqual(['clippy'])
 })
 
-test('the tasks tab marks done, ready, waiting and running tasks', async ($, on) => {
+test('the tasks tab marks a ticked task built, a running one working and one that waits on another as not started', async ($, on) => {
   fakeHost(on, {
     commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
@@ -57,7 +58,9 @@ test('the tasks tab marks done, ready, waiting and running tasks', async ($, on)
   const ui = await openTab($, 'tasks')
 
   expect((await ui.find({ type: 'Text', text: /2026-12-05-tz/ }))?.text).toBe(' · 2026-12-05-tz')
-  expect((await ui.find({ type: 'Text', text: /^T1 / }))?.text).toBe('T1 parse offsets')
+  expect(await row(ui, 'T1')).toBe('◑ T1 parse offsets built')
+  expect(await row(ui, 'T2')).toBe('● T2 format offsets working')
+  expect(await row(ui, 'T3')).toBe('○ T3 wire into the CLI after T2')
   expect((await ui.find({ type: 'Text', text: /^ {4}⚙ junior/ }))?.text).toMatch(/^ {4}⚙ junior · /)
   expect((await ui.find({ type: 'Text', text: /^after T2/ }))?.text).toBe('after T2')
   await ui.unmount()

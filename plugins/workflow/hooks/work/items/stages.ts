@@ -37,10 +37,12 @@ export function isPullRead(pull: PullFacts | null): boolean {
   return pull !== null && pull.openBotThreads !== null
 }
 
-function isOpen(pull: PullFacts | null): pull is PullFacts {
+/** Whether a pull request is open or a draft, the only states in which it still stands for its branch. */
+export function isOpen(pull: PullFacts | null): pull is PullFacts {
   return pull !== null && (pull.state === 'open' || pull.state === 'draft')
 }
 
+/** Whether a branch is built: all its tasks are ticked, or, for work without tasks, its gate passed or its pull request is open. */
 function isBuilt({ ticks, hasPassed, pull }: BranchFacts): boolean {
   return ticks === null ? hasPassed || isOpen(pull) : ticks.done === ticks.total
 }
