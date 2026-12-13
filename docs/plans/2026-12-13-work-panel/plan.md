@@ -407,3 +407,11 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T6: a fix over 20 lines or 4,000 characters in a `review.json` is marked `isFixLong`, and the card says
   so. The file stays at version 2, and `skills/review/references/records.md` describes `fix`.
 - T7: a gate row opens like a finding, and one finding or gate row of the tab is open at a time.
+- T8: "N need you ›" stands once, at the top of the tab, with the count of the whole Needs you tab: the board
+  cannot tell which item a question belongs to. It is `?` when the count cannot be read.
+- T8: a stage that rests on facts nobody read is marked `?` in the warning colour, and a branch with such a
+  fact never folds. The watch has a section of its own above the forge lines.
+- T8: the tab draws at most 12 items, 60 branches and 12 other checkouts, and counts the rest. The data is in
+  `view/work-plan.ts` and the render hook in `items/pane.ts`, files outside the task's list;
+  `view/items.tsx` is gone.
+- T9: two stacks of a plan with the same name no longer share a key, for which the engine refused the tab.
