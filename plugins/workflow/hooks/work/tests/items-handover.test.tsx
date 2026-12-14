@@ -301,7 +301,7 @@ test('a take-over is reported as done when the registry cannot be read right aft
   await work($, 'take-over', { slug: SLUG })
   await consent($, 'take-over')
   expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
-  expect(scope.kept).toEqual({ kind: 'auto' })
+  expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id: `plan:${SLUG}` })
   expect(registered(trace)).toEqual([bothBranches()])
 })
 

@@ -1,12 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
 import { runChecked, succeeds } from '../cli'
-import { messageOf, orTell } from '../errors'
+import { messageOf } from '../errors'
 import { openQuestions, plansDir } from '../plan'
 import { queue } from '../queue'
 import { excludeRecords } from '../record-files'
 import { sha256Hex } from '../records'
-import { attach, showOwnWork } from '../scope/attach'
 import { defaultBranchOf, hasBaseOf, ORIGIN_REFS } from '../ship/facts'
 import { safeLine } from '../ship/model'
 import { NO_DEFAULT } from '../ship/refusals'
@@ -22,6 +21,7 @@ import { itemId, readyTitle } from './model'
 import { copiesOf } from './progress'
 import { changeItem, itemsIn, planOf, requireReadable } from './registry'
 import { approvedText, askReview, reviewOf } from './review'
+import { showWork } from './shown'
 import { parseStacks } from './stacks'
 import type { Named, Place } from './tool'
 import { readWorkInput, WorkRefusal, type WorkInput } from './tool'
@@ -31,18 +31,10 @@ const LOCAL_REFS = 'refs/heads/'
 /** Runs `work` calls one at a time, so two calls never act on the same state. */
 const serially = queue()
 
-/** What a call that registered work answers, with the id of that work and whether it is the one this session registered last, which is what the scope `auto` shows. */
+/** What a call that registered work answers, with the id of that work. */
 interface Registered {
   reply: string
   id: string
-  isNewest: boolean
-}
-
-/** Whether the item `id`, as it was held before a change, is the last of this session's in the registry: a new one is added last, and an existing one keeps its place. */
-function isNewestOf(items: readonly WorkItem[], session: string, id: string, held: WorkItem | null): boolean {
-  const newest = items.findLast(item => item.session === session)
-
-  return held === null || (newest !== undefined && itemId(newest) === id)
 }
 
 function refuseIf(problem: string | null) {
@@ -112,12 +104,8 @@ async function draft($: EngineInterface, { repo, session }: Place, { slug, issue
 
   if (newest !== null && newest.slug !== slug) await makeRoom($, repo, newest)
 
-  let isNewest = true
-
-  await changeItem($, repo, itemId(plan), (now, items) => {
+  await changeItem($, repo, itemId(plan), now => {
     if (now !== null && now.session !== session) throw new WorkRefusal(`The plan ${slug} belongs to another session; pick another slug.`)
-
-    isNewest = isNewestOf(items, session, itemId(plan), now)
 
     return now?.kind === 'plan' ? { ...now, issues: issues.length > 0 ? issues : now.issues } : plan
   })
@@ -127,7 +115,7 @@ async function draft($: EngineInterface, { repo, session }: Place, { slug, issue
     (error: unknown) => ` (.tasks/ could not be kept out of git: ${safeLine(messageOf(error))})`,
   )
 
-  return { reply: `Registered ${slug}. Write the draft to ${path}${isHidden}, then call work with action ready.`, id: itemId(plan), isNewest }
+  return { reply: `Registered ${slug}. Write the draft to ${path}${isHidden}, then call work with action ready.`, id: itemId(plan) }
 }
 
 /** The ref a new branch starts from: a branch of the same plan as it stands here, else the base as origin has it, else the local base. Whole refs, since git may read a short name as a tag or as another remote's branch. */
@@ -326,29 +314,27 @@ async function start($: EngineInterface, place: Place, { goal, branch, base: nam
   const worktree = await worktreeFor($, repo, branch, await startOf($, repo, base, []))
   const act: ActItem = { kind: 'act', session, goal, issues, base, branch: { name: branch, tasks: [], worktree, pull: null }, handedOffAt: null }
   let isAgain = false
-  let isNewest = true
 
   await changeItem($, repo, itemId(act), (held, items) => {
     refuseIf(claimProblem(items, branch, session, null))
     isAgain = held !== null
-    isNewest = isNewestOf(items, session, itemId(act), held)
 
     return act
   })
 
   if (isAgain) await dropConsents($, repo, itemId(act))
 
-  return { reply: `${checkedOut(branch, worktree)}, for: ${goal}. Work there and stay in ${repo}.`, id: itemId(act), isNewest }
+  return { reply: `${checkedOut(branch, worktree)}, for: ${goal}. Work there and stay in ${repo}.`, id: itemId(act) }
 }
 
-/** Shows the work a call registered: the scope goes back to auto when that is the work this session registered last, which `auto` shows, else to that item. The call stands when the scope cannot be kept, and the person is told. */
-async function replyShowing($: EngineInterface, repo: string, { reply, id, isNewest }: Registered): Promise<string> {
-  await orTell($, 'The scope could not be kept', isNewest ? showOwnWork($) : attach($, { kind: 'item', repo, id }))
+/** Shows the work a call registered, and answers what the call says. */
+async function replyShowing($: EngineInterface, repo: string, { reply, id }: Registered): Promise<string> {
+  await showWork($, repo, id)
 
   return reply
 }
 
-/** Takes over the item a call names; a plan only when this session has room for it, as for one of its own. A taken item is the last of this session's, so the scope goes back to auto. */
+/** Takes over the item a call names; a plan only when this session has room for it, as for one of its own. A taken item is shown as any other registered work is. */
 async function takeOverNamed($: EngineInterface, place: Place, named: Named): Promise<string> {
   const item = await itemNamed($, place, named)
   const newest = item.kind === 'plan' ? await planOf($, place.repo, place.session) : null
@@ -356,7 +342,7 @@ async function takeOverNamed($: EngineInterface, place: Place, named: Named): Pr
     if (newest !== null) await makeRoom($, place.repo, newest)
   })
 
-  if (isTaken) await orTell($, 'The scope could not be kept', showOwnWork($))
+  if (isTaken) await showWork($, place.repo, itemId(item))
 
   return reply
 }
