@@ -105,3 +105,14 @@ test('after the ring moves onto an item, its key is the focus read back', async 
 
   expect(await readFocus($, [keyOf('Q1'), keyOf('Q2')])).toBe(keyOf('Q2'))
 })
+
+for (const tab of ['work', 'tasks', 'review']) {
+  test(`the ring moving onto an element of an item is ignored while the ${tab} tab is drawn in the dock`, async () => {
+    const { focused, moveTo, handed } = focusSession(['Q1', 'Q2'], { tab })
+
+    await moveTo(`answer-${idOf('Q2')}`)
+
+    expect(focused()).toEqual([])
+    expect(handed).toHaveLength(1)
+  })
+}
