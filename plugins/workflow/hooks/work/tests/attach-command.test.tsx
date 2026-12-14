@@ -173,6 +173,11 @@ boardTest('none detaches and is not a name of work', () => {
   setBoard([planIn('none', '/w/app-none')])
 
   expect(attaching('none')).toEqual({ scope: { kind: 'none' }, text: 'No work is attached now.' })
+
+  const [listedName] = listedNames(attaching('x').text)
+
+  expect(listedName).toBe('plan:none')
+  expect(attaching(listedName ?? '').scope).toEqual({ kind: 'item', repo: REPO_A, id: 'plan:none' })
 })
 
 boardTest('the title names a plan or a branch, says when another session built it, and says when nothing is attached', () => {

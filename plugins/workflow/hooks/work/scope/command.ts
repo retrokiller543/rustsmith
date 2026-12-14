@@ -63,7 +63,7 @@ function listedName(entry: BoardItem, isSeveral: boolean): string {
   const [nearest = entry.repo] = folders
   const forms = [isSeveral ? `${nearest}:${work}` : work, id, ...folders.flatMap(folder => [`${folder}:${work}`, `${folder}:${id}`])]
 
-  return forms.find(form => matching(form).length === 1 && matching(form)[0] === entry) ?? `${folders.at(-1) ?? entry.repo}:${id}`
+  return forms.find(form => form !== DETACH && matching(form).length === 1 && matching(form)[0] === entry) ?? `${folders.at(-1) ?? entry.repo}:${id}`
 }
 
 /** The names that can be attached, one for each item, so that each picks exactly that one. */
