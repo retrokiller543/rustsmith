@@ -169,7 +169,7 @@ again, on every tab.
 
 ## Tasks
 
-- [ ] **T1 — One pane with tabs inside, and full views that open and go back** — tier: senior
+- [x] **T1 — One pane with tabs inside, and full views that open and go back** — tier: senior
   (cross-cutting: every tab, the focus ring and the engine's pane rules meet here); files: those of
   T1 above.
   Replace the six pane ids by one. Register one `ui.render` hook for it in `pane.ts`, which draws the
@@ -218,3 +218,8 @@ again, on every tab.
 - [ ] **Review** — `workflow:review` passes on the whole change
 
 ## Deviations
+
+- **T1 also keeps all the text typed in an answer visible** (asked by the person, 2026-12-14). Measured in
+  a real terminal: in the Reader and in the boxed pane of a narrow terminal the field stays one row tall
+  and cuts the text; docked at the side it grows to a third of the pane only. The field gets a width and
+  a height that follows the text. Extra file: `view/inbox-card.tsx`, in a commit of its own.
