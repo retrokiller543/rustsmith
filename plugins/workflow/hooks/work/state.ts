@@ -101,8 +101,10 @@ export type Board = {
   readyPlans: Map<string, ReadyPlan[]>
   /** The questions of this session about giving up or taking over work that wait on the person, by their repository's `repo` path. */
   consents: Map<string, Consent[]>
-  /** The work items of every repository found, as the last refresh read them. */
+  /** The work items of every repository found, as the last refresh that could read them did. */
   items: BoardItem[]
+  /** The repositories found whose work items were read at least once, by their `repo` path. Of any other nobody knows which session holds what. */
+  itemsRead: Set<string>
 }
 
 export const board: Board = {
@@ -115,6 +117,7 @@ export const board: Board = {
   readyPlans: new Map(),
   consents: new Map(),
   items: [],
+  itemsRead: new Set(),
 }
 
 export function repaint($: EngineInterface) {

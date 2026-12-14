@@ -8,9 +8,9 @@ import { isOpenGate, sameFinding, where } from '../gate/model'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
-import { entryOf, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
+import { entryOf, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
 import type { Checkout } from '../state'
-import { board } from '../state'
+import { board, checkoutAt } from '../state'
 import type { Place } from '../view/card'
 import { doneKey, type PendingItem, pendingKey } from '../watch/model'
 import { isAskedHere } from './asked'
@@ -67,15 +67,15 @@ export type InboxItem = {
   consents?: Consent
   /** The registered work this item belongs to; null when it belongs to none. */
   work: WorkRef | null
-  /** Whether the work is another session's and so is the item, so that this session cannot answer an item whose answer goes to the lead that builds it. A question this session asked itself is never held. */
-  isHeld?: true
+  /** Why this session cannot answer the item; absent when it can. */
+  held?: Held
 }
 
-/** An item as its kind builds it, before its work is told. */
-type Built = Omit<InboxItem, 'work' | 'isHeld'>
+/** Why an item whose answer goes to the lead that builds the work is not answered here: its work is `elsewhere`, in another session, or it is `unknown` whose it is, since the work items of its repository were never read. */
+export type Held = 'elsewhere' | 'unknown'
 
-/** The kinds of items whose answer is a message to the lead of the session that holds the work: questions, findings and gate rows. A plan's approval and a question about giving up work are kept in the shared store, a pending reply or fix is of this session's own watch and goes to this session's lead, and a notice asks nothing. */
-const TO_LEAD: readonly InboxKind[] = ['question', 'manual', 'decision', 'plan', 'blocked']
+/** An item as its kind builds it, before its work is told. */
+type Built = Omit<InboxItem, 'work' | 'held'>
 
 const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'consent', 'approval', 'decision', 'manual', 'plan', 'blocked', 'handoff', 'done']
 const answered = new Set<string>()
@@ -188,13 +188,20 @@ function blockedItems(checkout: Checkout, branch: string): Built[] {
   ]
 }
 
+/** Who holds an item of a checkout of `repo` that belongs to `work`, when that is not this session. It is asked only of what is answered with a message to the lead of the session that holds the work: questions, findings and gate rows. A plan's approval and a question about giving up work are kept in the shared store, a pending reply or fix is of this session's own watch and goes to this session's lead, and a notice asks nothing. */
+function holding(repo: string | null, work: WorkRef | null): Pick<InboxItem, 'held'> {
+  if ([repo, work?.repo].some(one => one != null && isUnread(one))) return { held: 'unknown' }
+
+  return entryOf(work)?.isMine === false ? { held: 'elsewhere' } : {}
+}
+
 /** The items of a checkout, each belonging to the work that holds the checkout. */
 function checkoutItems(checkout: Checkout): InboxItem[] {
   const branch = checkout.branch ?? '(detached HEAD)'
   const work = ownerOfCheckout(checkout.path)
   const built = [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...blockedItems(checkout, branch)]
 
-  return built.map(item => ({ ...item, work }))
+  return built.map(item => ({ ...item, work, ...holding(checkout.repo, work) }))
 }
 
 /** How the message to the lead names a pending entry: by its id too when it has one, and by its place among `items` when another one would still be named the same. */
@@ -291,17 +298,10 @@ function handoffItems(): InboxItem[] {
   }))
 }
 
-/** The item as it belongs to the registered work it names, none when that is no longer registered, and whether it is held: another session holds that work, and the item is none that this session asked itself, as the keys in `own` are. */
-function ownedItem(item: InboxItem, own: ReadonlySet<string>): InboxItem {
-  const entry = entryOf(item.work)
-  const isHeld = entry?.isMine === false && TO_LEAD.includes(item.kind) && !own.has(item.key)
-
-  return { ...item, work: entry === null ? null : item.work, ...(isHeld ? { isHeld: true as const } : {}) }
-}
-
-/** Everything that waits on the person, agents' questions first, each item with the work it belongs to. This is every item of every work, since the gate's dialog looks its rows up here; what a view shows, counts, notifies or sends is `scopedInbox`'s. */
-export function collectInbox(book: QuestionBook): InboxItem[] {
-  const asked = book.open.map(question => {
+/** The open questions, each belonging to the work that holds its worktree, or else to the one it was asked for. One that this session asked itself is never held, since its answer goes to the lead here. */
+function questionItems({ open }: QuestionBook): InboxItem[] {
+  return open.map(question => {
+    const checkout = question.worktree === null ? null : checkoutAt(question.worktree)
     const branch = branchOf(question.worktree)
     const work = (question.worktree === null ? null : ownerOfCheckout(question.worktree)) ?? question.work ?? null
 
@@ -312,16 +312,19 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
       work,
       ...questionCard(question, branch),
       ...(question.answer === 'multi' ? { isMulti: true } : {}),
+      ...(isAskedHere(question) ? {} : holding(checkout?.repo ?? null, work)),
       prompt: `${question.id} ("${question.text}")`,
       question: { id: question.id, worktree: question.worktree },
       settles: null,
     }
   })
-  const items = [...asked, ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
+}
 
-  const own = new Set(book.open.filter(isAskedHere).map(questionKey))
+/** Everything that waits on the person, agents' questions first, each item with the work it belongs to, which is none when that is not registered. This is every item of every work, since the gate's dialog looks its rows up here; what a view shows, counts, notifies or sends is `scopedInbox`'s. */
+export function collectInbox(book: QuestionBook): InboxItem[] {
+  const items = [...questionItems(book), ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
 
-  return items.map(item => ownedItem(item, own)).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+  return items.map(item => ({ ...item, work: entryOf(item.work) === null ? null : item.work })).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }
 
 /** How many manual review lines of a worktree still wait on the person. */

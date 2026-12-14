@@ -16,9 +16,9 @@ const YOLO_RULES = [
 /** What YOLO never decides: approvals, which post to the forge in the person's name, approve a plan, or give up or take over work, and notices, which ask nothing. */
 const NOT_YOLOABLE: readonly InboxKind[] = ['approval', 'ready', 'consent', 'blocked', 'handoff', 'done']
 
-/** Whether YOLO may decide an item: not one that another session holds, which is answered there. */
+/** Whether YOLO may decide an item: not one that is held, which this session does not answer. */
 export function isYoloable(item: InboxItem): boolean {
-  return !NOT_YOLOABLE.includes(item.kind) && item.isHeld !== true
+  return !NOT_YOLOABLE.includes(item.kind) && item.held === undefined
 }
 
 function pastAnswers(items: readonly InboxItem[]): string {

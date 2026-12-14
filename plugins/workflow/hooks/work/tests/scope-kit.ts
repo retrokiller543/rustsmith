@@ -18,7 +18,7 @@ export function boardTest(name: string, body: () => void | Promise<void>) {
     try {
       await body()
     } finally {
-      Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map() })
+      Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set() })
     }
   })
 }
@@ -43,9 +43,9 @@ export function refTo(entry: BoardItem): WorkRef {
   return refOf(entry)
 }
 
-/** Puts these items and checkouts on the board. */
+/** Puts these items and checkouts on the board, as a refresh that read the work items of their repositories does. */
 export function setBoard(items: BoardItem[], checkouts: Checkout[] = []) {
-  Object.assign(board, { items, checkouts })
+  Object.assign(board, { items, checkouts, itemsRead: new Set(checkouts.map(checkout => checkout.repo)) })
 }
 
 /** Makes the session's kept scope this one, as if the person had attached it before. */

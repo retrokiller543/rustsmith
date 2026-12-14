@@ -64,7 +64,7 @@ export function shownItems(items: readonly InboxItem[], drafts: readonly Draft[]
   const ids = elementIds(items)
   const cards = cardKeys(items)
 
-  return items.map((item, index) => ({ item, id: ids[index] ?? slug(item.key), card: cards[index] ?? item.key, draft: item.isHeld === true ? undefined : drafts.find(draft => draft.key === item.key) }))
+  return items.map((item, index) => ({ item, id: ids[index] ?? slug(item.key), card: cards[index] ?? item.key, draft: item.held !== undefined ? undefined : drafts.find(draft => draft.key === item.key) }))
 }
 
 /** The item whose card is open. */
@@ -96,7 +96,7 @@ export function sendBar(elements: Elements, shown: readonly Shown[], actions: In
 /** The keys that work while the pane has the keyboard, and after them the `more` of the pane. The letters that have no button of their own are buttons here, since a key only presses a button. */
 export function hintLine(elements: Elements, open: InboxItem, actions: InboxActions, more: readonly RenderElement[]) {
   const { Text, Button } = elements
-  const hasDigits = open.options.length > 0 && open.approves === undefined && open.isHeld !== true
+  const hasDigits = open.options.length > 0 && open.approves === undefined && open.held === undefined
 
   return hintRow(elements, [
     <Button key="hint-next" plain dimColor hotkey="j" label="next" onPress={() => actions.move(1)} />,

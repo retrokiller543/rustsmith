@@ -44,8 +44,11 @@ export async function heldKey({ number, id, kind, summary, draft, files }: { num
   return `a:${number}:${kind}:${summary}:${await sha256(JSON.stringify([number, id, kind, summary, draft, files]))}`
 }
 
-/** How `everyKind` is set up: the session that holds `OWNER`, whether a second work of this session with a consent and a notice of its own is registered too, and the scope of the session. */
-export type EveryKindSetup = { holder?: string; isSecond?: boolean; scope?: Scope }
+/** A registry of work as a newer version of the plugin may store it, which this one refuses to read. */
+export const UNREADABLE_ITEMS = { version: 2, items: [] }
+
+/** How `everyKind` is set up: the session that holds `OWNER`, whether a second work of this session with a consent and a notice of its own is registered too, the scope of the session, and whether the registry of work is one this version cannot read. */
+export type EveryKindSetup = { holder?: string; isSecond?: boolean; scope?: Scope; isUnreadable?: boolean }
 
 /** The scopes of the two works that `everyKind` registers when it is given a second one. */
 export const OWNER_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${SLUG}` }
@@ -53,7 +56,7 @@ export const SECOND_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${OLD}`
 export const SECOND_HANDOFF_KEY = `h:plan:${OLD}:then`
 
 /** A host on which one item of every kind waits: a question asked in the session is added by `everyKind`. */
-async function everyKindHost({ holder = 's1', isSecond = false }: EveryKindSetup): Promise<Host> {
+async function everyKindHost({ holder = 's1', isSecond = false, isUnreadable = false }: EveryKindSetup): Promise<Host> {
   const open = gateText(TREE_ROWS)
   const blocked = gateText(REPO_ROWS, 'blocked')
   const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
@@ -75,7 +78,7 @@ async function everyKindHost({ holder = 's1', isSecond = false }: EveryKindSetup
     store: {
       [gateDigestsKey(ROOT)]: { version: 1, gates },
       [consentsKey(ROOT)]: { version: 1, consents: isSecond ? [consent, second] : [consent] },
-      [itemsKey(ROOT)]: { version: 1, items },
+      [itemsKey(ROOT)]: isUnreadable ? UNREADABLE_ITEMS : { version: 1, items },
       [reviewsKey(ROOT)]: { version: 1, reviews: [{ slug: SLUG, digest: await sha256(PLAN), text: PLAN, stacks: planItem().stacks, answer: null, isWithdrawn: false }] },
     },
   }

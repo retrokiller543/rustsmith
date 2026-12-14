@@ -165,18 +165,20 @@ async function noticeStored($: EngineInterface, repos: readonly string[]) {
   }
 }
 
-/** Reads each repository's work items onto the board, and tells the person once per distinct message about a registry that could not be read; the others are shown without it. */
+/** Reads each repository's work items onto the board, and tells the person once per distinct message about a registry that could not be read. Its items stay as they were last read; while they never were, the repository is left out of `itemsRead`, so that its work is not taken for nobody's. */
 async function noticeItems($: EngineInterface, repos: readonly string[]) {
-  const read = repos.map(async (repo): Promise<{ items: BoardItem[]; failure: string | null }> => {
+  const read = repos.map(async (repo): Promise<{ repo: string; items: BoardItem[] | null; failure: string | null }> => {
     try {
-      return { items: await readItems($, repo), failure: null }
+      return { repo, items: await readItems($, repo), failure: null }
     } catch (error) {
-      return { items: [], failure: `Work items could not be loaded: ${repo}: ${messageOf(error)}` }
+      return { repo, items: null, failure: `Work items could not be loaded: ${repo}: ${messageOf(error)}` }
     }
   })
   const loaded = await Promise.all(read)
+  const { items: lastItems, itemsRead: lastRead } = board
 
-  board.items = loaded.flatMap(({ items }) => items)
+  board.items = loaded.flatMap(({ repo, items }) => items ?? lastItems.filter(entry => entry.repo === repo))
+  board.itemsRead = new Set(loaded.filter(({ repo, items }) => items !== null || lastRead.has(repo)).map(({ repo }) => repo))
 
   for (const { failure } of loaded) {
     if (failure !== null) noticeQuestionsFailure($, failure)

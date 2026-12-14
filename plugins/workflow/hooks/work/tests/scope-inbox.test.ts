@@ -22,9 +22,9 @@ const CONSENT: Consent = { repo: REPO_A, kind: 'take-over', id: 'plan:theirs', a
 const PENDING: PendingItem = { number: 7, id: null, kind: 'reply', summary: 'yes', draft: null, files: [], digest: 'x' }
 const PULL = { number: 7, branch: 'feat/theirs' } as PullView
 
-/** The work each item of the inbox belongs to, by kind. */
+/** The work each item of the inbox belongs to and why it is held, by kind. */
 function owners(book: QuestionBook = { next: 1, open: [] }) {
-  return Object.fromEntries(collectInbox(book).map(item => [item.kind, { work: item.work, isHeld: item.isHeld === true }]))
+  return Object.fromEntries(collectInbox(book).map(item => [item.kind, { work: item.work, held: item.held }]))
 }
 
 boardTest('a ready draft, a consent and a handed over notice belong to the work they name', () => {
@@ -33,22 +33,22 @@ boardTest('a ready draft, a consent and a handed over notice belong to the work 
   board.consents.set(REPO_A, [CONSENT])
 
   expect(owners()).toEqual({
-    ready: { work: refTo(MINE), isHeld: false },
-    consent: { work: refTo(THEIRS), isHeld: false },
-    handoff: { work: refTo(MINE), isHeld: false },
+    ready: { work: refTo(MINE), held: undefined },
+    consent: { work: refTo(THEIRS), held: undefined },
+    handoff: { work: refTo(MINE), held: undefined },
   })
 })
 
 boardTest('a question belongs to the work that holds its worktree, and is held when another session holds it', () => {
   setBoard([MINE, THEIRS], CHECKOUTS)
 
-  expect(owners(BOOK)).toEqual({ question: { work: refTo(THEIRS), isHeld: true } })
+  expect(owners(BOOK)).toEqual({ question: { work: refTo(THEIRS), held: 'elsewhere' } })
 })
 
 boardTest('a question without a worktree of any work belongs to the work its Work line names', () => {
   setBoard([MINE, THEIRS], CHECKOUTS)
 
-  expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({ question: { work: refTo(MINE), isHeld: false } })
+  expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({ question: { work: refTo(MINE), held: undefined } })
 })
 
 boardTest('a question of work that is no longer registered belongs to none, and a pending reply belongs to the work of its pull request\'s branch without being held', () => {
@@ -56,8 +56,8 @@ boardTest('a question of work that is no longer registered belongs to none, and 
   board.watch = { pulls: [PULL], pending: 1, items: [PENDING], done: [], problems: [] }
 
   expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({
-    question: { work: null, isHeld: false },
-    approval: { work: refTo(THEIRS), isHeld: false },
+    question: { work: null, held: undefined },
+    approval: { work: refTo(THEIRS), held: undefined },
   })
 })
 

@@ -92,12 +92,12 @@ export async function discardDrafts($: EngineInterface, items: readonly Pick<Inb
 /** The person's answer to an item: the whole text as sent, and the option picked and the note it was made from, when the tab took them. */
 type Answered = { item: InboxItem; answer: string; note?: string; choice?: string | null }
 
-/** The drafts that still answer an item on the tab, in the tab's order. An item that another session holds is answered there, so its draft is never taken. */
+/** The drafts that still answer an item on the tab, in the tab's order. An item that is held is not answered here, so its draft is never taken. */
 export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[]): (Answered & { note: string })[] {
   return items.flatMap(item => {
     const draft = current.find(one => one.key === item.key)
 
-    return draft === undefined || item.isHeld === true ? [] : [{ item, answer: draftText(draft), note: draft.note, choice: draft.choice }]
+    return draft === undefined || item.held !== undefined ? [] : [{ item, answer: draftText(draft), note: draft.note, choice: draft.choice }]
   })
 }
 

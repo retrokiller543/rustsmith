@@ -1,13 +1,17 @@
 import { expect, test } from 'claude-code/testing'
 
+import { itemsKey } from '../items/registry'
 import { HELD_LINE } from '../view/inbox-card'
-import { CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds } from './inbox-cards-kit'
-import { ask, hotkeys, openItem, shownText, titles } from './inbox-kit'
+import { ROOT } from './fixtures'
+import { CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds, UNREADABLE_ITEMS } from './inbox-cards-kit'
+import { ask, hotkeys, listed, openInbox, openItem, shownText, titles } from './inbox-kit'
 import { unreadableScope } from './scope-kit'
 import { bandRow } from './session-kit'
 
 const OWNER_TITLES = ['Approve this plan: CSV export', 'Give up old', '#12 reply: rename it', 'F1 handle leaks', 'GENERAL-18 src/tz.rs:7 decide whether the retry path needs a test', 'Q1 Name the flag?', 'Load on create?', 'Gate blocked on main', 'Ready for your review: 2026-12-12-export', '#12 fix: typo fixed']
 const SECOND_TITLES = ['Give up second', 'Ready for your review: 2026-12-01-old']
+/** The items of `everyKind` that another session may have to answer. */
+const TO_LEAD = ['F1 handle leaks', 'GENERAL-18 src/tz.rs:7 decide whether the retry path needs a test', 'Load on create?', 'Gate blocked on main']
 const ANSWERS = 'My answers from the Needs you tab:'
 const DRAFTS = [
   { key: CONSENT_KEY, choice: 'Approve', note: '' },
@@ -123,7 +127,7 @@ for (const { what, key } of [
     const { trace, ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
 
     await openItem(ui, key)
-    expect(await shownText(ui)).toContain(HELD_LINE)
+    expect(await shownText(ui)).toContain(HELD_LINE.elsewhere)
     expect(await shownText(ui)).not.toContain('a note')
     expect(await hotkeys(ui)).toEqual(['0: Send 1'])
     expect(await ui.findAll({ type: 'Input' })).toEqual([])
@@ -136,12 +140,67 @@ for (const { what, key } of [
   })
 }
 
+test('a registry that can no longer be read leaves the items with the work they were last read with', async ($, on) => {
+  const { trace, ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+
+  await ui.unmount()
+  trace.store.set(itemsKey(ROOT), UNREADABLE_ITEMS)
+
+  const again = await openInbox($)
+
+  expect(trace.toasts).toEqual(expect.arrayContaining([expect.stringMatching(/^Work items could not be loaded: /)]))
+  expect(await titles(again)).toEqual(expect.arrayContaining(TO_LEAD))
+  await openItem(again, GATE_ROW_KEY)
+  expect(await shownText(again)).toContain(HELD_LINE.elsewhere)
+  await again.unmount()
+})
+
+test('while the registry was never read, what goes to the lead of the work is not answered here, and what this session asked is', async ($, on) => {
+  const { trace, ui } = await everyKind($, on, {}, { isUnreadable: true })
+
+  const toLead = (await listed(ui)).filter(({ title }) => TO_LEAD.includes(title))
+
+  expect(toLead).toHaveLength(TO_LEAD.length)
+
+  for (const { id } of toLead) {
+    await ui.press({ key: `open-${id}` })
+    expect(await shownText(ui)).toContain(HELD_LINE.unknown)
+    expect(await ui.findAll({ type: 'Input' })).toEqual([])
+  }
+
+  await openItem(ui, QUESTION_KEY)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.unknown)
+  expect(await hotkeys(ui)).toContain('1: 1 --tz')
+  await ui.press({ key: 'yolo' })
+  expect(trace.prompts).toHaveLength(1)
+  expect(trace.prompts[0]).toContain('Name the flag?')
+  expect(trace.prompts[0]).not.toContain('F1')
+  expect(trace.prompts[0]).not.toContain('GENERAL-18')
+  expect(trace.prompts[0]).not.toContain('Load on create?')
+  expect(trace.toasts.filter(toast => toast.startsWith('Work items could not be loaded: '))).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('the items are answered here again once the registry was read', async ($, on) => {
+  const { trace, ui } = await everyKind($, on, {}, { isUnreadable: true, scope: { kind: 'none' } })
+
+  await ui.unmount()
+  trace.store.delete(itemsKey(ROOT))
+
+  const again = await openInbox($)
+
+  await openItem(again, GATE_ROW_KEY)
+  expect(await shownText(again)).not.toContain(HELD_LINE.unknown)
+  expect(await again.findAll({ type: 'Input' })).toHaveLength(1)
+  await again.unmount()
+})
+
 test('the plan question and the consent of work that another session holds keep their answers', async ($, on) => {
   const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
 
   await openItem(ui, CONSENT_KEY)
   expect(await shownText(ui)).toContain(CONSENT_DETAIL)
-  expect(await shownText(ui)).not.toContain(HELD_LINE)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
   await ui.unmount()
 })
 
@@ -179,7 +238,7 @@ test('a question this session asked itself is answered here, also when another s
   const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
 
   await openItem(ui, QUESTION_KEY)
-  expect(await shownText(ui)).not.toContain(HELD_LINE)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
   expect(await hotkeys(ui)).toContain('1: 1 --tz')
   expect(await shownText(ui)).toContain(': choose')
   await ui.unmount()
@@ -191,7 +250,7 @@ test('a question whose asker is unknown counts as another session\'s when the wo
   const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
 
   await openItem(ui, QUESTION_KEY)
-  expect(await shownText(ui)).toContain(HELD_LINE)
+  expect(await shownText(ui)).toContain(HELD_LINE.elsewhere)
   expect(await hotkeys(ui)).not.toContain('1: 1 --tz')
   expect(await shownText(ui)).not.toContain(': choose')
   await ui.unmount()
@@ -202,7 +261,7 @@ test('a pending reply of the watch is answerable also when another session holds
   const reply = await heldKey(HELD)
 
   await openItem(ui, reply)
-  expect(await shownText(ui)).not.toContain(HELD_LINE)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
   expect(await hotkeys(ui)).toEqual(['1: 1 Approve', '2: 2 Skip', '0: Send'])
   await ui.unmount()
 })

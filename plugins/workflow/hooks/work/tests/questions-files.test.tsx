@@ -1,8 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
+import { itemsKey } from '../items/registry'
 import { slug } from '../view/inbox'
 import { fakeHost, ROOT, TREE } from './fixtures'
+import { UNREADABLE_ITEMS } from './inbox-cards-kit'
 import { SLUG } from './items-kit'
 import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, shownText, titles } from './inbox-kit'
@@ -218,6 +220,17 @@ test('a question asked while this session has unmerged work is written with that
   await ask($, 'Which database?')
 
   expect(files.get(ELSEWHERE)).toContain(`- **Q1** (asked 1970-01-01): Which database?\n${PLAN_WORK}\n`)
+})
+
+test('a question asked while the registry cannot be read any more is written with the work this session had', async ($, on) => {
+  const { files, store } = await start($, on, registeredPlan())
+
+  await openInbox($).then(ui => ui.unmount())
+  store.set(itemsKey(ROOT), UNREADABLE_ITEMS)
+  await openInbox($).then(ui => ui.unmount())
+  await ask($, 'Which database?')
+
+  expect(files.get(ELSEWHERE)).toContain(PLAN_WORK)
 })
 
 test('a question is written with the attached work when this session has none of its own', async ($, on) => {

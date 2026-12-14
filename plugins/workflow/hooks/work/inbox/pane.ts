@@ -39,7 +39,7 @@ async function send($: EngineInterface, isYolo: boolean) {
 async function discardShown($: EngineInterface) {
   const items = await scopedInbox($, await readQuestions($))
 
-  await discardDrafts($, items.filter(item => item.isHeld !== true))
+  await discardDrafts($, items.filter(item => item.held === undefined))
 }
 
 /** Sends as `send` does and shows what is left, which a failed send changes too. */
@@ -107,7 +107,7 @@ function waitingFirst(shown: readonly Shown[]): string[] {
 /** What the controls of a view that draws Needs you do. Each tells the person itself when it fails, and only a press that opens the pane is waited for. In the Reader an item is opened to be read, so the ring stays on its title, and another text of it is read from its start. */
 export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonly Shown[], opened: Shown | undefined): ReaderActions {
   const onItem = (one: Shown, change: () => Promise<void>) => void changeItem($, one, change)
-  const onAnswer = (one: Shown, change: () => Promise<void>) => (one.item.isHeld === true ? undefined : onItem(one, change))
+  const onAnswer = (one: Shown, change: () => Promise<void>) => (one.item.held !== undefined ? undefined : onItem(one, change))
   const onText = (one: Shown, change: () => Promise<void>) => onItem(one, () => change().then(() => toStart($, view)))
 
   return {
@@ -121,7 +121,7 @@ export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonl
       if (opened !== undefined) void openAt($, view, opened, `answer-${opened.id}`)
     },
     choose: (one, option) => onAnswer(one, () => (one.item.isMulti === true ? toggleDraft($, one.item.key, option) : chooseDraft($, one.item.key, option))),
-    type: (one, text, room) => (one.item.isHeld === true ? undefined : noteTyped($, one.card, text, room)),
+    type: (one, text, room) => (one.item.held !== undefined ? undefined : noteTyped($, one.card, text, room)),
     note: (one, text) => {
       forgetTyped($, one.card)
       onAnswer(one, () => noteDraft($, one.item.key, text))

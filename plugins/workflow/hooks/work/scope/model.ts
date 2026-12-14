@@ -51,6 +51,11 @@ export function ownerOfBranch(name: string): WorkRef | null {
   return first !== undefined && rest.every(other => isSameWork(first, other)) ? first : null
 }
 
+/** Whether nobody knows which work of a repository on the board is whose, since its work items were never read. */
+export function isUnread(repo: string): boolean {
+  return !board.itemsRead.has(repo) && board.checkouts.some(checkout => checkout.repo === repo)
+}
+
 /** Whether the work was registered by this session. */
 export function isOwnWork(work: WorkRef | null): boolean {
   return entryOf(work)?.isMine === true
