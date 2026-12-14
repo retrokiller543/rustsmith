@@ -38,6 +38,12 @@ export type ViewKey = 'f' | 'w'
 const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
 const tab = atom({ plugin: 'workflow', key: 'tab' } as const, DEFAULT_TAB)
 
+/** The key of the place of the sidebar from before the one pane: the docked pane that a full view went back to. Only `takeOverOldPlace` reads it. */
+const SEAT_FROM = { plugin: 'workflow', key: 'seatFrom' } as const
+
+/** The tab each docked pane of before the one pane stood for. */
+const TAB_OF_OLD_PANE: Readonly<Record<string, Tab>> = { 'workflow-inbox': 'inbox', 'workflow-work': 'work', 'workflow-review': 'review', 'workflow-tasks': 'tasks' }
+
 let drawnAt: Placement = 'inline'
 
 /** Whether the pane was drawn at the full seat since its seat was last opened, which tells a full view that the engine ended from one that the classic layout draws inline. */
@@ -56,6 +62,21 @@ export function tabNamed(name: unknown): Tab | undefined {
 /** The seat and the tab the person was last in. */
 export async function readPlace($: EngineInterface): Promise<Place> {
   return { seat: seatOf(await read($, seat)), tab: tabNamed(await read($, tab)) ?? DEFAULT_TAB }
+}
+
+/** Takes over, once, the place a version from before the one pane kept: the tab of the docked pane that a full view went back to, when the person was in a full view and no tab was stored yet, which a later tab always wins over. The old value is retired either way, so that it never overrides a tab stored later. */
+export async function takeOverOldPlace($: EngineInterface) {
+  const { value: old } = await $.state.get(SEAT_FROM)
+
+  if (typeof old !== 'string') return
+
+  const { value: stored } = await $.state.get({ plugin: 'workflow', key: 'tab' })
+  const { value: held } = await $.state.get({ plugin: 'workflow', key: 'seat' })
+  const taken = Object.hasOwn(TAB_OF_OLD_PANE, old) ? TAB_OF_OLD_PANE[old] : undefined
+
+  if (stored === undefined && seatOf(held) !== 'dock' && taken !== undefined) await update($, tab, () => taken)
+
+  await $.state.set(SEAT_FROM, null)
 }
 
 /** Keeps the seat and the tab the person is in. */

@@ -1,7 +1,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { registerConfigHooks, registerConfigTool, startSetup, wakeSetup } from './config/register'
-import { messageOf, TOO_LONG } from './errors'
+import { messageOf, orTell, TOO_LONG } from './errors'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
@@ -13,7 +13,7 @@ import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
 import { registerPane } from './pane'
 import { syncCounts } from './pane-titles'
-import { TABS } from './panes'
+import { takeOverOldPlace, TABS } from './panes'
 import { closeOldPanes, COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
@@ -72,6 +72,8 @@ export const register: Register = on => {
     const result = await next(e)
 
     rememberStart(e.cwd)
+    await orTell($, 'The place of an earlier version could not be taken over', takeOverOldPlace($))
+    await closeOldPanes($)
     await $.command.register({
       name: COMMAND,
       description: 'Open the work sidebar: what needs you, worktrees and pull requests, reviews and gates, and plan tasks',
