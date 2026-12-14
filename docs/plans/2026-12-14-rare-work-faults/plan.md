@@ -201,3 +201,20 @@ None
 - [ ] **Review** — `workflow:review` passes on the whole change
 
 ## Deviations
+
+The first review of this branch changed some of what the tasks above describe.
+
+`readDrawn` takes the placement of the pane before it waits for the state, since Escape closed the pane
+in a live look: the engine redraws the pane inline while the close is still waiting.
+
+After a `work` call that registers or takes over work, the scope goes back to `auto` only when `auto`
+shows that work over all repositories, judged on a board read anew after the call; otherwise, and when
+that read fails, the work itself is attached.
+
+A watched pull request's checkout gives the repository, and the branch of the pull request picks the
+work in it that holds that branch; the branch alone is used only when no checkout of the board is named.
+
+A repository whose path ends another's, as `/app` and `/srv/app`, is named by its absolute path
+(`/app:csv`) when its shorter forms tell it from no other.
+
+The tidying that the review of this branch found waits for the second branch of the plan.
