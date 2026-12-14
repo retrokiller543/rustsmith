@@ -43,9 +43,9 @@ export function ownerOfCheckout(path: string): WorkRef | null {
   return holder === undefined ? null : refOf(holder)
 }
 
-/** The work that holds the branch `name`; null for a branch no work holds, and for one that the works of two repositories hold, since the name cannot tell them apart. */
-export function ownerOfBranch(name: string): WorkRef | null {
-  const holders = board.items.filter(entry => branchesIn(entry.item).some(branch => branch.name === name)).map(refOf)
+/** The work that holds the branch `name`, among the works of one repository when `repo` is given; null for a branch no work holds, and for one that the works of two repositories hold, since the name cannot tell them apart. */
+export function ownerOfBranch(name: string, repo: string | null = null): WorkRef | null {
+  const holders = board.items.filter(entry => (repo === null || entry.repo === repo) && branchesIn(entry.item).some(branch => branch.name === name)).map(refOf)
   const [first, ...rest] = holders
 
   return first !== undefined && rest.every(other => isSameWork(first, other)) ? first : null

@@ -276,3 +276,19 @@ test('a question is still asked when the scope cannot be read, and the person is
   expect(files.get(ELSEWHERE)).not.toContain('Work:')
   expect(toasts).toEqual([expect.stringMatching(/^The scope could not be read: .*the store is gone/), expect.stringContaining('Which database?')])
 })
+
+test('a question whose session state cannot be written is asked once, answers as any saved one, and a toast names the reason', async ($, on) => {
+  const trace = fakeHost(on, HOST)
+
+  on('state.set', { plugin: 'workflow', key: 'asked' } as object, () => ({ deny: 'asked is locked' }))
+  await startSession($)
+  await openInbox($).then(ui => ui.unmount())
+
+  const asked = await ask($, 'Which database?', { worktree: TREE })
+  const ui = await openInbox($)
+
+  expect(asked.result).toMatch(/^Asked as Q1;/)
+  expect(await titles(ui)).toEqual(['Q1 Which database?'])
+  expect(trace.toasts).toContainEqual(expect.stringMatching(/^Which session asked the question could not be kept: .*asked is locked$/))
+  await ui.unmount()
+})

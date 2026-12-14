@@ -133,6 +133,8 @@ export type Ledger = {
 export type PullView = {
   number: number
   branch: string
+  /** The checkout the pull request's branch lives in, absolute; empty when the watch request names none. */
+  worktree: string
   state: ReviewState
   ci: CiState | null
   /** The unresolved review threads a bot started, by the last read of the activity; null before the first one. */

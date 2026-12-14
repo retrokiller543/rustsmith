@@ -37,6 +37,8 @@ export type ViewKey = 'f' | 'w'
 
 const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
 const tab = atom({ plugin: 'workflow', key: 'tab' } as const, DEFAULT_TAB)
+const ENDED = { plugin: 'workflow', key: 'ended' } as const
+const ended = atom(ENDED, false)
 
 /** The key of the place of the sidebar from before the one pane: the docked pane that a full view went back to. Only `takeOverOldPlace` reads it. */
 const SEAT_FROM = { plugin: 'workflow', key: 'seatFrom' } as const
@@ -48,6 +50,9 @@ let drawnAt: Placement = 'inline'
 
 /** Whether the pane was drawn at the full seat since its seat was last opened, which tells a full view that the engine ended from one that the classic layout draws inline. */
 let wasFull = false
+
+/** Whether `wasFull` is kept in `$.state` as it stands, so that a drawing writes it once. */
+let isKept = false
 
 /** The seat a stored value names; the dock for one that is missing or that another version of the mod wrote. */
 function seatOf(held: unknown): Seat {
@@ -85,9 +90,27 @@ export async function keepPlace($: EngineInterface, place: Place) {
   await update($, seat, () => place.seat)
 }
 
-/** The place that is drawn where the engine put the pane. A full view is drawn at the full seat, and inline, which is where the engine puts it outside the fullscreen layout, unless it was drawn at the full seat since it was opened: then inline is where the pane returned to after the engine ended the view. Anywhere else the tab is drawn whatever seat is kept, since a dialog or Ctrl+C ends a full view too. */
-export function placeAt(placement: Placement, kept: Place): Place {
-  return placement === 'full' || (placement === 'inline' && !wasFull) ? kept : { ...kept, seat: 'dock' }
+/** Whether the engine ended a full view since a seat was last opened: what this module saw, or what a module before a reload kept. */
+export async function readEnded($: EngineInterface): Promise<boolean> {
+  return wasFull || (await read($, ended)) === true
+}
+
+/** Forgets, in `$.state` too, that the engine ended a full view, as a seat that is opened starts afresh. */
+export async function clearEnded($: EngineInterface) {
+  await $.state.set(ENDED, false)
+}
+
+/** Keeps in `$.state` that the pane was drawn at the full seat, once the drawing is over, for a render hook may not write state. Nothing is kept when it was not, or already is; a failure is left to the next drawing. */
+export function keepEnded($: EngineInterface) {
+  if (!wasFull || isKept) return
+
+  isKept = true
+  $.clock.after(0, () => void update($, ended, () => true).catch(() => void (isKept = false)))
+}
+
+/** The place that is drawn where the engine put the pane. A full view is drawn at the full seat, and inline, which is where the engine puts it outside the fullscreen layout, unless `isEnded`, that it was drawn at the full seat since it was opened: then inline is where the pane returned to after the engine ended the view. Anywhere else the tab is drawn whatever seat is kept, since a dialog or Ctrl+C ends a full view too. */
+export function placeAt(placement: Placement, kept: Place, isEnded: boolean): Place {
+  return placement === 'full' || (placement === 'inline' && !isEnded) ? kept : { ...kept, seat: 'dock' }
 }
 
 /** The view that is drawn at a place. */
@@ -104,11 +127,15 @@ export function noteDrawn(placement: Placement) {
 /** Forgets that the pane was drawn at the full seat, as a seat that is opened starts afresh. */
 export function forgetDrawn() {
   wasFull = false
+  isKept = false
 }
 
-/** The place that is drawn now, as the last drawing had it; before any, the one that is kept. */
+/** The place that is drawn now, as the last drawing had it; before any, the one that is kept. The placement is taken before the wait for the state, for the engine redraws the pane inline while a close of a full view is still waiting, and a placement read after it would answer the dock for the very close that is to go back to it. */
 export async function readDrawn($: EngineInterface): Promise<Place> {
-  return placeAt(drawnAt, await readPlace($))
+  const placement = drawnAt
+  const [kept, isEnded] = await Promise.all([readPlace($), readEnded($)])
+
+  return placeAt(placement, kept, isEnded)
 }
 
 /** Whether a view draws Needs you. */

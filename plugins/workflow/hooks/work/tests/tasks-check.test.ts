@@ -53,3 +53,17 @@ test('tasks without a done-when', () => {
 test('everything missing is listed in order', () => {
   expect(checkPlan(WITHOUT_DONE_WHENS.replace(`${BRANCH_LINE}\n\n`, ''))).toEqual([MISSING_BRANCH, 'a done when on T1, T2.1'])
 })
+
+test('a bold title that wraps is read, and one that never closes is named', () => {
+  const wrapped = VALID.replace('- [ ] **T2 — B**', '- [ ] **T2 — B that\n  wraps**')
+  const unclosed = VALID.replace('- [ ] **T2 — B**', '- [ ] **T2 — B never closes')
+
+  expect(checkPlan(wrapped)).toEqual([])
+  expect(checkPlan(unclosed)).toEqual(expect.arrayContaining([expect.stringContaining('closing ** on the bold title of "- [ ] **T2 — B never closes — done when: x"')]))
+})
+
+test('a bold title that never closes is named when the next line has bold of its own', () => {
+  const unclosed = VALID.replace('- [ ] **T2 — B**', '- [ ] **T2 — B; tier: junior; files: `c.ts`\n  **Note:** done when: x')
+
+  expect(checkPlan(unclosed)).toEqual(expect.arrayContaining([expect.stringContaining('closing ** on the bold title of "- [ ] **T2 — B; tier: junior; files: `c.ts`')]))
+})

@@ -1,12 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
 import { runChecked, succeeds } from '../cli'
-import { messageOf, orTell } from '../errors'
+import { messageOf } from '../errors'
 import { openQuestions, plansDir } from '../plan'
 import { queue } from '../queue'
 import { excludeRecords } from '../record-files'
 import { sha256Hex } from '../records'
-import { showOwnWork } from '../scope/attach'
 import { defaultBranchOf, hasBaseOf, ORIGIN_REFS } from '../ship/facts'
 import { safeLine } from '../ship/model'
 import { NO_DEFAULT } from '../ship/refusals'
@@ -22,6 +21,7 @@ import { itemId, readyTitle } from './model'
 import { copiesOf } from './progress'
 import { changeItem, itemsIn, planOf, requireReadable } from './registry'
 import { approvedText, askReview, reviewOf } from './review'
+import { showWork } from './shown'
 import { parseStacks } from './stacks'
 import type { Named, Place } from './tool'
 import { readWorkInput, WorkRefusal, type WorkInput } from './tool'
@@ -30,6 +30,12 @@ const LOCAL_REFS = 'refs/heads/'
 
 /** Runs `work` calls one at a time, so two calls never act on the same state. */
 const serially = queue()
+
+/** What a call that registered work answers, with the id of that work. */
+interface Registered {
+  reply: string
+  id: string
+}
 
 function refuseIf(problem: string | null) {
   if (problem !== null) throw new WorkRefusal(`${problem}.`)
@@ -84,7 +90,7 @@ async function makeRoom($: EngineInterface, repo: string, plan: PlanItem) {
   await endAsked($, repo, itemId(plan))
 }
 
-async function draft($: EngineInterface, { repo, session }: Place, { slug, issues }: WorkInput & { action: 'draft' }): Promise<string> {
+async function draft($: EngineInterface, { repo, session }: Place, { slug, issues }: WorkInput & { action: 'draft' }): Promise<Registered> {
   const held = await planNamed($, repo, slug)
   const newest = await planOf($, repo, session)
   const path = draftPath(repo, slug)
@@ -109,7 +115,7 @@ async function draft($: EngineInterface, { repo, session }: Place, { slug, issue
     (error: unknown) => ` (.tasks/ could not be kept out of git: ${safeLine(messageOf(error))})`,
   )
 
-  return `Registered ${slug}. Write the draft to ${path}${isHidden}, then call work with action ready.`
+  return { reply: `Registered ${slug}. Write the draft to ${path}${isHidden}, then call work with action ready.`, id: itemId(plan) }
 }
 
 /** The ref a new branch starts from: a branch of the same plan as it stands here, else the base as origin has it, else the local base. Whole refs, since git may read a short name as a tag or as another remote's branch. */
@@ -297,7 +303,7 @@ async function addBranch($: EngineInterface, place: Place, { slug, branch }: Wor
 }
 
 /** Begins small work on a branch in its own worktree. Work this session had on the branch before is over: its handoff, pull request and recorded merge say nothing about the new goal, and neither does a question asked about it. */
-async function start($: EngineInterface, place: Place, { goal, branch, base: named, issues }: WorkInput & { action: 'start' }): Promise<string> {
+async function start($: EngineInterface, place: Place, { goal, branch, base: named, issues }: WorkInput & { action: 'start' }): Promise<Registered> {
   const { repo, session } = place
   const defaultBranch = await defaultOf($, repo)
   const base = named ?? defaultBranch
@@ -318,26 +324,27 @@ async function start($: EngineInterface, place: Place, { goal, branch, base: nam
 
   if (isAgain) await dropConsents($, repo, itemId(act))
 
-  return `${checkedOut(branch, worktree)}, for: ${goal}. Work there and stay in ${repo}.`
+  return { reply: `${checkedOut(branch, worktree)}, for: ${goal}. Work there and stay in ${repo}.`, id: itemId(act) }
 }
 
-/** Sets the scope back to auto after a call that made work the session's own, since that is the work the person then wants to see. The call stands when the scope cannot be kept, and the person is told. */
-async function replyShowingOwn($: EngineInterface, reply: string): Promise<string> {
-  await orTell($, 'The scope could not be kept', showOwnWork($))
+/** Shows the work a call registered, and answers what the call says. */
+async function replyShowing($: EngineInterface, repo: string, { reply, id }: Registered): Promise<string> {
+  await showWork($, repo, id)
 
   return reply
 }
 
-/** Takes over the item a call names; a plan only when this session has room for it, as for one of its own. */
+/** Takes over the item a call names; a plan only when this session has room for it, as for one of its own. A taken item is shown as any other registered work is. */
 async function takeOverNamed($: EngineInterface, place: Place, named: Named): Promise<string> {
   const item = await itemNamed($, place, named)
   const newest = item.kind === 'plan' ? await planOf($, place.repo, place.session) : null
-  const reply = await takeOver($, place, item, async () => {
+  const { reply, isTaken } = await takeOver($, place, item, async () => {
     if (newest !== null) await makeRoom($, place.repo, newest)
   })
-  const isTaken = (await itemsIn($, place.repo)).some(held => itemId(held) === itemId(item) && held.session === place.session)
 
-  return isTaken ? replyShowingOwn($, reply) : reply
+  if (isTaken) await showWork($, place.repo, itemId(item))
+
+  return reply
 }
 
 /** Runs one `work` call of the lead and answers what it did; a failure that `refusalOf` reads says why it was refused and what to do next. */
@@ -361,7 +368,7 @@ export async function runWork($: EngineInterface, raw: Record<string, unknown>, 
 
     switch (input.action) {
       case 'draft':
-        return replyShowingOwn($, await draft($, place, input))
+        return replyShowing($, repo, await draft($, place, input))
       case 'ready':
         return ready($, place, input.slug)
       case 'approve':
@@ -369,7 +376,7 @@ export async function runWork($: EngineInterface, raw: Record<string, unknown>, 
       case 'branch':
         return addBranch($, place, input)
       case 'start':
-        return replyShowingOwn($, await start($, place, input))
+        return replyShowing($, repo, await start($, place, input))
       case 'handoff':
         return handoff($, place, await ownItem($, place, input))
       case 'cleanup':

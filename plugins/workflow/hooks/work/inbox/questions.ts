@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Question, QuestionBook, Renumbered, WorkRef } from '../../../types'
 import { newestUnmerged } from '../items/facts'
-import { messageOf } from '../errors'
+import { messageOf, orTell } from '../errors'
 import { excludeRecords } from '../record-files'
 import { attached, refOf } from '../scope/model'
 import { readScopeOrTell } from '../scope/state'
@@ -117,7 +117,7 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
     const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure ?? (worktree === null ? NO_REPOSITORY : undefined) }
 
     await update($, questions, current => ({ ...current, next: Math.max(current.next, numberOf(kept) + 1), open: [...current.open, kept] }))
-    await rememberAsked($, kept)
+    await orTell($, 'Which session asked the question could not be kept', rememberAsked($, kept))
 
     return kept
   })

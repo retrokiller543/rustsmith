@@ -31,7 +31,7 @@ export type Pull = { number: number; state: 'OPEN' | 'MERGED' | 'CLOSED'; commit
 export type Tree = { path: string; branch: string | null; dirty?: string[]; isLocked?: boolean; isGone?: boolean }
 
 /** A repository and its forge that change as commands run: local branches with their commits, worktrees (the main one first), pull requests by branch, what git was asked to delete, the local commits git finds in no merged pull request but one that ends at the very commit it is compared with, and the commands that fail, by how their line starts, with what is printed. */
-export type World = { heads: Record<string, string>; trees: Tree[]; pulls: Record<string, Pull>; deleted: string[]; unmerged: string[]; failing: Record<string, string>; /** Runs once, right before git removes a worktree. */ beforeRemoval?: () => void }
+export type World = { heads: Record<string, string>; trees: Tree[]; pulls: Record<string, Pull>; deleted: string[]; unmerged: string[]; failing: Record<string, string>; /** Runs once, right before git removes a worktree. */ beforeRemoval?: () => void; /** The worlds of other repositories by their folder: a command run in one of them is answered by that world. */ others?: Record<string, World> }
 
 /** The world of a plan of two branches, each in its worktree with an open green pull request. */
 export function world(extra: Partial<World> = {}): World {
@@ -186,6 +186,10 @@ export function sessionFile(sessionId: string, pid: number, changes: Record<stri
 /** What the simulated repository and its forge answer a command; undefined for one they do not know. */
 export function answers(git: World): (line: string, cwd: string) => Reply | undefined {
   return (line, cwd) => {
+    const other = Object.entries(git.others ?? {}).find(([folder]) => cwd === folder || cwd.startsWith(`${folder}/`))
+
+    if (other !== undefined) return answers(other[1])(line, cwd)
+
     const failure = Object.entries(git.failing).find(([prefix]) => line.startsWith(prefix))
 
     return failure === undefined ? (gitReply(git, line, cwd) ?? forgeReply(git, line)) : { exitCode: 128, stderr: failure[1] }

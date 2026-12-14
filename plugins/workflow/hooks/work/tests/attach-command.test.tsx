@@ -3,14 +3,16 @@ import { expect, test } from 'claude-code/testing'
 import { attaching } from '../scope/command'
 import { attachedTitle } from '../scope/title'
 import { mountInbox, openReader } from './inbox-kit'
-import { UPPER } from './items-kit'
+import { bareBranch, planOf, UPPER } from './items-kit'
 import { registeredPlan, UPPER_FOLDER } from './registered-kit'
 import { board } from '../state'
-import { boardTest, checkoutAtPath, entryOf, planIn, REPO_A, REPO_B, setBoard, unreadableScope } from './scope-kit'
+import { boardTest, checkoutAtPath, entryOf, planIn, REPO_A, REPO_B, setBoard, unreadableQuestions, unreadableScope } from './scope-kit'
 import type { TestEngine } from './fixtures'
 import { openTab, runWork, tabLabels, titleDrawn } from './session-kit'
 import { openWorkbench } from './workbench-kit'
 import { ACT, OTHER, startWork } from './work-tab-kit'
+import { itemsKey } from '../items/registry'
+import { ROOT } from './fixtures'
 
 const TWO_REPOS = [planIn('same', '/w/app-same', REPO_A), planIn('same', '/w/other-same', REPO_B), planIn('solo', '/w/app-solo', REPO_A)]
 
@@ -77,10 +79,130 @@ boardTest('works of several repositories are listed with the folder of each', ()
   expect(attaching('x').text).toBe('No work is named x. Attach one of: app:same, other:same, app:solo.')
 })
 
+const SAME_FOLDER = [planIn('csv', '/w/csv', '/a/app'), planIn('csv', '/w/csv-b', '/b/app')]
+
+/** The work of the board that a name picks, by its repository. */
+function pickedRepos(name: string): (string | undefined)[] {
+  return [attaching(name).scope].map(scope => (scope?.kind === 'item' ? scope.repo : undefined))
+}
+
+/** Every name an answer lists, each of which is then tried. */
+function listedNames(text: string): string[] {
+  return (/Attach one of: (.*?)\./.exec(text)?.[1] ?? /say which: (.*)\./.exec(text)?.[1] ?? '').split(', ')
+}
+
+boardTest('two repositories of the same folder name and slug are told apart by more parent folders', () => {
+  setBoard(SAME_FOLDER)
+
+  const { scope, text } = attaching('app:csv')
+
+  expect(scope).toBeNull()
+  expect(text).toBe('app:csv names several works; say which: a/app:csv, b/app:csv.')
+  expect(attaching('a/app:csv').scope).toEqual({ kind: 'item', repo: '/a/app', id: 'plan:csv' })
+  expect(pickedRepos('b/app:csv')).toEqual(['/b/app'])
+  expect(attaching('x').text).toBe('No work is named x. Attach one of: a/app:csv, b/app:csv.')
+})
+
+boardTest('two repositories where the whole path of one ends the path of the other are told apart by the whole path, and every listed name picks one work', () => {
+  setBoard([planIn('csv', '/w/csv', '/app'), planIn('csv', '/w/csv-b', '/srv/app')])
+
+  const { scope, text } = attaching('app:csv')
+
+  expect(scope).toBeNull()
+  expect(text).toBe('app:csv names several works; say which: /app:csv, srv/app:csv.')
+  expect(pickedRepos('/app:csv')).toEqual(['/app'])
+  expect(pickedRepos('srv/app:csv')).toEqual(['/srv/app'])
+
+  for (const name of listedNames(attaching('x').text)) expect(attaching(name).scope).not.toBeNull()
+
+  expect(listedNames(attaching('x').text)).toHaveLength(2)
+})
+
+boardTest('a slug equal to a branch of other work picks the work of that name', () => {
+  const holder = entryOf({ ...planOf('other', [bareBranch('csv', { worktree: null })]), session: 's1' })
+
+  setBoard([holder, planIn('csv', '/w/csv')])
+
+  expect(attaching('csv').scope).toEqual({ kind: 'item', repo: REPO_A, id: 'plan:csv' })
+  expect(attaching('other').scope).toEqual({ kind: 'item', repo: REPO_A, id: 'plan:other' })
+})
+
+boardTest('a slug equal to the branch of an act is told apart by plan: and act:, and each listed name picks one work', () => {
+  const act = entryOf({ ...ACT, branch: { ...ACT.branch, name: 'csv' } })
+
+  setBoard([planIn('csv', '/w/csv'), act])
+
+  const { scope, text } = attaching('csv')
+
+  expect(scope).toBeNull()
+  expect(text).toBe('csv names several works; say which: plan:csv, act:csv.')
+  expect(attaching('plan:csv').scope).toEqual({ kind: 'item', repo: REPO_A, id: 'plan:csv' })
+  expect(attaching('act:csv').scope).toEqual({ kind: 'item', repo: REPO_A, id: 'act:csv' })
+
+  for (const name of listedNames(attaching('x').text)) expect(attaching(name).scope).not.toBeNull()
+})
+
+boardTest('every name listed in an answer attaches exactly one work', () => {
+  setBoard([...SAME_FOLDER, planIn('csv', '/w/csv-c', '/c/other'), entryOf({ ...ACT, branch: { ...ACT.branch, name: 'csv' } }, '/a/app')])
+
+  const names = listedNames(attaching('x').text)
+
+  expect(names).toHaveLength(4)
+
+  for (const name of names) expect(attaching(name).scope).not.toBeNull()
+})
+
+boardTest('a registry that became unreadable after an empty read is named, and nothing says that no work is registered', () => {
+  setBoard([], [checkoutAtPath('/w/app-main', REPO_A)])
+  board.itemsFailed = new Set([REPO_A])
+
+  expect(attaching('x').text).toBe(`No work is named x. The work items of ${REPO_A} could not be read. Nothing can be attached.`)
+})
+
+boardTest('a registry that became unreadable after a read with items names the repository beside the old names', () => {
+  setBoard([planIn('plan', '/w/app-plan')], [checkoutAtPath('/w/app-plan', REPO_A)])
+  board.itemsFailed = new Set([REPO_A])
+
+  expect(attaching('x').text).toBe(`No work is named x. Attach one of: plan. The work items of ${REPO_A} could not be read.`)
+})
+
+boardTest('a first refresh that failed does not say that no work is registered', () => {
+  setBoard([])
+
+  expect(attaching('x', true).text).toBe('No work is named x. Nothing can be attached.')
+  expect(attaching('x', false).text).toContain('No work is registered')
+})
+
+test('/work attach after a registry that became unreadable names the repository and keeps the old list', async ($, on) => {
+  const trace = await startWork($, on, [OTHER])
+
+  await runWork($, 'attach none')
+  trace.store.set(itemsKey(ROOT), { version: 2, items: [] })
+
+  const text = await runWork($, 'attach nope')
+
+  expect(text).toBe(`No work is named nope. Attach one of: their-plan. The work items of ${ROOT} could not be read.`)
+})
+
+test('/work attach when the board cannot be read at all does not say that no work is registered, and says why', async ($, on) => {
+  unreadableQuestions(on, 'the questions are gone')
+  await startWork($, on, [])
+
+  const text = await runWork($, 'attach nope')
+
+  expect(text).toBe('No work is named nope. Nothing can be attached. The board could not be read anew: workflow: $.state.get: the questions are gone.')
+  expect(text).not.toContain('No work is registered')
+})
+
 boardTest('none detaches and is not a name of work', () => {
   setBoard([planIn('none', '/w/app-none')])
 
   expect(attaching('none')).toEqual({ scope: { kind: 'none' }, text: 'No work is attached now.' })
+
+  const [listedName] = listedNames(attaching('x').text)
+
+  expect(listedName).toBe('plan:none')
+  expect(attaching(listedName ?? '').scope).toEqual({ kind: 'item', repo: REPO_A, id: 'plan:none' })
 })
 
 boardTest('the title names a plan or a branch, says when another session built it, and says when nothing is attached', () => {

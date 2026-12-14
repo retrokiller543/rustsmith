@@ -9,11 +9,12 @@ import { newestUnmerged } from '../items/facts'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
-import { entryOf, isNotOpen, isOwnWork, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
+import { entryOf, isNotOpen, isOwnWork, isUnread, ownerOfCheckout, planRef, refOf } from '../scope/model'
+import { ownerOfPull } from '../scope/pulls'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Place } from '../view/card'
-import { doneKey, type PendingItem, pendingKey } from '../watch/model'
+import { doneKey, type PendingItem, type PullView, pendingKey } from '../watch/model'
 import { isAskedHere } from './asked'
 import { approvalCard, blockedCard, consentCard, doneCard, gateCard, handoffCard, manualCard, planQuestionCard, questionCard, readyCard } from './cards'
 
@@ -214,23 +215,23 @@ function approvalPrompt(item: PendingItem, items: readonly PendingItem[]): strin
   return isAlone ? nameOf(item) : `${nameOf(item)}, number ${alike.indexOf(item) + 1} of ${alike.length} named so in pending`
 }
 
-/** The branch of a pull request the watch follows; null when it does not follow it. */
-function branchOfPull(number: number): string | null {
-  return board.watch?.pulls.find(pull => pull.number === number)?.branch ?? null
+/** The pull request the watch follows under a number; null when it does not follow it. */
+function followedPull(number: number): PullView | null {
+  return board.watch?.pulls.find(pull => pull.number === number) ?? null
 }
 
 /** The work that holds a pull request's branch; none for a pull request the watch does not name a branch of. */
 function workOfPull(number: number): WorkRef | null {
-  const branch = branchOfPull(number)
+  const pull = followedPull(number)
 
-  return branch === null ? null : ownerOfBranch(branch)
+  return pull === null ? null : ownerOfPull(pull)
 }
 
 function approvalItems(): InboxItem[] {
   return (board.watch?.items ?? []).map((item, _, items) => ({
     key: pendingKey(item),
     kind: 'approval',
-    branch: branchOfPull(item.number),
+    branch: followedPull(item.number)?.branch ?? null,
     work: workOfPull(item.number),
     ...approvalCard(item),
     prompt: approvalPrompt(item, items),
@@ -244,7 +245,7 @@ function doneItems(): InboxItem[] {
   return (board.watch?.done ?? []).map(item => ({
     key: doneKey(item),
     kind: 'done',
-    branch: branchOfPull(item.number),
+    branch: followedPull(item.number)?.branch ?? null,
     work: workOfPull(item.number),
     ...doneCard(item),
     prompt: oneLine(`Done ${item.kind} for #${item.number} (${item.summary})`),

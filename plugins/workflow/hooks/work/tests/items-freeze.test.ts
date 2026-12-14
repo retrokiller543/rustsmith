@@ -140,3 +140,11 @@ test('blank lines before a heading inside a fenced code block count', () => {
 
   expect(isAllowedEdit(fenced, fenced.replace('## Foo', '\n## Foo'))).toBe(false)
 })
+
+test('a wrapped bold title is ticked freely, and a task with one added under Deviations is refused', () => {
+  const wrapped = approved.replace('- [ ] **T1 — One**', '- [ ] **T1 — One that\n  wraps**')
+  const added = `${wrapped}\n## Deviations\n- why\n- [ ] **T9 — New one that\n  wraps** — done when: x\n`
+
+  expect(isAllowedEdit(wrapped, wrapped.replace('- [ ] **T1 —', '- [x] **T1 —'))).toBe(true)
+  expect(isAllowedEdit(wrapped, added)).toBe(false)
+})

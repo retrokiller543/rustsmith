@@ -105,6 +105,8 @@ export type Board = {
   items: BoardItem[]
   /** The repositories found whose work items were read at least once, by their `repo` path. Of any other nobody knows which session holds what. */
   itemsRead: Set<string>
+  /** The repositories found whose work items the latest refresh could not read, by their `repo` path, whether or not they were read before. */
+  itemsFailed: Set<string>
   gone: Set<string>
 }
 
@@ -119,6 +121,7 @@ export const board: Board = {
   consents: new Map(),
   items: [],
   itemsRead: new Set(),
+  itemsFailed: new Set(),
   gone: new Set(),
 }
 

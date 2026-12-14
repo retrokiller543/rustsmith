@@ -1,18 +1,18 @@
 import { expect, test } from 'claude-code/testing'
 
-import { type FullSeat, forgetDrawn, noteDrawn, type Tab, TABS, WORK_PANE } from '../panes'
+import { type FullSeat, forgetDrawn, keepEnded, noteDrawn, readDrawn, type Tab, TABS, WORK_PANE } from '../panes'
 import { register } from '../register'
-import { goTo, NotPlacedError, wanted } from '../seats'
+import { closeOldPanes, goTo, NotPlacedError, wanted } from '../seats'
 import { slug } from '../view/inbox'
 import { captured, failedNext, FAILURES, fakeEngine } from './engine-kit'
 import { NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { idOf, keyOf, open as question, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
-import { asked, fields, mountInbox, openInbox, openItem, openReader, titles } from './inbox-kit'
+import { asked, fields, mountInbox, openInbox, openItem, openReader, shownText, titles } from './inbox-kit'
 import { fakePanes, whileAsked } from './pane-kit'
 import { openRows } from './reader-kit'
 import { closeHooks, DOCKS, OPENS, seatSession } from './seats-kit'
-import { runWork } from './session-kit'
+import { runWork, tabLabels } from './session-kit'
 
 const SECOND = `q:${ROOT}:Q2`
 const TOO_NARROW = 'the terminal is too narrow'
@@ -269,3 +269,109 @@ test('the engine of the tests hides another pane that asks for the whole window,
   await whileAsked(async () => panes.open({ id: 'tab', focus: true, placement: 'full' }))
   expect(panes.seated).toEqual({ id: 'tab', isFull: true })
 })
+
+test('an old pane that cannot be closed is told to the person, and the others are still closed', async () => {
+  const { $, closes, toasts } = seatSession({ listed: [WORK_PANE, 'workflow-inbox', 'workflow-review'], brokenClose: 'it is held' })
+
+  await closeOldPanes($)
+  expect(closes).toEqual(['workflow-inbox', 'workflow-review'])
+  expect(toasts).toEqual(Array(2).fill(expect.stringMatching(/^A pane of an earlier version could not be closed: .*it is held/)))
+})
+
+test('a dock whose place cannot be kept is told to the person, and is opened all the same', async () => {
+  const { $, opens, toasts } = seatSession({ brokenWrite: 'state is read-only' })
+
+  await goTo($, 'dock', 'tasks')
+  expect(opens).toEqual([DOCKS])
+  expect(toasts).toEqual([expect.stringMatching(/^That a full view ended could not be forgotten: .*state is read-only/), expect.stringMatching(/^The tab could not be kept: .*state is read-only/)])
+})
+
+for (const [seat] of VIEWS) {
+  test(`a ${seat} that is refused, with the old place that cannot be put back, is told to the person`, async () => {
+    const { $, toasts } = seatSession({ stored: { seat: 'dock', tab: 'tasks' }, brokenWrite: 'state is read-only' })
+
+    await expect(goTo($, seat)).rejects.toThrow('state is read-only')
+    expect(toasts).toContainEqual(expect.stringMatching(/^The last tab could not be kept: .*state is read-only/))
+  })
+
+  test(`a ${seat} that is refused after the engine ended the full view leaves the tab, not the full view, as the place`, async () => {
+    const { $, held } = seatSession({ stored: { seat, tab: 'review' }, unplaced: 'no window' })
+
+    noteDrawn('full')
+    noteDrawn('inline')
+    await expect(goTo($, seat === 'reader' ? 'workbench' : 'reader')).rejects.toThrow('no window')
+    forgetDrawn()
+    expect(held).toMatchObject({ seat: 'dock', tab: 'review' })
+  })
+}
+
+test('a pane whose place cannot be read draws the tab bar with the Work tab and the reason', async ($, on) => {
+  on('state.get', { plugin: 'workflow', key: 'seat' } as object, () => ({ deny: 'seat is locked' }))
+  await askedTwo($, on)
+  await runWork($, 'tasks')
+
+  const ui = await mountInbox($, { columns: 60, isFocused: true })
+
+  expect(await tabLabels(ui)).toHaveLength(4)
+  expect(await shownText(ui)).toContain('The last tab could not be read: ')
+  expect(await shownText(ui)).toContain('seat is locked')
+  await ui.unmount()
+})
+
+for (const [seat] of VIEWS) {
+  test(`the ${seat} that the engine ended is still drawn as its tab after the plugin reloads`, async () => {
+    const { $ } = seatSession({ stored: { seat, tab: 'review' } })
+    const afterDrawing = { ...$, clock: { after: (_: number, run: () => void) => void run() } } as unknown as typeof $
+
+    noteDrawn('full')
+    keepEnded(afterDrawing)
+    await settled()
+    forgetDrawn()
+    noteDrawn('inline')
+    expect(await readDrawn($)).toEqual({ seat: 'dock', tab: 'review' })
+    await goTo($, 'dock')
+    expect(await readDrawn($)).toEqual({ seat: 'dock', tab: 'review' })
+    await goTo($, seat)
+    noteDrawn('inline')
+    expect(await readDrawn($)).toEqual({ seat, tab: 'review' })
+    forgetDrawn()
+  })
+}
+
+test('a full view that the engine ended is kept as ended again after the first write of it was refused', async () => {
+  const { $, writes } = seatSession()
+  const refused = { count: 0 }
+  const refusing = {
+    ...$,
+    clock: { after: (_: number, run: () => void) => void run() },
+    state: {
+      ...$.state,
+      set: (...args: Parameters<typeof $.state.set>) => (refused.count++ === 0 ? Promise.reject(new Error('the state is full')) : $.state.set(...args)),
+    },
+  } as unknown as typeof $
+
+  noteDrawn('full')
+  keepEnded(refusing)
+  await settled()
+  expect(writes).toEqual([])
+  keepEnded(refusing)
+  await settled()
+  expect(writes).toEqual([{ key: 'ended', value: true }])
+  forgetDrawn()
+})
+
+for (const [seat, , , tab] of VIEWS) {
+  test(`Escape in a ${seat} that the engine redraws inline while the close still reads state is refused, and docks the pane on the ${tab} tab`, async () => {
+    const { $, handed, held, opens } = seatSession({ stored: { seat, tab } })
+    const redrawing = { ...$, state: { ...$.state, get: (...args: Parameters<typeof $.state.get>) => (noteDrawn('inline'), $.state.get(...args)) } } as unknown as typeof $
+
+    noteDrawn('full')
+    const { hook } = closeHooks()
+
+    expect(await hook(redrawing, { id: WORK_PANE, origin: { kind: 'person' } }, async e => void handed.push(e))).toEqual({ value: undefined })
+    forgetDrawn()
+    expect(handed).toEqual([])
+    expect(opens).toEqual([DOCKS])
+    expect(held).toMatchObject({ seat: 'dock', tab })
+  })
+}

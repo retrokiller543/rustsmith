@@ -1,4 +1,4 @@
-import { branchNames, maskFences, parsePlan, TASK_LINE } from '../plan'
+import { branchNames, maskFences, parsePlan, TASK_START } from '../plan'
 import { parseStacks } from './stacks'
 
 /** Where a line ends for a regex with the `m` flag, as the readers of a plan use them; each line keeps its end. */
@@ -26,7 +26,7 @@ export function frozenPart(text: string): string {
 
     while (HEADING.test(shown) && kept.at(-1)?.trim() === '') kept.pop()
 
-    kept.push(TASK_LINE.test(shown.trimEnd()) ? line.replace(MARK, '$1 ') : line)
+    kept.push(TASK_START.test(shown.trimEnd()) ? line.replace(MARK, '$1 ') : line)
   }
 
   return kept.join('').trimEnd()

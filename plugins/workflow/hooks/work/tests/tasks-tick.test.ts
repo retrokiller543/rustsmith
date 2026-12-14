@@ -89,3 +89,9 @@ test('a shorter fence, or one of the other character, does not close', () => {
     expect(parsePlan('p', text).tasks).toMatchObject([{ title: 'real' }])
   }
 })
+
+test('a task whose bold title wraps is ticked on its first line only', () => {
+  const text = lines('- [ ] **T1 — A title that', '  wraps** — done when: x', '- [ ] **T2 — Next** — done when: y')
+
+  expect(tickTask(text, 'T1')).toEqual(ticked(text, '- [ ] **T1 — A title that'))
+})

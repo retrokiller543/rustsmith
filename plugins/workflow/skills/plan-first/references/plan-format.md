@@ -90,6 +90,7 @@ deciding beats implementation time spent guessing.
 Tasks come in two layers. Keep the `- [ ]` lines, bold IDs and indentation exactly as
 shown: the `/work` sidebar reads them.
 Fields (`tier:`, `depends on:`) may wrap onto indented lines under the bold ID.
+The bold title itself may wrap too, onto lines indented past the task line, as long as it closes with `**`.
 
 - A **task** (`T1`) is one reviewable piece: a commit, or one pull request of a stack. Its
   done-when checks the pieces together. The lead verifies it once all its steps are ticked.

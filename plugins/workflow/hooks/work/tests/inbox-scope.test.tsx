@@ -1,12 +1,15 @@
 import { expect, test } from 'claude-code/testing'
 
+import { collectInbox } from '../inbox/collect'
 import { itemsKey } from '../items/registry'
 import { HELD_LINE } from '../view/inbox-card'
 import { REQUEST, ROOT, TREE } from './fixtures'
 import { askedElsewhere, CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_SCOPE, stateHolds, UNREADABLE_ITEMS } from './inbox-cards-kit'
 import { ask, hotkeys, listed, openInbox, openItem, request, shownText, titles } from './inbox-kit'
-import { unreadableScope } from './scope-kit'
-import { bandRow } from './session-kit'
+import { refOf } from '../scope/model'
+import { board } from '../state'
+import { checkoutAtPath, planIn, REPO_A, REPO_B, setBoard, unreadableScope, watchedPull } from './scope-kit'
+import { bandRow, runWork } from './session-kit'
 
 const OWNER_TITLES = ['Approve this plan: CSV export', 'Give up old', '#12 reply: rename it', 'F1 handle leaks', 'GENERAL-18 src/tz.rs:7 decide whether the retry path needs a test', 'Q1 Name the flag?', 'Load on create?', 'Gate blocked on main', 'Ready for your review: 2026-12-12-export', '#12 fix: typo fixed']
 const SECOND_TITLES = ['Give up second', 'Ready for your review: 2026-12-01-old']
@@ -275,8 +278,22 @@ test('a question this session asked itself is answered here, also when another s
   await ui.unmount()
 })
 
+test('a question this session asked is answered here after a refresh when the write that kept it as asked was refused, also when another session holds its work', async ($, on) => {
+  on('state.set', { plugin: 'workflow', key: 'asked' } as object, () => ({ deny: 'asked is locked' }))
+
+  const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
+
+  await runWork($, 'inbox')
+  await runWork($, 'inbox')
+  await openItem(ui, QUESTION_KEY)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
+  expect(await hotkeys(ui)).toContain('1: 1 --tz')
+  await ui.unmount()
+})
+
 test('a question whose asker is unknown counts as another session\'s when the work is', async ($, on) => {
   on('state.get', { plugin: 'workflow', key: 'asked' } as object, () => ({ value: { value: [], version: 1 } }))
+  on('state.set', { plugin: 'workflow', key: 'asked' } as object, () => ({ value: { isSet: true as const, version: 2 } }))
 
   const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
 
@@ -333,3 +350,14 @@ for (const { whose, setup } of [
     expect(trace.notifications).toHaveLength(1)
   })
 }
+
+test('a pending reply of the watch belongs to the work whose checkout the pull request names, also when works of two repositories hold a branch of that name', () => {
+  const app = planIn('x', '/w/app-x', REPO_A)
+  const other = planIn('x', '/w/other-x', REPO_B)
+  const reply = { number: 2, id: null, kind: 'reply', summary: 'rename it', draft: null, files: [], digest: 'd' }
+
+  setBoard([app, other], [checkoutAtPath('/w/app-x', REPO_A, 'feat/x'), checkoutAtPath('/w/other-x', REPO_B, 'feat/x')])
+  board.watch = { pulls: [watchedPull(1, { branch: 'feat/x', worktree: '/w/app-x' }), watchedPull(2, { branch: 'feat/x', worktree: '/w/other-x' })], pending: 1, items: [reply], done: [], problems: [] }
+
+  expect(collectInbox({ next: 1, open: [] }).find(item => item.kind === 'approval')?.work).toEqual(refOf(other))
+})

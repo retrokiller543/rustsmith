@@ -1,4 +1,4 @@
-import { branchOf, UNIT_ID } from '../plan'
+import { branchOf, prose, scanTasks, UNIT_ID } from '../plan'
 import { taskBlocks } from './files'
 
 export const MISSING_BRANCH = "a **Branch:** line naming the plan's branch"
@@ -10,9 +10,13 @@ const DONE_WHEN = /\bdone[ -]when\b/i
 export function checkPlan(text: string): string[] {
   const units = [...taskBlocks(text)].filter(([key]) => UNIT_ID.test(key))
   const bare = units.filter(([, block]) => !DONE_WHEN.test(block)).map(([key]) => key)
+  const lines = prose(text).split('\n')
+  const open = scanTasks(lines).filter(task => task.head === null).map(task => (lines[task.at] ?? '').trim())
   const missing: string[] = []
 
   if (branchOf(text) === null) missing.push(MISSING_BRANCH)
+
+  if (open.length > 0) missing.push(`a closing ** on the bold title of ${open.map(line => `"${line}"`).join(', ')}`)
 
   if (units.length === 0) missing.push(MISSING_TASKS)
   else if (bare.length > 0) missing.push(`a done when on ${bare.join(', ')}`)
