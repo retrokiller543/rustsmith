@@ -1,13 +1,15 @@
 import { expect, test } from 'claude-code/testing'
 
 import { branchOf, ciFromStatus } from '../forgejo'
-import { BRANCH, fakeHost, ROOT, TREE } from './fixtures'
+import { BRANCH, fakeHost, type Reply, ROOT, type TestOn, TREE } from './fixtures'
 import { mountBand, openSidebar, startSession } from './session-kit'
 
 const LOGINS = [
   { name: 'Other', url: 'https://codeberg.org', ssh_host: 'codeberg.org', user: 'me' },
   { name: 'Home', url: 'https://forge.example.org', ssh_host: 'git.example.org', user: 'me' },
 ]
+/** A pull request of mine that is open on the branch of the worktree, listed without a head commit. */
+const OPEN = { number: 5, state: 'open', comments: 0, html_url: 'https://git.example.org/team/app/pulls/5', user: { login: 'me' }, head: { ref: BRANCH } }
 const CLOSED = [
   {
     number: 8,
@@ -29,6 +31,20 @@ const CLOSED = [
   },
 ]
 
+/** The host of a Forgejo repository whose origin has the login `Home`: `open` and `closed` are the pull requests its forge lists, and `status` answers the call for the CI status of a commit by the end of its line, such as `commits/d4/status`. */
+function forgejoHost(on: TestOn, { open = [], closed = [], status = {} }: { open?: object[]; closed?: object[]; status?: Record<string, Reply> }, calls?: string[]) {
+  const commands = {
+    'git remote get-url origin': { stdout: 'ssh://git@git.example.org/team/app.git\n' },
+    'gh auth status': { exitCode: 1 },
+    'tea logins list': { stdout: JSON.stringify(LOGINS) },
+    'tea api --login Home repos/team/app/pulls?state=open': { stdout: JSON.stringify(open) },
+    'tea api --login Home repos/team/app/pulls?state=closed': { stdout: JSON.stringify(closed) },
+    ...Object.fromEntries(Object.entries(status).map(([path, reply]) => [`tea api --login Home repos/team/app/${path}`, reply])),
+  }
+
+  fakeHost(on, { commands, heads: { [ROOT]: 'a0', [TREE]: 'd4' } }, calls)
+}
+
 test('a combined commit status maps to a CI state', () => {
   expect(ciFromStatus({ state: 'pending', total_count: 0 })).toBeNull()
   expect(ciFromStatus({ state: 'pending', total_count: 2 })).toBe('running')
@@ -49,18 +65,7 @@ test('a pull request whose branch was deleted is matched by the worktree tip', (
 })
 
 test('a CI status that cannot be read is drawn as unread, not as no CI', async ($, on) => {
-  fakeHost(on, {
-    commands: {
-      'git remote get-url origin': { stdout: 'ssh://git@git.example.org/team/app.git\n' },
-      'gh auth status': { exitCode: 1 },
-      'tea logins list': { stdout: JSON.stringify(LOGINS) },
-      'tea api --login Home repos/team/app/pulls?state=open': { stdout: '[]' },
-      'tea api --login Home repos/team/app/pulls?state=closed': { stdout: JSON.stringify(CLOSED) },
-      'tea api --login Home repos/team/app/commits/d4/status': { exitCode: 1, stderr: 'timeout' },
-    },
-    heads: { [ROOT]: 'a0', [TREE]: 'd4' },
-  })
-
+  forgejoHost(on, { closed: CLOSED, status: { 'commits/d4/status': { exitCode: 1, stderr: 'timeout' } } })
   await startSession($)
 
   const ui = await openSidebar($)
@@ -70,19 +75,7 @@ test('a CI status that cannot be read is drawn as unread, not as no CI', async (
 })
 
 test('a pull request the forge lists without a head commit is drawn as unread, and the band is not green', async ($, on) => {
-  const open = { number: 5, state: 'open', comments: 0, html_url: 'https://git.example.org/team/app/pulls/5', user: { login: 'me' }, head: { ref: BRANCH } }
-
-  fakeHost(on, {
-    commands: {
-      'git remote get-url origin': { stdout: 'ssh://git@git.example.org/team/app.git\n' },
-      'gh auth status': { exitCode: 1 },
-      'tea logins list': { stdout: JSON.stringify(LOGINS) },
-      'tea api --login Home repos/team/app/pulls?state=open': { stdout: JSON.stringify([open]) },
-      'tea api --login Home repos/team/app/pulls?state=closed': { stdout: '[]' },
-    },
-    heads: { [ROOT]: 'a0', [TREE]: 'd4' },
-  })
-
+  forgejoHost(on, { open: [OPEN] })
   await startSession($)
 
   const ui = await openSidebar($)
@@ -94,27 +87,23 @@ test('a pull request the forge lists without a head commit is drawn as unread, a
   await ui.unmount()
 })
 
+test('a pull request whose commit has no CI is drawn as having none, and the band is not a warning for it', async ($, on) => {
+  forgejoHost(on, { open: [{ ...OPEN, head: { ref: BRANCH, sha: 'd4' } }], status: { 'commits/d4/status': { stdout: JSON.stringify({ state: 'pending', total_count: 0 }) } } })
+  await startSession($)
+
+  const ui = await openSidebar($)
+  const band = await mountBand($, 120)
+
+  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe('no CI result')
+  expect((await band.find({ type: 'Text', text: '● ' }))?.props.color).not.toBe('warning')
+  await band.unmount()
+  await ui.unmount()
+})
+
 test('a Forgejo host found through its tea login shows my merged pull request and its CI', async ($, on) => {
   const calls: string[] = []
 
-  fakeHost(
-    on,
-    {
-      commands: {
-        'git remote get-url origin': { stdout: 'ssh://git@git.example.org/team/app.git\n' },
-        'gh auth status': { exitCode: 1 },
-        'tea logins list': { stdout: JSON.stringify(LOGINS) },
-        'tea api --login Home repos/team/app/pulls?state=open': { stdout: '[]' },
-        'tea api --login Home repos/team/app/pulls?state=closed': { stdout: JSON.stringify(CLOSED) },
-        'tea api --login Home repos/team/app/commits/d4/status': {
-          stdout: JSON.stringify({ state: 'success', total_count: 1 }),
-        },
-      },
-      heads: { [ROOT]: 'a0', [TREE]: 'd4' },
-    },
-    calls,
-  )
-
+  forgejoHost(on, { closed: CLOSED, status: { 'commits/d4/status': { stdout: JSON.stringify({ state: 'success', total_count: 1 }) } } }, calls)
   await startSession($)
 
   const ui = await openSidebar($)

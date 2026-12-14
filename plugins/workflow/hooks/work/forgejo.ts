@@ -166,12 +166,11 @@ export async function readForgejo(
   }
 
   const raws = [...open, ...closed]
-  const ci = await Promise.all(
-    raws.map(raw => (raw.head?.sha === undefined ? 'unread' : readCi($, origin, login, raw.head.sha))),
-  )
 
-  return raws.map((raw, index) => ({
-    branch: branchOf(raw, tips) ?? '',
-    pullRequest: { ...toPullRequest(raw), ci: ci[index] ?? 'unread' },
-  }))
+  return Promise.all(
+    raws.map(async raw => ({
+      branch: branchOf(raw, tips) ?? '',
+      pullRequest: { ...toPullRequest(raw), ci: raw.head?.sha === undefined ? 'unread' : await readCi($, origin, login, raw.head.sha) },
+    })),
+  )
 }
