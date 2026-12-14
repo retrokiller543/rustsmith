@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
+import { readEntries } from '../inbox/store'
 import { itemsKey } from '../items/registry'
 import { slug } from '../view/inbox'
 import { fakeHost, ROOT, TREE } from './fixtures'
@@ -219,7 +220,10 @@ test('a question asked while this session has unmerged work is written with that
 
   await ask($, 'Which database?')
 
-  expect(files.get(ELSEWHERE)).toContain(`- **Q1** (asked 1970-01-01): Which database?\n${PLAN_WORK}\n`)
+  const text = files.get(ELSEWHERE) ?? ''
+
+  expect(text).toContain(`- **Q1** (asked 1970-01-01): Which database?\n${PLAN_WORK}\n`)
+  expect(readEntries(text, ROOT, ELSEWHERE).map(entry => entry.question.work)).toEqual([{ repo: ROOT, id: `plan:${SLUG}` }])
 })
 
 test('a question asked while the registry cannot be read any more is written with the work this session had', async ($, on) => {

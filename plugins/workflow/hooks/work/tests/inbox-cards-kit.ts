@@ -54,7 +54,6 @@ export type EveryKindSetup = { holder?: string; isOwnerGone?: boolean; isSecond?
 /** The scopes of the two works that `everyKind` registers when it is given a second one. */
 export const OWNER_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${SLUG}` }
 export const SECOND_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${OLD}` }
-export const SECOND_HANDOFF_KEY = `h:plan:${OLD}:then`
 
 /** A host on which one item of every kind waits: a question asked in the session is added by `everyKind`. */
 async function everyKindHost({ holder = 's1', isOwnerGone = false, isSecond = false, isUnreadable = false }: EveryKindSetup): Promise<Host> {

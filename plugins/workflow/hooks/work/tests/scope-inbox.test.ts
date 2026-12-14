@@ -3,7 +3,7 @@ import { expect } from 'claude-code/testing'
 
 import type { Question, QuestionBook } from '../../../types'
 import { askedIdentity, readAsked } from '../inbox/asked'
-import { collectInbox } from '../inbox/collect'
+import { collectInbox, questionKey } from '../inbox/collect'
 import type { Consent } from '../items/model'
 import { inScope, noticeableInbox, scopedInbox } from '../scope/inbox'
 import { AUTO } from '../scope/model'
@@ -45,6 +45,13 @@ boardTest('a ready draft, a consent and a handed over notice belong to the work 
   })
 })
 
+boardTest('a ready draft of a plan that another session took over since is not held, as its answer is kept in the shared store', () => {
+  setBoard([THEIRS])
+  board.readyPlans.set(REPO_A, [{ ...READY, slug: 'theirs' }])
+
+  expect(owners()).toEqual({ ready: { work: refTo(THEIRS), held: undefined } })
+})
+
 boardTest('a question belongs to the work that holds its worktree, and is held when another session holds it', () => {
   setBoard([MINE, THEIRS], CHECKOUTS)
 
@@ -68,14 +75,17 @@ boardTest('a question of work that is no longer registered belongs to none, and 
 })
 
 boardTest('the items shown are those of the attached work, and without attached work those of none', () => {
+  const nobodys = questionWith([], { id: 'Q2', worktree: '/w/elsewhere' })
+
   setBoard([MINE, THEIRS], CHECKOUTS)
   board.watch = { pulls: [PULL], pending: 1, items: [PENDING], done: [], problems: [] }
 
-  const items = collectInbox(BOOK)
+  const items = collectInbox({ next: 3, open: [...BOOK.open, nobodys] })
 
-  expect(inScope(items, AUTO).map(item => item.kind)).toEqual([])
+  expect(items).toHaveLength(3)
+  expect(inScope(items, AUTO)).toEqual([])
   expect(inScope(items, { kind: 'item', ...refTo(THEIRS) }).map(item => item.kind)).toEqual(['question', 'approval'])
-  expect(inScope(items, { kind: 'none' }).map(item => item.kind)).toEqual([])
+  expect(inScope(items, { kind: 'none' }).map(item => item.key)).toEqual([questionKey(nobodys)])
 })
 
 for (const { what, read } of [

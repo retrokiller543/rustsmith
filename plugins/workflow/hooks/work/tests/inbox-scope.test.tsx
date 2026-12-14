@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { itemsKey } from '../items/registry'
 import { HELD_LINE } from '../view/inbox-card'
 import { REQUEST, ROOT, TREE } from './fixtures'
-import { askedElsewhere, CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds, UNREADABLE_ITEMS } from './inbox-cards-kit'
+import { askedElsewhere, CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_SCOPE, stateHolds, UNREADABLE_ITEMS } from './inbox-cards-kit'
 import { ask, hotkeys, listed, openInbox, openItem, request, shownText, titles } from './inbox-kit'
 import { unreadableScope } from './scope-kit'
 import { bandRow } from './session-kit'
@@ -195,12 +195,26 @@ test('the items are answered here again once the registry was read', async ($, o
   await again.unmount()
 })
 
-test('the plan question and the consent of work that another session holds keep their answers', async ($, on) => {
+test('the plan approval and the consent of work that this session holds keep their answers', async ($, on) => {
+  const { planKey, ui } = await everyKind($, on, {}, { scope: OWNER_SCOPE })
+
+  await openItem(ui, planKey)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
+  expect(await hotkeys(ui)).toEqual(['a: Approve a', 'c: Changes needed c', '0: Send'])
+  await openItem(ui, CONSENT_KEY)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
+  expect(await hotkeys(ui)).toEqual(['1: 1 Approve', '2: 2 Leave it as it is', '0: Send'])
+  await ui.unmount()
+})
+
+test('the consent of work that another session holds keeps its answers, and the approval of its plan is asked in that session only', async ($, on) => {
   const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
 
+  expect(await titles(ui)).not.toContain('Approve this plan: CSV export')
   await openItem(ui, CONSENT_KEY)
   expect(await shownText(ui)).toContain(CONSENT_DETAIL)
   expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
+  expect(await hotkeys(ui)).toEqual(['1: 1 Approve', '2: 2 Leave it as it is', '0: Send'])
   await ui.unmount()
 })
 
@@ -247,7 +261,7 @@ test('a scope that cannot be read is told once in a toast, and the notice still 
 
   await ask($, 'Which port?')
   expect(trace.toasts.filter(toast => toast.startsWith('The scope could not be read'))).toHaveLength(1)
-  expect(HANDOFF_KEY).not.toBe(SECOND_HANDOFF_KEY)
+  expect(trace.notifications).toEqual(expect.arrayContaining([expect.stringContaining('Which port?')]))
   await ui.unmount()
 })
 
