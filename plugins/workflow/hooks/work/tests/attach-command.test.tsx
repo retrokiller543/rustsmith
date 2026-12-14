@@ -6,7 +6,7 @@ import { mountInbox, openReader } from './inbox-kit'
 import { bareBranch, planOf, UPPER } from './items-kit'
 import { registeredPlan, UPPER_FOLDER } from './registered-kit'
 import { board } from '../state'
-import { boardTest, checkoutAtPath, entryOf, planIn, REPO_A, REPO_B, setBoard, unreadableScope } from './scope-kit'
+import { boardTest, checkoutAtPath, entryOf, planIn, REPO_A, REPO_B, setBoard, unreadableQuestions, unreadableScope } from './scope-kit'
 import type { TestEngine } from './fixtures'
 import { openTab, runWork, tabLabels, titleDrawn } from './session-kit'
 import { openWorkbench } from './workbench-kit'
@@ -182,6 +182,16 @@ test('/work attach after a registry that became unreadable names the repository 
   const text = await runWork($, 'attach nope')
 
   expect(text).toBe(`No work is named nope. Attach one of: their-plan. The work items of ${ROOT} could not be read.`)
+})
+
+test('/work attach when the board cannot be read at all does not say that no work is registered, and says why', async ($, on) => {
+  unreadableQuestions(on, 'the questions are gone')
+  await startWork($, on, [])
+
+  const text = await runWork($, 'attach nope')
+
+  expect(text).toBe('No work is named nope. Nothing can be attached. The board could not be read anew: workflow: $.state.get: the questions are gone.')
+  expect(text).not.toContain('No work is registered')
 })
 
 boardTest('none detaches and is not a name of work', () => {

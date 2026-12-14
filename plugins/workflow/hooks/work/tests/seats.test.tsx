@@ -338,6 +338,28 @@ for (const [seat] of VIEWS) {
   })
 }
 
+test('a full view that the engine ended is kept as ended again after the first write of it was refused', async () => {
+  const { $, writes } = seatSession()
+  const refused = { count: 0 }
+  const refusing = {
+    ...$,
+    clock: { after: (_: number, run: () => void) => void run() },
+    state: {
+      ...$.state,
+      set: (...args: Parameters<typeof $.state.set>) => (refused.count++ === 0 ? Promise.reject(new Error('the state is full')) : $.state.set(...args)),
+    },
+  } as unknown as typeof $
+
+  noteDrawn('full')
+  keepEnded(refusing)
+  await settled()
+  expect(writes).toEqual([])
+  keepEnded(refusing)
+  await settled()
+  expect(writes).toEqual([{ key: 'ended', value: true }])
+  forgetDrawn()
+})
+
 for (const [seat, , , tab] of VIEWS) {
   test(`Escape in a ${seat} that the engine redraws inline while the close still reads state is refused, and docks the pane on the ${tab} tab`, async () => {
     const { $, handed, held, opens } = seatSession({ stored: { seat, tab } })
