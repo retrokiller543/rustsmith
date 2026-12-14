@@ -134,23 +134,25 @@ test('a scope that cannot be read is told once in a toast, and the notice still 
   await ui.unmount()
 })
 
-test('a question that no record says this session asked is held when another session holds its work, and one it asked itself is not', async ($, on) => {
-  const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+test('a question this session asked itself is answered here, also when another session holds its work', async ($, on) => {
+  const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
 
   await openItem(ui, QUESTION_KEY)
   expect(await shownText(ui)).not.toContain(HELD_LINE)
   expect(await hotkeys(ui)).toContain('1: 1 --tz')
+  expect(await shownText(ui)).toContain(': choose')
   await ui.unmount()
 })
 
 test('a question whose asker is unknown counts as another session\'s when the work is', async ($, on) => {
   on('state.get', { plugin: 'workflow', key: 'asked' } as object, () => ({ value: { value: [], version: 1 } }))
 
-  const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+  const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
 
   await openItem(ui, QUESTION_KEY)
   expect(await shownText(ui)).toContain(HELD_LINE)
   expect(await hotkeys(ui)).not.toContain('1: 1 --tz')
+  expect(await shownText(ui)).not.toContain(': choose')
   await ui.unmount()
 })
 

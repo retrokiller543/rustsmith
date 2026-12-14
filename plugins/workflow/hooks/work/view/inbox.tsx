@@ -96,7 +96,7 @@ export function sendBar(elements: Elements, shown: readonly Shown[], actions: In
 /** The keys that work while the pane has the keyboard, and after them the `more` of the pane. The letters that have no button of their own are buttons here, since a key only presses a button. */
 export function hintLine(elements: Elements, open: InboxItem, actions: InboxActions, more: readonly RenderElement[]) {
   const { Text, Button } = elements
-  const hasDigits = open.options.length > 0 && open.approves === undefined
+  const hasDigits = open.options.length > 0 && open.approves === undefined && open.isHeld !== true
 
   return hintRow(elements, [
     <Button key="hint-next" plain dimColor hotkey="j" label="next" onPress={() => actions.move(1)} />,
