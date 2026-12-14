@@ -229,12 +229,12 @@ function placeholderFor(draft: Draft | undefined): string {
   return draft.note === '' ? 'Add a note…' : 'Replace the note…'
 }
 
-/** The end of an open card: the field for an answer or a note, or Seen on a notice. */
-function closing({ Box, Button, Input }: Elements, shown: Shown, actions: CardActions) {
+/** The end of an open card: the field for an answer or a note, or Seen on a notice. The box is as wide as the room inside the card, `columns`, since the engine wraps what is typed at the width of the box that holds the field, and at that of the whole pane without one. */
+function closing({ Box, Button, Input }: Elements, shown: Shown, columns: number, actions: CardActions) {
   const { item, id, draft } = shown
 
   return (
-    <Box key={`closing-${id}`} marginTop={1}>
+    <Box key={`closing-${id}`} width={columns} marginTop={1}>
       {isAnswerable(item) ? (
         <Input key={`answer-${id}`} placeholder={placeholderFor(draft)} submitLabel="Keep" onSubmit={value => actions.note(shown, value)} />
       ) : (
@@ -289,7 +289,7 @@ export function itemAnswer(elements: Elements, shown: Shown, opened: Opened, act
       )}
       {readingButtons(elements, shown, partOf(shown, opened), opened.isReading, actions)}
       {offers(elements, shown, opened, actions)}
-      {closing(elements, shown, actions)}
+      {closing(elements, shown, opened.columns, actions)}
     </Box>
   )
 }
