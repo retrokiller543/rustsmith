@@ -56,6 +56,11 @@ export function isUnread(repo: string): boolean {
   return !board.itemsRead.has(repo) && board.checkouts.some(checkout => checkout.repo === repo)
 }
 
+/** Whether work is in a repository that has no checkout on the board, so that nothing is known of it here. */
+export function isNotOpen(work: WorkRef | null): boolean {
+  return work !== null && !board.checkouts.some(checkout => checkout.repo === work.repo)
+}
+
 /** Whether the work was registered by this session. */
 export function isOwnWork(work: WorkRef | null): boolean {
   return entryOf(work)?.isMine === true

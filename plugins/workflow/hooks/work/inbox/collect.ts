@@ -9,7 +9,7 @@ import { newestUnmerged } from '../items/facts'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
-import { entryOf, isOwnWork, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
+import { entryOf, isNotOpen, isOwnWork, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Place } from '../view/card'
@@ -189,11 +189,11 @@ function blockedItems(checkout: Checkout, branch: string): Built[] {
   ]
 }
 
-/** Who holds an item of a checkout of `repo` that belongs to `work`, when that is not this session. It is asked only of what is answered with a message to the lead of the session that holds the work: questions, findings and gate rows. A plan's approval and a question about giving up work are kept in the shared store, a pending reply or fix is of this session's own watch and goes to this session's lead, and a notice asks nothing. */
+/** Who holds an item of a checkout of `repo` that belongs to `work`, when that is not this session. Work of a repository that is not open here is held elsewhere too, since this session's own would be on the board. It is asked only of what is answered with a message to the lead of the session that holds the work: questions, findings and gate rows. A plan's approval and a question about giving up work are kept in the shared store, a pending reply or fix is of this session's own watch and goes to this session's lead, and a notice asks nothing. */
 function holding(repo: string | null, work: WorkRef | null): Pick<InboxItem, 'held'> {
   if ([repo, work?.repo].some(one => one != null && isUnread(one))) return { held: 'unknown' }
 
-  return entryOf(work)?.isMine === false ? { held: 'elsewhere' } : {}
+  return isNotOpen(work) || entryOf(work)?.isMine === false ? { held: 'elsewhere' } : {}
 }
 
 /** The items of a checkout, each belonging to the work that holds the checkout. */

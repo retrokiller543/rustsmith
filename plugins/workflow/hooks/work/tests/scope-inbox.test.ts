@@ -15,6 +15,8 @@ import { boardTest, checkoutAtPath, planIn, REPO_A, REPO_B, refTo, setBoard } fr
 
 const MINE = planIn('mine', '/w/app-mine')
 const THEIRS = planIn('theirs', '/w/app-theirs', REPO_A, false)
+const OTHER = planIn('other', null, REPO_B)
+const GONE = { repo: REPO_A, id: 'plan:gone' }
 const HANDED = { ...MINE, item: { ...MINE.item, handedOffAt: 'then', handoff: 'done' } }
 const CHECKOUTS = [checkoutAtPath('/w/app-mine', REPO_A, 'feat/mine'), checkoutAtPath('/w/app-theirs', REPO_A, 'feat/theirs')]
 const BOOK = { next: 2, open: [questionWith([], { worktree: '/w/app-theirs' })] }
@@ -104,9 +106,6 @@ for (const { what, read } of [
   })
 }
 
-const OTHER = planIn('other', null, REPO_B)
-const GONE = { repo: REPO_A, id: 'plan:gone' }
-
 for (const { what, items, extra, work } of [
   { what: 'that holds its worktree, when that is its own, whatever its Work line names', items: [MINE, OTHER], extra: { worktree: '/w/app-mine', work: refTo(OTHER) }, work: refTo(MINE) },
   { what: 'its Work line names, when another session holds its worktree', items: [MINE, THEIRS], extra: { worktree: '/w/app-theirs', work: refTo(MINE) }, work: refTo(MINE) },
@@ -158,4 +157,15 @@ boardTest('a notice about this session\'s own work is announced while other work
   expect(all.map(item => item.kind)).toEqual(['ready'])
   expect(noticeable.map(item => item.kind)).toEqual(['ready'])
   expect(await scopedInbox($, { next: 1, open: [] })).toEqual([])
+})
+
+boardTest('a question another session asked for work of a repository that is not open here is held, and one this session asked is not', async () => {
+  const open = [questionWith([], { worktree: '/w/elsewhere', work: refTo(OTHER) })]
+
+  setBoard([MINE], CHECKOUTS)
+
+  expect(owners({ next: 2, open })).toEqual({ question: { work: null, held: 'elsewhere' } })
+  await askedHere(open)
+  expect(owners({ next: 2, open })).toEqual({ question: { work: refTo(MINE), held: undefined } })
+  await askedHere([])
 })
