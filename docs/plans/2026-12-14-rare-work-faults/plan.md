@@ -168,7 +168,7 @@ None
   task and a step with a wrapped title are read with their tier, dependencies and files, ticked, and
   frozen but for the tick; a task with a wrapped title added under `## Deviations` is refused; and a
   bold that never closes is named when the plan is written
-- [ ] **T7 — What was not read, or read long ago, says so** — tier: standard; depends on: T2, T3;
+- [x] **T7 — What was not read, or read long ago, says so** — tier: standard; depends on: T2, T3;
   files: `state.ts`, `forgejo.ts`, `items/stages.ts`, `view/work-branches.ts`, `view/work-plan.ts`,
   `view/work-item.tsx`, `view/band.tsx`, `tests/forgejo.test.tsx`, `tests/items-stages.test.ts`,
   `tests/band.test.tsx`, `tests/work-sure.test.tsx`, `tests/work-left-out.test.tsx`.
@@ -178,7 +178,7 @@ None
   failed CI or a conflict in the band keep standing and end in `, last read`. Rules: GENERAL-1,
   GENERAL-2, GENERAL-6; done when: `some-tests.sh forgejo stages band work-` passes with a test for
   each of the four, the second one with a merged stack of over 60 branches above a live one
-- [ ] **T8 — The Workbench always has room for its send bar** — tier: senior (how the room is shared
+- [x] **T8 — The Workbench always has room for its send bar** — tier: senior (how the room is shared
   between four tabs, each drawn by its own code, is found while building); files:
   `workbench/pane.ts`, `view/workbench.tsx`, `view/inbox-card.tsx`, `view/inbox.tsx`,
   `view/review.tsx`, `view/review-plan.ts`, `inbox/pane.ts`, `findings/pane.ts`,
@@ -218,3 +218,12 @@ A repository whose path ends another's, as `/app` and `/srv/app`, is named by it
 (`/app:csv`) when its shorter forms tell it from no other.
 
 The tidying that the review of this branch found waits for the second branch of the plan.
+
+T8 measures what the Workbench draws rather than the stored texts, since a table draws more characters
+than it holds. It also changed `workbench/room.ts` (new), `view/plan-text.tsx`, `view/reader.tsx`,
+`README.md` and `tests/workbench-room.test.tsx` (new), and left `view/review.tsx` and
+`view/review-plan.ts` as they were. Code that does not fit is left out whole, and very long titles and
+kept answers are shortened too, which they say. What is sent is never shortened. The Reader itself can
+still overflow for an item whose option details are very long together, as it did before.
+
+T9 also does the tidying that the review of the first branch put off.
