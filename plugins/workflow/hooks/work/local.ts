@@ -180,6 +180,7 @@ async function noticeItems($: EngineInterface, repos: readonly string[]) {
 
   board.items = loaded.flatMap(({ repo, items }) => items ?? lastItems.filter(entry => entry.repo === repo))
   board.itemsRead = new Set(loaded.filter(({ repo, items }) => items !== null || lastRead.has(repo)).map(({ repo }) => repo))
+  board.itemsFailed = new Set(loaded.filter(({ failure }) => failure !== null).map(({ repo }) => repo))
 
   for (const { failure } of loaded) {
     if (failure !== null) noticeQuestionsFailure($, failure)

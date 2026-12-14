@@ -15,7 +15,7 @@ export const REPO_B = '/w/other'
 
 /** Empties the board, as a test that set it up leaves it. */
 export function clearBoard() {
-  Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set(), gone: new Set() })
+  Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set(), itemsFailed: new Set(), gone: new Set() })
 }
 
 /** A test of what a board that the test sets up shows, which is left empty after it. */
@@ -46,7 +46,7 @@ export function checkoutAtPath(path: string, repo = REPO_A, branch: string | nul
 
 /** Puts these items and checkouts on the board, as a refresh that read the work items of their repositories does. */
 export function setBoard(items: BoardItem[], checkouts: Checkout[] = []) {
-  Object.assign(board, { items, checkouts, itemsRead: new Set(checkouts.map(checkout => checkout.repo)) })
+  Object.assign(board, { items, checkouts, itemsRead: new Set(checkouts.map(checkout => checkout.repo)), itemsFailed: new Set() })
 }
 
 /** Makes the session's kept scope this one, as if the person had attached it before. */
