@@ -284,3 +284,23 @@ test('a scope that cannot be kept after a take-over is told in a toast, and the 
   expect(trace.toasts).toContainEqual(expect.stringContaining('The scope could not be kept: '))
   expect(registered(trace)).toEqual([bothBranches()])
 })
+
+test('a take-over is reported as done when the registry cannot be read right after it moved the work', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+  const moved = { isDone: false }
+
+  on('store.set', { key: itemsKey(ROOT) } as object, (_, e, next) => {
+    moved.isDone = true
+
+    return next(e)
+  })
+  on('store.get', { key: itemsKey(ROOT) } as object, (_, e, next) => (moved.isDone ? { deny: 'the registry is unreadable' } : next(e)))
+
+  const trace = await beside($, on, sessionFile('s1', 10))
+
+  await work($, 'take-over', { slug: SLUG })
+  await consent($, 'take-over')
+  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+  expect(scope.kept).toEqual({ kind: 'auto' })
+  expect(registered(trace)).toEqual([bothBranches()])
+})

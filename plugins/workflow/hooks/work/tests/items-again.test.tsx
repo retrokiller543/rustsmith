@@ -4,6 +4,7 @@ import type { PlanItem } from '../items/model'
 import { withBranch } from '../items/model'
 import { itemsKey } from '../items/registry'
 import { act, bothBranches, CORE, finishing, LATER, left, merge, UI, world } from './finish-kit'
+import { stateHolds } from './inbox-cards-kit'
 import { ROOT } from './fixtures'
 import { BOTTOM, FOLDER, planItem, registered, SLUG, UPPER, work } from './items-kit'
 import { gate, UPPER_FOLDER } from './registered-kit'
@@ -108,4 +109,25 @@ test('a call that names no work is refused when the session holds several, namin
   expect(registered(trace)).toEqual([bothBranches(), small])
   expect(await work($, 'handoff', { slug: SLUG })).toContain(`${SLUG} is handed off`)
   expect(await work($, 'give-up', { branch: 'fix/quotes' })).toContain('Only the person can allow this')
+})
+
+test('starting the older of two works again attaches that one, and starting the newer one sets the scope back to auto', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+  const newer = act({ goal: 'Newer', branch: { name: UPPER, tasks: [], worktree: UPPER_FOLDER, pull: null } })
+
+  await finishing($, on, world(), act(), { store: { [itemsKey(ROOT)]: { version: 1, items: [act(), newer] } } })
+  expect(await work($, 'start', { goal: 'Escape quotes again', branch: BOTTOM, base: 'main' })).toContain('Escape quotes again')
+  expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id: `act:${BOTTOM}` })
+  expect(await work($, 'start', { goal: 'Newer again', branch: UPPER, base: 'main' })).toContain('Newer again')
+  expect(scope.kept).toEqual({ kind: 'auto' })
+})
+
+test('drafting the older of two plans again attaches that one', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+  const older = planItem({ approved: null, stacks: [] })
+  const newer = planItem({ slug: '2026-12-13-newer', draft: `${ROOT}/.tasks/drafts/2026-12-13-newer/plan.md`, approved: null, stacks: [], handedOffAt: '2026-12-01T00:00:00.000Z' })
+
+  await finishing($, on, world(), older, { store: { [itemsKey(ROOT)]: { version: 1, items: [older, newer] } } })
+  expect(await work($, 'draft', { slug: SLUG })).toContain('Registered')
+  expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id: `plan:${SLUG}` })
 })
