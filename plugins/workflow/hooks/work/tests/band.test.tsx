@@ -146,6 +146,25 @@ test('a failed CI stays in the band as last read once the forge cannot be read',
   expect(row).toContain('GitHub cannot be read')
 })
 
+test('a conflict stays in the band as last read once the forge cannot be read', async ($, on) => {
+  let isDown = false
+  const view = { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'abc', checks: ['SUCCESS'], mergeable: 'CONFLICTING' }) }
+  const respond = (line: string) => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined)
+
+  await startWork($, on, [HANDED], [GREEN], { commands: { ...forgeOf([GREEN]), ...READ_THREADS, 'gh pr view': view }, files: { [REQUEST]: watching(1) }, respond }, { bottom: tick(REGISTERED, 'T1', 'T3') })
+  await (await openSidebar($)).unmount()
+  expect(await bandRow($, 120)).toContain('#12 conflicts')
+  expect(await bandRow($, 120)).not.toContain('last read')
+
+  isDown = true
+  await runWork($, 'work')
+
+  const row = await bandRow($, 120)
+
+  expect(row).toContain('#12 conflicts, last read')
+  expect(row).toContain('GitHub cannot be read')
+})
+
 test('a handed over item whose pull request went red again is not ready', async ($, on) => {
   const look = await banded($, on, { items: [HANDED], pulls: [PULL], commands: READ_THREADS, files: { [REQUEST]: watching(1) } })
   const row = await look()
