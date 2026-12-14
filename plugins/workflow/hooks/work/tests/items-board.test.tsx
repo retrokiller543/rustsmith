@@ -13,6 +13,7 @@ import { runWork } from './session-kit'
 const ACT: ActItem = { kind: 'act', session: 's2', goal: 'fix it', issues: [], base: 'main', branch: { name: 'fix/x', tasks: [], worktree: null, pull: null }, handedOffAt: null }
 const QUESTION = 'Which format?'
 
+const DEFAULT_REF = 'git symbolic-ref refs/remotes/origin/HEAD'
 const NOTHING_MERGED: GitReply = { exitCode: 1, stdout: '', stderr: '' }
 
 /** What a git command answered. */
@@ -86,13 +87,41 @@ function gitWithMerged(line: string): GitReply {
   return line === 'git cat-file blob blob1' ? { exitCode: 0, stdout: tick(REGISTERED, 'T1', 'T3'), stderr: '' } : NOTHING_MERGED
 }
 
-test('what is merged is read from the plan on the remote-tracking branch of each stack base, once for each base', async () => {
+test('what is merged is read from the plan on the remote-tracking branch of each stack base, once for each base, and the default branch is not known to hold any', async () => {
   const asked: string[] = []
   const [entry] = await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, gitWithMerged, asked), ROOT)
 
   expect([...(entry?.progress?.merged ?? [])]).toEqual(['T1', 'T3'])
   expect(entry?.progress?.tasks.filter(task => task.done).map(task => task.id)).toEqual(['T1', 'T3'])
-  expect(asked).toEqual([MERGED_SPEC, 'git cat-file blob blob1'])
+  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC, 'git cat-file blob blob1'])
+})
+
+const TRUNK_SPEC = MERGED_SPEC.replace('origin/main', 'origin/trunk')
+
+/** Git as origin's default branch is `trunk` and holds the plan with T1 and T3 ticked, and any other ref is gone. */
+function gitWithTrunk(line: string): GitReply {
+  if (line === DEFAULT_REF) return { exitCode: 0, stdout: 'refs/remotes/origin/trunk\n', stderr: '' }
+
+  if (line === TRUNK_SPEC) return { exitCode: 0, stdout: 'blob1\n', stderr: '' }
+
+  return line === MERGED_SPEC ? NOTHING_MERGED : gitWithMerged(line)
+}
+
+test('the plan on the default branch counts as merged when the remote-tracking ref of the stack base is gone', async () => {
+  const asked: string[] = []
+  const [entry] = await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, gitWithTrunk, asked), ROOT)
+
+  expect([...(entry?.progress?.merged ?? [])]).toEqual(['T1', 'T3'])
+  expect(asked).toEqual([DEFAULT_REF, TRUNK_SPEC, MERGED_SPEC, 'git cat-file blob blob1'])
+})
+
+test('a base that is the default branch is read once', async () => {
+  const asked: string[] = []
+  const git = (line: string): GitReply => (line === DEFAULT_REF ? { exitCode: 0, stdout: 'refs/remotes/origin/main\n', stderr: '' } : gitWithMerged(line))
+
+  await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, git, asked), ROOT)
+
+  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC, 'git cat-file blob blob1'])
 })
 
 test('a missing ref or path means nothing is merged, and a plan not approved asks git nothing', async () => {
@@ -103,7 +132,7 @@ test('a missing ref or path means nothing is merged, and a plan not approved ask
 
   expect(none?.progress?.merged.size).toBe(0)
   expect(unapproved?.progress?.merged.size).toBe(0)
-  expect(asked).toEqual([MERGED_SPEC])
+  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC])
 })
 
 test('a git failure other than a missing ref or path is not taken for nothing merged', async () => {
@@ -131,5 +160,5 @@ test('a stack based on a branch of the plan itself reads nothing from it: a push
   const [entry] = await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [stacked] }, {}, git, asked), ROOT)
 
   expect(entry?.progress?.merged.size).toBe(0)
-  expect(asked).toEqual([MERGED_SPEC])
+  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC])
 })

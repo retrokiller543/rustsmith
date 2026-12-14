@@ -58,6 +58,32 @@ test('what is merged is the plan on origin/<base>: a remote branch or path that 
   await expect(mergedTexts(engine(), root, APPROVED)).rejects.toThrow('git could not look for')
 })
 
+test('the plan on origin\'s default branch is merged when the remote-tracking ref of the stack base is gone, and an unknown default branch leaves only the bases', async () => {
+  const { root, repo } = repository()
+  const stacked = { ...APPROVED, stacks: [{ name: 'S1', base: 'feat/model', branches: [] }] } as unknown as Parameters<typeof mergedTexts>[2]
+
+  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
+  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  git(repo, 'checkout', '-q', '-b', 'feat/model')
+  git(repo, 'push', '-q', 'origin', 'feat/model')
+  fs.mkdirSync(path.join(repo, 'docs/plans/p'), { recursive: true })
+  fs.writeFileSync(path.join(repo, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
+  git(repo, 'add', PLAN_PATH)
+  git(repo, 'commit', '-q', '-m', 'plan')
+  git(repo, 'push', '-q', 'origin', 'HEAD:master')
+  git(repo, 'fetch', '-q')
+  git(repo, 'remote', 'set-head', 'origin', 'master')
+  git(repo, 'push', '-q', 'origin', '--delete', 'feat/model')
+  git(repo, 'fetch', '-q', '--prune', 'origin')
+
+  expect(gitFails(repo, 'rev-parse', '--verify', `${ORIGIN_REFS}feat/model`)).toBe(true)
+  expect(await mergedTexts(engine(), repo, stacked)).toEqual(['- [x] **T1 — A** — done when: x\n'])
+
+  git(repo, 'remote', 'set-head', 'origin', '--delete')
+
+  expect(await mergedTexts(engine(), repo, stacked)).toEqual([])
+})
+
 test('a push of a branch of the plan that a later stack is based on merges nothing', async () => {
   const { root, repo } = repository()
   const stacked = { ...APPROVED, stacks: [{ name: 'S1', base: 'master', branches: [{ name: 'feat/a', tasks: ['T1'], worktree: null, pull: null }] }, { name: 'S2', base: 'feat/a', branches: [] }] } as unknown as Parameters<typeof mergedTexts>[2]
