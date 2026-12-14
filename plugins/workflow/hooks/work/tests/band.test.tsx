@@ -8,7 +8,7 @@ import { OWNER_SCOPE } from './inbox-cards-kit'
 import { bareBranch, BOTTOM, FOLDER, planOf, SLUG, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { keptScope, unreadableQuestions } from './scope-kit'
-import { bandRow, mountBand, openSidebar, spawnImplementer } from './session-kit'
+import { bandRow, mountBand, openSidebar, runWork, spawnImplementer } from './session-kit'
 import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
 
 const PULL = pull({ checks: ['FAILURE'] })
@@ -128,6 +128,22 @@ test('a handed over stack says the stack is ready for you', async ($, on) => {
   const look = await banded($, on, { items: [stacked], pulls: [GREEN, upper], ticked: ['T1', 'T2', 'T3'], commands: READ_THREADS, files: { [REQUEST]: watching(2) } })
 
   expect(await look()).toBe('● 2026-12-12-export Review · 2 PRs green · stack ready for you  /work')
+})
+
+test('a failed CI stays in the band as last read once the forge cannot be read', async ($, on) => {
+  let isDown = false
+
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [PULL], { respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined) }, { bottom: tick(REGISTERED, 'T1', 'T3') })
+  await (await openSidebar($)).unmount()
+  expect(await bandRow($, 120)).toContain('CI failed on #12')
+
+  isDown = true
+  await runWork($, 'work')
+
+  const row = await bandRow($, 120)
+
+  expect(row).toContain('CI failed on #12, last read')
+  expect(row).toContain('GitHub cannot be read')
 })
 
 test('a handed over item whose pull request went red again is not ready', async ($, on) => {

@@ -16,14 +16,14 @@ export type ReviewState = 'open' | 'draft' | 'merged' | 'closed'
 /** The combined CI result of a pull request's head commit. */
 export type CiState = 'running' | 'passed' | 'failed'
 
-/** One pull request the user opened from a worktree branch. */
+/** One pull request the user opened from a worktree branch. `ci` is null for a pull request without CI and `'unread'` when its status could not be read, which is not the same. */
 export type PullRequest = {
   number: number
   state: ReviewState
   comments: number
   commit: string
   url: string
-  ci: CiState | null
+  ci: CiState | 'unread' | null
 }
 
 /** A task of a plan (`T3`, `Review`) or a step of one (`T1.2`, indented under `T1`): title, tier, the tasks it waits for, and `parent`, the task a step belongs to. */

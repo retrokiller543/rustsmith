@@ -48,6 +48,27 @@ test('a pull request whose branch was deleted is matched by the worktree tip', (
   expect(branchOf({ number: 4, state: 'open', head: { ref: 'feat/other', sha: 'd4' } }, tips)).toBeNull()
 })
 
+test('a CI status that cannot be read is drawn as unread, not as no CI', async ($, on) => {
+  fakeHost(on, {
+    commands: {
+      'git remote get-url origin': { stdout: 'ssh://git@git.example.org/team/app.git\n' },
+      'gh auth status': { exitCode: 1 },
+      'tea logins list': { stdout: JSON.stringify(LOGINS) },
+      'tea api --login Home repos/team/app/pulls?state=open': { stdout: '[]' },
+      'tea api --login Home repos/team/app/pulls?state=closed': { stdout: JSON.stringify(CLOSED) },
+      'tea api --login Home repos/team/app/commits/d4/status': { exitCode: 1, stderr: 'timeout' },
+    },
+    heads: { [ROOT]: 'a0', [TREE]: 'd4' },
+  })
+
+  await startSession($)
+
+  const ui = await openSidebar($)
+
+  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe('CI ?')
+  await ui.unmount()
+})
+
 test('a Forgejo host found through its tea login shows my merged pull request and its CI', async ($, on) => {
   const calls: string[] = []
 

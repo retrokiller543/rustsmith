@@ -82,6 +82,27 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
   expect(await bandRow($)).toContain('Green?')
 })
 
+test('a closed pull request stays on the card as last read once the forge cannot be read', async ($, on) => {
+  let isDown = false
+
+  await startWork($, on, [BUILT_ACT], [pull({ state: 'CLOSED' })], { respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined) })
+
+  const read = await openTab($, 'work', 60)
+
+  expect(await texts(read)).toContain('built, its pull request was closed')
+  await read.unmount()
+
+  isDown = true
+  await runWork($, 'work')
+
+  const ui = await openTab($, 'work', 60)
+  const card = await texts(ui)
+
+  await ui.unmount()
+  expect(card).toContain('built, its pull request was closed, last read')
+  expect(card).not.toContain('built, its pull request was closed')
+})
+
 test('a long row of a branch in an unfolded run keeps its lead, and nothing is drawn wider than the pane', async ($, on) => {
   await startWatched($, on, [pull(), pull({ number: 13, branch: UPPER })])
 

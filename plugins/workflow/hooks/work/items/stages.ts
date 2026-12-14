@@ -7,8 +7,8 @@ export const STAGES = ['plan', 'build', 'ship', 'green', 'review', 'merged'] as 
 /** Where a branch or a whole item stands: being planned, built, taken through its gate to a pull request, driven to green, with the person for review, or merged. */
 export type Stage = (typeof STAGES)[number]
 
-/** What the stage of a branch needs of its pull request. `ci` is null without CI, `openBotThreads` null while nobody read them, and `isConflicted` null when the forge does not say. */
-export type PullFacts = { number: number; state: ReviewState; ci: CiState | null; openBotThreads: number | null; isConflicted: boolean | null }
+/** What the stage of a branch needs of its pull request. `ci` is null without CI and `'unread'` when its status could not be read, `openBotThreads` null while nobody read them, and `isConflicted` null when the forge does not say. */
+export type PullFacts = { number: number; state: ReviewState; ci: CiState | 'unread' | null; openBotThreads: number | null; isConflicted: boolean | null }
 
 /** The evidence the stage of one branch is read from. `ticks` counts the branch's tasks, null for work without any, whose gate stands in for them; `isMerged` also holds for a branch whose merge was recorded and whose pull request is not read any more. */
 export type BranchFacts = {
@@ -20,7 +20,7 @@ export type BranchFacts = {
   isHandedOff: boolean
 }
 
-/** What keeps an open pull request from being green, in words; none when it is. No CI counts as green, and so does what nobody could tell: threads that were not read, and a conflict the forge does not report. */
+/** What keeps an open pull request from being green, in words; none when it is. No CI counts as green, and so does what nobody could tell: threads that were not read, a CI status that was not, and a conflict the forge does not report; `isPullRead` tells those apart. */
 export function redReasons({ number, state, ci, openBotThreads, isConflicted }: PullFacts): string[] {
   const threads = openBotThreads ?? 0
 
@@ -33,9 +33,9 @@ export function redReasons({ number, state, ci, openBotThreads, isConflicted }: 
   ].filter(reason => reason !== null)
 }
 
-/** Whether what a green pull request rests on was read: the pull request is known and its threads were read. No CI is a fact, so a null `ci` counts as read. */
+/** Whether what a green pull request rests on was read: the pull request is known, its threads were read and so was its CI. No CI is a fact, so a null `ci` counts as read. */
 export function isPullRead(pull: PullFacts | null): boolean {
-  return pull !== null && pull.openBotThreads !== null
+  return pull !== null && pull.openBotThreads !== null && pull.ci !== 'unread'
 }
 
 /** A stage as a word with a capital. */

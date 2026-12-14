@@ -121,12 +121,12 @@ export async function readStatus($: EngineInterface, origin: Origin, login: Forg
   return runJson<ForgejoStatus>($, api(login, endpoint))
 }
 
-/** The CI state of a commit for the sidebar's list; null when the call fails. */
-export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string) {
+/** The CI state of a commit for the sidebar's list; `'unread'` when the call fails, since no CI is null. */
+export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string): Promise<CiState | 'unread' | null> {
   try {
     return ciFromStatus(await readStatus($, origin, login, commit))
   } catch {
-    return null
+    return 'unread'
   }
 }
 

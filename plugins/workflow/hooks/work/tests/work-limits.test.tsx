@@ -120,6 +120,20 @@ boardTest('the branches of a long stack that are not merged are drawn before the
   expect(card?.branchesLeftOut).toBe(10)
 })
 
+boardTest('the live branches of a later stack are drawn before a long merged stack above it', () => {
+  const merged = bareBranches(65, 'old').map(branch => ({ ...branch, merged: MERGED }))
+  const live = bareBranches(3, 'new')
+
+  board.items = [entryOf(planItem({ slug: 'two', stacks: [{ name: 'Stack 1', base: 'main', branches: merged }, { name: 'Stack 2', base: 'main', branches: live }] }))]
+
+  const card = planWork({ kind: 'item', repo: '/w/app', id: 'plan:two' }, NOTHING_WAITS).attached
+  const drawn = card?.sections.flatMap(section => section.groups.flatMap(group => (group.kind === 'one' ? [group.branch] : group.branches))).map(branch => branch.name)
+
+  expect(drawn).toEqual(expect.arrayContaining(['new/0', 'new/1', 'new/2']))
+  expect(drawn).toHaveLength(60)
+  expect(card?.branchesLeftOut).toBe(8)
+})
+
 boardTest('plans of worktrees no work holds past the limit are counted in the Tasks tab, the first ones drawn', () => {
   const plan = { slug: 'p', done: 0, total: 0, tasks: [], questions: [], files: new Map() }
 

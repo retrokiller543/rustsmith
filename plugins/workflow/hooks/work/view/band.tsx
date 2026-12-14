@@ -1,4 +1,4 @@
-import { checkoutPathsOf, forgeOf, isStageRead, itemStage, openPulls } from '../items/facts'
+import { checkoutPathsOf, forgeOf, isForgeStatusRead, isStageRead, itemStage, openPulls } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
 import { type Stage, isOpenState, redReasons, stageName } from '../items/stages'
 import { plain } from '../one-line'
@@ -103,11 +103,12 @@ function nameOf({ item }: BoardItem): string {
   return line(issue === undefined || issue.trim() === '' ? itemName(item) : issue, NAME_CELLS)
 }
 
-/** What is red for the item, in words: a failed CI, a conflict, a forge that cannot be read, and what the watch could not do. */
+/** What is red for the item, in words: a failed CI, a conflict, a forge that cannot be read, and what the watch could not do. A failed CI and a conflict end in `, last read` while the forge of the item cannot be read, since they may be mended by now. */
 function redParts(entry: BoardItem): Part[] {
   const pulls = openPulls(entry)
-  const failed = pulls.filter(pull => pull.ci === 'failed').map(pull => `CI failed on #${pull.number}`)
-  const conflicts = pulls.filter(pull => pull.isConflicted === true).map(pull => `#${pull.number} conflicts`)
+  const old = forgeOf(entry).every(status => isForgeStatusRead(status)) ? '' : ', last read'
+  const failed = pulls.filter(pull => pull.ci === 'failed').map(pull => `CI failed on #${pull.number}${old}`)
+  const conflicts = pulls.filter(pull => pull.isConflicted === true).map(pull => `#${pull.number} conflicts${old}`)
   const down = forgeOf(entry).flatMap(status => (status.kind === 'error' ? [`${FORGE_NAME[status.forge]} cannot be read`] : []))
   const all = [...new Set([...failed, ...conflicts, ...down, ...watchProblems()])]
   const shown = all.slice(0, RED_PARTS).map((text): Part => ({ kind: 'red', text: line(text, PART_CELLS), tone: 'error' }))
