@@ -272,15 +272,23 @@ test('taking a plan over sets the scope back to auto, so that the work taken ove
   expect(scope.kept).toEqual({ kind: 'auto' })
 })
 
-test('a scope that cannot be kept after a take-over is told in a toast, and the take-over stands', async ($, on) => {
-  keptScope(on, { kind: 'none' })
-  on('state.set', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: 'the store is full' }))
-
+/** A session beside the one that holds the plan takes it over, asked, answered and asked again; gives the trace and the last reply. */
+async function takenOver($: TestEngine, on: TestOn) {
   const trace = await beside($, on, sessionFile('s1', 10))
 
   await work($, 'take-over', { slug: SLUG })
   await consent($, 'take-over')
-  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+
+  return { trace, reply: await work($, 'take-over', { slug: SLUG }) }
+}
+
+test('a scope that cannot be kept after a take-over is told in a toast, and the take-over stands', async ($, on) => {
+  keptScope(on, { kind: 'none' })
+  on('state.set', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: 'the store is full' }))
+
+  const { trace, reply } = await takenOver($, on)
+
+  expect(reply).toContain(`${SLUG} is this session's now`)
   expect(trace.toasts).toContainEqual(expect.stringContaining('The scope could not be kept: '))
   expect(registered(trace)).toEqual([bothBranches()])
 })
@@ -296,16 +304,6 @@ function whenMoved(on: TestOn): { isDone: boolean } {
   })
 
   return moved
-}
-
-/** A session beside the one that holds the plan takes it over, asked, answered and asked again; gives the trace and the last reply. */
-async function takenOver($: TestEngine, on: TestOn) {
-  const trace = await beside($, on, sessionFile('s1', 10))
-
-  await work($, 'take-over', { slug: SLUG })
-  await consent($, 'take-over')
-
-  return { trace, reply: await work($, 'take-over', { slug: SLUG }) }
 }
 
 test('a take-over is reported as done when the registry cannot be read right after it moved the work', async ($, on) => {

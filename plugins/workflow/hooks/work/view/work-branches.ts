@@ -3,7 +3,7 @@ import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead } from '../
 import type { WorkBranch } from '../items/model'
 import { itemId } from '../items/model'
 import { type BranchFacts, type Stage, branchStage, isPullRead, redReasons } from '../items/stages'
-import type { BoardItem, CiState, Checkout } from '../state'
+import type { BoardItem, CiRead, Checkout } from '../state'
 import { board } from '../state'
 import { shownLine } from './plan-text'
 import { type Tone, keepFirst, plural, uniqueKeys } from './shared'
@@ -27,7 +27,7 @@ export type TreeSection = { key: string; heading: string | null; groups: TreeGro
 const READ_FROM: readonly Stage[] = ['green', 'review']
 
 /** The part that tells a CI state: null is no CI, which is a fact and drawn plain. */
-export function ciPart(ci: CiState | 'unread' | null): Part {
+export function ciPart(ci: CiRead): Part {
   switch (ci) {
     case 'unread':
       return { text: 'CI ?', tone: null }

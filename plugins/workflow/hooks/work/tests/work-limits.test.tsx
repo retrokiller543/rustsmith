@@ -5,7 +5,7 @@ import type { ActItem } from '../items/model'
 import type { BoardItem, Checkout, Run } from '../state'
 import { board } from '../state'
 import { planTasks } from '../view/tasks-plan'
-import { planWork, someRuns } from '../view/work-plan'
+import { type ItemCard, planWork, someRuns } from '../view/work-plan'
 import type { PullView } from '../watch/model'
 import { bareBranch, bareBranches, MERGED, planItem, planOf } from './items-kit'
 import { boardTest, entryOf, watchedPull } from './scope-kit'
@@ -100,6 +100,11 @@ boardTest('other work that is not merged is not left out of the list for work th
   expect(other.itemsLeftOut).toBe(1)
 })
 
+/** The names of the branches a card draws, in order, whether on a line of their own or folded in a run. */
+function drawnBranches(card: ItemCard | null | undefined): string[] | undefined {
+  return card?.sections.flatMap(section => section.groups.flatMap(group => (group.kind === 'one' ? [group.branch] : group.branches))).map(branch => branch.name)
+}
+
 boardTest('the branches of a long stack that are not merged are drawn before the ones that are', () => {
   const branches = bareBranches(70, 'feat').map((branch, at) => (at < 65 ? { ...branch, merged: MERGED } : branch))
 
@@ -107,7 +112,7 @@ boardTest('the branches of a long stack that are not merged are drawn before the
 
   const { attached } = planUnattached()
   const card = planWork({ kind: 'item', repo: '/w/app', id: 'plan:long' }, NOTHING_WAITS).attached
-  const drawn = card?.sections.flatMap(section => section.groups.flatMap(group => (group.kind === 'one' ? [group.branch] : group.branches))).map(branch => branch.name)
+  const drawn = drawnBranches(card)
 
   expect(attached).toBeNull()
   expect(drawn).toContain('feat/69')
@@ -122,7 +127,7 @@ boardTest('the live branches of a later stack are drawn before a long merged sta
   board.items = [entryOf(planItem({ slug: 'two', stacks: [{ name: 'Stack 1', base: 'main', branches: merged }, { name: 'Stack 2', base: 'main', branches: live }] }))]
 
   const card = planWork({ kind: 'item', repo: '/w/app', id: 'plan:two' }, NOTHING_WAITS).attached
-  const drawn = card?.sections.flatMap(section => section.groups.flatMap(group => (group.kind === 'one' ? [group.branch] : group.branches))).map(branch => branch.name)
+  const drawn = drawnBranches(card)
 
   expect(drawn).toEqual(expect.arrayContaining(['new/0', 'new/1', 'new/2']))
   expect(drawn).toHaveLength(60)

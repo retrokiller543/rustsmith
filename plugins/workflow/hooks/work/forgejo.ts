@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { BranchPullRequest } from './cli'
 import { runJson } from './cli'
 import type { Origin } from './origin'
-import type { BranchTip, CiState, PullRequest, ReviewState } from './state'
+import type { BranchTip, CiRead, CiState, PullRequest, ReviewState } from './state'
 import type { Check } from './watch/model'
 
 const PAGE = '50'
@@ -122,7 +122,7 @@ export async function readStatus($: EngineInterface, origin: Origin, login: Forg
 }
 
 /** The CI state of a commit for the sidebar's list; `'unread'` when the call fails, since no CI is null. */
-export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string): Promise<CiState | 'unread' | null> {
+export async function readCi($: EngineInterface, origin: Origin, login: ForgejoLogin, commit: string): Promise<CiRead> {
   try {
     return ciFromStatus(await readStatus($, origin, login, commit))
   } catch {
@@ -167,11 +167,11 @@ export async function readForgejo(
 
   const raws = [...open, ...closed]
   const ci = await Promise.all(
-    raws.map(raw => (raw.head?.sha === undefined ? null : readCi($, origin, login, raw.head.sha))),
+    raws.map(raw => (raw.head?.sha === undefined ? 'unread' : readCi($, origin, login, raw.head.sha))),
   )
 
   return raws.map((raw, index) => ({
     branch: branchOf(raw, tips) ?? '',
-    pullRequest: { ...toPullRequest(raw), ci: ci[index] ?? null },
+    pullRequest: { ...toPullRequest(raw), ci: ci[index] ?? 'unread' },
   }))
 }

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { branchOf, ciFromStatus } from '../forgejo'
 import { BRANCH, fakeHost, ROOT, TREE } from './fixtures'
-import { openSidebar, startSession } from './session-kit'
+import { mountBand, openSidebar, startSession } from './session-kit'
 
 const LOGINS = [
   { name: 'Other', url: 'https://codeberg.org', ssh_host: 'codeberg.org', user: 'me' },
@@ -66,6 +66,31 @@ test('a CI status that cannot be read is drawn as unread, not as no CI', async (
   const ui = await openSidebar($)
 
   expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe('CI ?')
+  await ui.unmount()
+})
+
+test('a pull request the forge lists without a head commit is drawn as unread, and the band is not green', async ($, on) => {
+  const open = { number: 5, state: 'open', comments: 0, html_url: 'https://git.example.org/team/app/pulls/5', user: { login: 'me' }, head: { ref: BRANCH } }
+
+  fakeHost(on, {
+    commands: {
+      'git remote get-url origin': { stdout: 'ssh://git@git.example.org/team/app.git\n' },
+      'gh auth status': { exitCode: 1 },
+      'tea logins list': { stdout: JSON.stringify(LOGINS) },
+      'tea api --login Home repos/team/app/pulls?state=open': { stdout: JSON.stringify([open]) },
+      'tea api --login Home repos/team/app/pulls?state=closed': { stdout: '[]' },
+    },
+    heads: { [ROOT]: 'a0', [TREE]: 'd4' },
+  })
+
+  await startSession($)
+
+  const ui = await openSidebar($)
+  const band = await mountBand($, 120)
+
+  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe('CI ?')
+  expect((await band.find({ type: 'Text', text: '● ' }))?.props.color).toBe('warning')
+  await band.unmount()
   await ui.unmount()
 })
 

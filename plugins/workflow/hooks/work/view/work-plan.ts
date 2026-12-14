@@ -1,6 +1,6 @@
 import { baseName } from '../base-name'
 import { waitingInReview } from '../inbox/collect'
-import { checkoutPathsOf, isStageRead, isUnmerged, itemStage } from '../items/facts'
+import { checkoutPathsOf, isItemForgeRead, isStageRead, isUnmerged, itemStage } from '../items/facts'
 import type { WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName, workName } from '../items/model'
 import { type Stage, stageName } from '../items/stages'
@@ -116,7 +116,7 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
     case 'build':
       return isSure ? 'being built' : 'being built, pull requests not read yet'
     case 'ship':
-      return closed > 0 ? closedStatus(closed, lines.length, isSure) : isSure ? 'built, no pull request yet' : 'built, pull requests not read yet'
+      return closed > 0 ? closedStatus(closed, lines.length, isItemForgeRead(entry)) : isSure ? 'built, no pull request yet' : 'built, pull requests not read yet'
     case 'green':
       return held > 0 ? `${held} of ${plural(lines.length, 'pull request')} held` : isSure ? 'green, not handed off yet' : 'green so far, some facts not read'
     case 'review':

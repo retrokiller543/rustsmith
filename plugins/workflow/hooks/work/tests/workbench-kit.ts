@@ -8,6 +8,9 @@ import { runWork } from './session-kit'
 import { cellsOf } from '../view/cells'
 import { startWork } from './work-tab-kit'
 
+/** The most characters the engine takes of what a pane draws. */
+export const LIMIT = 100_000
+
 /** A mounted Workbench. */
 export type WorkbenchUi = InboxUi
 

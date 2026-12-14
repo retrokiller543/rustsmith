@@ -4,10 +4,8 @@ import { expect, test } from 'claude-code/testing'
 import type { Elements } from '../view/shared'
 import { fitTexts, ROOM, sizeOf } from '../workbench/room'
 import { drawingPane } from './drawing-kit'
-import { undrawnSize } from './workbench-kit'
+import { LIMIT, undrawnSize } from './workbench-kit'
 
-/** How many characters the engine draws in a pane. */
-const LIMIT = 100_000
 const BAR = '0: send'
 const ADDRESS = 'https://a.example/12345'
 const ROW = '| a | +01:00 |\n'

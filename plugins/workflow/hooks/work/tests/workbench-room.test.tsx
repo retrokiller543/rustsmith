@@ -10,11 +10,10 @@ import type { TestEngine, TestOn } from './fixtures'
 import { ask, type InboxUi, markdown, openReader, pressedKeys, shownPart, shownText } from './inbox-kit'
 import { FOLDER } from './items-kit'
 import { texts } from './session-kit'
-import { cutLines, longProse, openWorkbench, undrawnSize, workbenchSession } from './workbench-kit'
+import { cutLines, LIMIT, longProse, openWorkbench, undrawnSize, workbenchSession } from './workbench-kit'
 
 const FINDING = `review:${FOLDER}:GENERAL-18:src/tz.rs:`
-/** How many characters the engine draws in a pane, and how many #81 measured with long texts open. */
-const LIMIT = 100_000
+/** How many characters #81 measured in a pane with long texts open. */
 const MEASURED = 138_297
 const QUESTION = 'Which zone?'
 const READER = 'Cut here. The Reader shows it whole.'
@@ -113,6 +112,15 @@ test('an answer kept for the open item is drawn whole beside texts that are cut'
   await ui.input({ key: `answer-${id}`, text: answer })
   await expectWhole(ui)
   expect(await shownText(ui)).toContain(`→ ${answer}`)
+  await ui.unmount()
+})
+
+test('an answer of invisible characters, which draw as eight each, is cut though it has fewer characters than the limit', async ($, on) => {
+  const { ui, id } = await crowded($, on)
+
+  await ui.input({ key: `answer-${id}`, text: 'x\u200B'.repeat(9_900) })
+  await expectWhole(ui)
+  expect(await shownText(ui)).toContain('(cut here, the whole answer is kept and sent)')
   await ui.unmount()
 })
 

@@ -1,5 +1,5 @@
 import { capitalised } from '../one-line'
-import type { CiState, ReviewState } from '../state'
+import type { CiRead, ReviewState } from '../state'
 
 /** The stages of work, in order. */
 export const STAGES = ['plan', 'build', 'ship', 'green', 'review', 'merged'] as const
@@ -8,7 +8,7 @@ export const STAGES = ['plan', 'build', 'ship', 'green', 'review', 'merged'] as 
 export type Stage = (typeof STAGES)[number]
 
 /** What the stage of a branch needs of its pull request. `ci` is null without CI and `'unread'` when its status could not be read, `openBotThreads` null while nobody read them, and `isConflicted` null when the forge does not say. */
-export type PullFacts = { number: number; state: ReviewState; ci: CiState | 'unread' | null; openBotThreads: number | null; isConflicted: boolean | null }
+export type PullFacts = { number: number; state: ReviewState; ci: CiRead; openBotThreads: number | null; isConflicted: boolean | null }
 
 /** The evidence the stage of one branch is read from. `ticks` counts the branch's tasks, null for work without any, whose gate stands in for them; `isMerged` also holds for a branch whose merge was recorded and whose pull request is not read any more. */
 export type BranchFacts = {

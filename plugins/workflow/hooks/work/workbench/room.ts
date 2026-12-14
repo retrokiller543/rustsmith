@@ -1,6 +1,6 @@
 import type { RenderElement, RenderNode } from 'claude-code'
 
-import { fitted } from '../view/cells'
+import { fit } from '../view/cells'
 import { type InboxView, openedItem, shownItems } from '../view/inbox'
 import type { DrawnText } from '../view/markdown'
 import { shownLine, startOf } from '../view/plan-text'
@@ -128,19 +128,20 @@ export async function fitTexts(texts: readonly LongText[], room: number): Promis
 export function shortened(view: InboxView): InboxView {
   const { columns } = view
   const open = openedItem(shownItems(view.items, view.drafts), view.focus)?.item
-  const line = (text: string, cells: number) => fitted(shownLine(text), cells)
-  const isCut = open !== undefined && [open.title, open.meta].some(text => line(text, LINE_CELLS) !== shownLine(text))
+  const isCut = open !== undefined && [open.title, open.meta].some(text => fit(text, LINE_CELLS) !== shownLine(text))
 
   const items = view.items.map(item => {
-    if (item !== open) return { ...item, title: line(item.title, columns), meta: line(item.meta, columns), url: item.url === null ? null : line(item.url, columns) }
+    if (item !== open) return { ...item, title: fit(item.title, columns), meta: fit(item.meta, columns), url: item.url === null ? null : fit(item.url, columns) }
 
-    return isCut ? { ...item, title: line(item.title, LINE_CELLS), meta: [line(item.meta, LINE_CELLS), CUT_LINE].filter(part => part !== '').join(' · ') } : item
+    return isCut ? { ...item, title: fit(item.title, LINE_CELLS), meta: [fit(item.meta, LINE_CELLS), CUT_LINE].filter(part => part !== '').join(' · ') } : item
   })
 
   const drafts = view.drafts.map(draft => {
-    if (draft.key !== open?.key) return { ...draft, note: line(draft.note, columns) }
+    if (draft.key !== open?.key) return { ...draft, note: fit(draft.note, columns) }
 
-    return draft.note.length <= ANSWER_LENGTH ? draft : { ...draft, note: `${startOf(draft.note, ANSWER_LENGTH)}${CUT_ANSWER}` }
+    const start = startOf(draft.note, ANSWER_LENGTH)
+
+    return start === draft.note ? draft : { ...draft, note: `${start}${CUT_ANSWER}` }
   })
 
   return { ...view, items, drafts, isCut }

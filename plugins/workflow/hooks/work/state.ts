@@ -16,14 +16,17 @@ export type ReviewState = 'open' | 'draft' | 'merged' | 'closed'
 /** The combined CI result of a pull request's head commit. */
 export type CiState = 'running' | 'passed' | 'failed'
 
-/** One pull request the user opened from a worktree branch. `ci` is null for a pull request without CI and `'unread'` when its status could not be read, which is not the same. */
+/** What is known of the CI of a pull request: its state, null for a pull request without CI, and `'unread'` when its status could not be read, which is not the same as none. */
+export type CiRead = CiState | 'unread' | null
+
+/** One pull request the user opened from a worktree branch. */
 export type PullRequest = {
   number: number
   state: ReviewState
   comments: number
   commit: string
   url: string
-  ci: CiState | 'unread' | null
+  ci: CiRead
 }
 
 /** A task of a plan (`T3`, `Review`) or a step of one (`T1.2`, indented under `T1`): title, tier, the tasks it waits for, and `parent`, the task a step belongs to. */
@@ -86,24 +89,17 @@ export type ForgeStatus =
   | { kind: 'error'; forge: ForgeKind; message: string }
   | { kind: 'ok'; forge: ForgeKind; readAt: number }
 
-/** Everything the pane and the band draw; rebuilt from its sources after a reload. `gone` holds the sessions that hold work and are gone, as the last refresh found them; a session that still runs, or that could not be told about, is not in it. `itemsFailed` holds the repositories found whose work items the latest refresh could not read, by their `repo` path, whether or not they were read before. */
+/** Everything the pane and the band draw; rebuilt from its sources after a reload. `gone` holds the sessions that hold work and are gone, as the last refresh found them; a session that still runs, or that could not be told about, is not in it. `itemsFailed` holds the repositories found whose work items the latest refresh could not read, by their `repo` path, whether or not they were read before. `searched` holds the folders searched for repositories, shown when none was found. `pullRequests` holds the pull requests by the path of the checkout whose branch they come from. `forge` holds the last forge read of each repository, by its `repo` path. `readyPlans` holds the finished drafts of this session that wait on the person, by their repository's `repo` path. `consents` holds the questions of this session about giving up or taking over work that wait on the person, by their repository's `repo` path. `items` holds the work items of every repository found, as the last refresh that could read them did. `itemsRead` holds the repositories found whose work items were read at least once, by their `repo` path; of any other nobody knows which session holds what. */
 export type Board = {
   checkouts: Checkout[]
-  /** The folders searched for repositories; shown when none was found. */
   searched: string[]
-  /** Pull requests by the path of the checkout whose branch they come from. */
   pullRequests: Map<string, PullRequest>
   runs: Map<string, Run>
-  /** The last forge read of each repository, by its `repo` path. */
   forge: Map<string, ForgeStatus>
   watch: WatchView | null
-  /** The finished drafts of this session that wait on the person, by their repository's `repo` path. */
   readyPlans: Map<string, ReadyPlan[]>
-  /** The questions of this session about giving up or taking over work that wait on the person, by their repository's `repo` path. */
   consents: Map<string, Consent[]>
-  /** The work items of every repository found, as the last refresh that could read them did. */
   items: BoardItem[]
-  /** The repositories found whose work items were read at least once, by their `repo` path. Of any other nobody knows which session holds what. */
   itemsRead: Set<string>
   itemsFailed: Set<string>
   gone: Set<string>

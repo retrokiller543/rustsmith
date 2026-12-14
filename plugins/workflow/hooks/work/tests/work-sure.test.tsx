@@ -2,10 +2,10 @@ import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST } from './fixtures'
 import { cellsOf } from '../view/cells'
-import { BOTTOM, UPPER } from './items-kit'
+import { BOTTOM, FOLDER, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { bandRow, openSidebar, openTab, runWork, startSession, texts } from './session-kit'
-import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWatched, startWork, UNREADABLE, watching } from './work-tab-kit'
+import { BUILT_ACT, failingForge, forgeOf, pull, READ_THREADS, startWatched, startWork, UNREADABLE, watching } from './work-tab-kit'
 
 test('a built item whose forge was not read is marked unread in the card and in the band', async ($, on) => {
   await startWork($, on, [BUILT_ACT], [], { commands: UNREADABLE })
@@ -58,10 +58,10 @@ test('a branch at ship with no worktree is marked unread, though its pull reques
 })
 
 test('a re-read of the forge that fails leaves green marked unread in the card and in the band', async ($, on) => {
-  let isDown = false
+  const forge = failingForge()
   const commands = { ...forgeOf([pull()]), ...READ_THREADS }
 
-  await startWork($, on, [BUILT_ACT], [], { commands, files: { [REQUEST]: watching(1) }, respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined) })
+  await startWork($, on, [BUILT_ACT], [], { commands, files: { [REQUEST]: watching(1) }, respond: forge.respond })
 
   const read = await openTab($, 'work', 60)
   const before = await texts(read)
@@ -70,7 +70,7 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
   expect(before).toEqual(expect.arrayContaining([' GREEN ', 'green, not handed off yet']))
   expect(await bandRow($)).not.toContain('Green?')
 
-  isDown = true
+  forge.goDown()
   await runWork($, 'work')
 
   const ui = await openTab($, 'work', 60)
@@ -83,16 +83,16 @@ test('a re-read of the forge that fails leaves green marked unread in the card a
 })
 
 test('a closed pull request stays on the card as last read once the forge cannot be read', async ($, on) => {
-  let isDown = false
+  const forge = failingForge()
 
-  await startWork($, on, [BUILT_ACT], [pull({ state: 'CLOSED' })], { respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined) })
+  await startWork($, on, [BUILT_ACT], [pull({ state: 'CLOSED' })], { respond: forge.respond })
 
   const read = await openTab($, 'work', 60)
 
   expect(await texts(read)).toContain('built, its pull request was closed')
   await read.unmount()
 
-  isDown = true
+  forge.goDown()
   await runWork($, 'work')
 
   const ui = await openTab($, 'work', 60)
@@ -101,6 +101,22 @@ test('a closed pull request stays on the card as last read once the forge cannot
   await ui.unmount()
   expect(card).toContain('built, its pull request was closed, last read')
   expect(card).not.toContain('built, its pull request was closed')
+})
+
+test('a closed pull request is not said to be last read after a successful read, though another branch has no worktree', async ($, on) => {
+  const plan = registeredPlan()
+  const [first] = plan.stacks
+  const branches = [{ name: BOTTOM, tasks: ['T1', 'T3'], worktree: FOLDER, pull: 12 }, { name: UPPER, tasks: ['T2'], worktree: null, pull: null }]
+  const built = { ...plan, handedOffAt: '2026-12-12T10:00:00Z', stacks: [{ ...(first ?? { name: 'Stack 1', base: 'main' }), branches }] }
+
+  await startWork($, on, [built], [pull({ state: 'CLOSED' })], {}, { draft: tick(REGISTERED, 'T1', 'T2', 'T3') })
+
+  const ui = await openTab($, 'work', 60)
+  const card = await texts(ui)
+
+  await ui.unmount()
+  expect(card).toContain('built, 1 pull request closed without merging')
+  expect(card).not.toContain('built, 1 pull request closed without merging, last read')
 })
 
 test('a long row of a branch in an unfolded run keeps its lead, and nothing is drawn wider than the pane', async ($, on) => {
