@@ -17,6 +17,7 @@ test('a tab with nothing on it says so, and has no button but the tabs and the t
 
   expect(await shownText(ui)).toBe('Nothing needs you right now.')
   expect(await hotkeys(ui)).toEqual(['f: read', 'w: workbench'])
+  expect((await viewButtons(ui)).map(({ key }) => key)).toEqual(['hint-f', 'hint-w'])
   await ui.unmount()
 
   const idle = await mountInbox($)
