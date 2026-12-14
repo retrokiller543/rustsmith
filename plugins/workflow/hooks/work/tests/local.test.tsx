@@ -48,8 +48,10 @@ test('a worktree shows its local changes, plan progress and the implementer work
   const ui = await openSidebar($)
 
   expect((await ui.find({ type: 'Text', text: /^feat\// }))?.text).toBe(BRANCH)
-  expect((await ui.find({ type: 'Text', text: /plan/ }))?.text).toBe('  2 changed · 1 unpushed · plan 1/3')
-  expect((await ui.find({ type: 'Text', text: /junior/ }))?.text).toMatch(/^junior · T2 format offsets · starting · now$/)
+  expect((await ui.find({ type: 'Text', text: /plan/ }))?.text).toBe('plan 1/3')
+  expect((await ui.find({ type: 'Text', text: /changed/ }))?.text).toBe('2 changed')
+  expect((await ui.find({ type: 'Text', text: /unpushed/ }))?.text).toBe('1 unpushed')
+  expect((await ui.find({ type: 'Text', text: /junior/ }))?.text).toMatch(/^⚙ junior · T2 format offsets · starting · now$/)
   expect((await ui.find({ type: 'Text', text: /code\.example\.org/ }))?.text).toBe(
     'code.example.org: no gh or tea login for this host',
   )

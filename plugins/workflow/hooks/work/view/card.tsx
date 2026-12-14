@@ -5,7 +5,7 @@ import { locationOf } from '../gate/model'
 import { isInside } from '../state'
 import { collapsePath } from '../tasks/plan-path'
 import { isWebAddress } from '../watch/clean'
-import { cellsOf } from './cells'
+import { cellsOf, fitted } from './cells'
 import { revealed } from './plan-text'
 import { type Elements, type Tone, baseName } from './shared'
 
@@ -61,11 +61,14 @@ export function chip({ Text }: Elements, label: string, tone: CardTone) {
   )
 }
 
-/** A dim heading with a rule that runs to the edge of `columns`. */
+/** A dim heading with a rule that runs to the edge of `columns`; without room for the rule, the heading alone is drawn, cut to the pane. */
 export function sectionRule({ Text }: Elements, heading: string, columns: number) {
+  const width = whole(columns, 1)
   const start = `${revealed(heading)} `
 
-  return <Text dimColor>{`${start}${RULE.repeat(Math.max(1, whole(columns, 1) - cellsOf(start)))}`}</Text>
+  if (cellsOf(start) >= width) return <Text dimColor>{fitted(revealed(heading), width)}</Text>
+
+  return <Text dimColor>{`${start}${RULE.repeat(width - cellsOf(start))}`}</Text>
 }
 
 /** An option's label as it is drawn, with a capital; the option itself keeps the words that are sent. */

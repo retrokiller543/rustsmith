@@ -1,16 +1,16 @@
 import { isReviewingIn } from '../findings/report'
 import { writtenGate } from '../gate/digest'
 import { isSettled } from '../gate/model'
-import type { GateState } from '../records'
+import type { GateRow, GateState } from '../records'
 import { runningIn } from '../runs'
-import type { BoardItem, Checkout, PlanTask } from '../state'
+import type { BoardItem, Checkout, ForgeStatus, PlanTask } from '../state'
 import { board, checkoutAt } from '../state'
 import { overlaps, waitsFor } from '../tasks/waves'
 import { branchesOf } from './checks'
 import type { PlanItem, WorkBranch } from './model'
 import { branchesIn } from './model'
 import type { BranchFacts, PullFacts, Stage } from './stages'
-import { branchStage, planStage } from './stages'
+import { branchStage, isOpen, isPullRead, planStage } from './stages'
 import type { TaskFacts } from './status'
 import { taskStatus } from './status'
 
@@ -31,6 +31,19 @@ export function checkoutOfBranch(branch: WorkBranch | null): Checkout | null {
   const checkout = branch?.worktree == null ? null : checkoutAt(branch.worktree)
 
   return checkout !== null && checkout.path === branch?.worktree && checkout.branch === branch.name ? checkout : null
+}
+
+/** This session's work in the order the tabs draw it: the newest that is not merged first, then the rest newest first. `newestLast` is in the order the board holds it, the newest last. */
+export function openFirst<T>(newestLast: readonly T[], isOpen: (one: T) => boolean): T[] {
+  const newest = [...newestLast].reverse()
+  const open = newest.find(isOpen)
+
+  return open === undefined ? newest : [open, ...newest.filter(one => one !== open)]
+}
+
+/** Whether a read of the forge says what its pull requests are: it was read, or the repository has no origin and so no pull requests. Anything else, a missing read included, leaves them unknown. */
+export function isForgeStatusRead(status: ForgeStatus | undefined): boolean {
+  return status?.kind === 'ok' || status?.kind === 'no-origin'
 }
 
 /** The state of a checkout's gate as the status counts it. The gate counts only when the gate tool wrote it. A pass counts only for a code gate that still covers the tree; a stale pass or a pass of a plan gate is none. */
@@ -106,17 +119,55 @@ export function itemStage(entry: BoardItem): Stage {
   return planStage(branchesIn(entry.item).map(branch => branchStage(branchFacts(entry, branch))))
 }
 
+/** The last read of the forge of each repository the item has a worktree in, or of every repository when it has none; a repository not read yet is waiting. */
+export function forgeOf(entry: BoardItem): ForgeStatus[] {
+  const repos = new Set(branchesIn(entry.item).flatMap(branch => checkoutOfBranch(branch)?.repo ?? []))
+
+  if (repos.size === 0) return [...board.forge.values()]
+
+  return [...repos].map((repo): ForgeStatus => board.forge.get(repo) ?? { kind: 'waiting' })
+}
+
+/** The open and draft pull requests of the branches of an item, as the board knows them. A merged or closed one is not among them. */
+export function openPulls(entry: BoardItem): PullFacts[] {
+  return branchesIn(entry.item).flatMap(branch => branchFacts(entry, branch).pull ?? []).filter(pull => isOpen(pull))
+}
+
+/** Whether the stage of a branch rests on what the forge says of its pull request: at ship, green and review always, and at build for work without tasks that has no pull request, since the pull request is what would make it built. */
+function restsOnForge(stage: Stage, { ticks, pull }: BranchFacts): boolean {
+  return stage === 'build' ? ticks === null && pull === null : stage === 'ship' || stage === 'green' || stage === 'review'
+}
+
+/** Whether every fact the stage of an item rests on was read, which the band and the Work tab both ask. For the branches at that stage that rest on the forge (see `restsOnForge`) the forge of the item's repositories must have been read, and there must be at least one such read, and each of the branches must have a checkout, since pull requests are kept by checkout path and a branch without one has none to look up. At green and review the threads of those pull requests must have been read too. Other stages rest on nothing the forge says. */
+export function isStageRead(entry: BoardItem, stage: Stage): boolean {
+  const here = branchesIn(entry.item).map(branch => ({ branch, facts: branchFacts(entry, branch) })).filter(({ facts }) => branchStage(facts) === stage)
+  const asking = here.filter(({ facts }) => restsOnForge(stage, facts))
+  const statuses = forgeOf(entry)
+
+  if (asking.length === 0) return true
+
+  if (statuses.length === 0 || !statuses.every(status => isForgeStatusRead(status)) || asking.some(({ branch }) => checkoutOfBranch(branch) === null)) return false
+
+  return stage === 'ship' || stage === 'build' || asking.every(({ facts }) => isPullRead(facts.pull))
+}
+
+/** The rows of a checkout's gate that are not settled and name a file that one of `files` can be: the open rows in a unit's files. A checkout that is none, or has no gate the gate tool wrote, has none. */
+export function openRowsIn(checkout: Checkout | null, files: readonly string[]): GateRow[] {
+  const rows = (checkout === null ? null : writtenGate(checkout))?.rows ?? []
+
+  return rows.filter(row => !isSettled(row) && row.file !== null && files.some(path => overlaps(path, row.file ?? '')))
+}
+
 /** What a worktree and its checkout know of a unit: the unit's tick, whether the agents named `ids` run in the worktree, and the review gate, reviewers and pull request of the checkout. `files` are the files of the unit and its steps; a null checkout has no gate and no pull request. */
 export function factsIn(worktree: string | null, checkout: Checkout | null, unit: { isTicked: boolean; ids: readonly string[]; files: readonly string[]; isMerged?: boolean }): TaskFacts {
   const running = worktree === null ? new Set<string>() : runningIn(worktree)
-  const rows = (checkout === null ? null : writtenGate(checkout))?.rows ?? []
 
   return {
     isTicked: unit.isTicked,
     isBuilding: unit.ids.some(id => running.has(id)),
     isReviewing: worktree !== null && checkout !== null && isReviewingIn(worktree),
     gate: gateStateOf(checkout),
-    hasOpenRow: rows.some(row => !isSettled(row) && row.file !== null && unit.files.some(path => overlaps(path, row.file ?? ''))),
+    hasOpenRow: openRowsIn(checkout, unit.files).length > 0,
     isMerged: unit.isMerged === true || isPullMerged(checkout, null),
   }
 }

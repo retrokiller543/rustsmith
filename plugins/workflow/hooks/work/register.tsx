@@ -9,6 +9,7 @@ import { refreshForge } from './forge'
 import { registerGateHooks } from './gate/register'
 import { registerGateTool } from './gate/tool'
 import { noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
+import { drawWorkPane } from './items/pane'
 import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
@@ -20,12 +21,11 @@ import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
 import { checkoutIn, forgetFinishedRuns, isImplementer, namesUnknown, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { commitVerdict, leftTo, registerCommitHooks } from './tasks/commit-check'
+import { drawTasksPane } from './tasks/pane'
 import { deliverReport, forgetHandBack, trackHandBack } from './tasks/report'
 import { forgetAgent } from './tasks/started'
 import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
-import { drawTasks } from './view/tasks'
-import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const SETUP_ARG = 'setup'
@@ -189,9 +189,9 @@ export const register: Register = on => {
   registerShipHooks(on)
   registerConfigHooks(on)
   registerSeatHooks(on)
-  on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: WORK_PANE }, drawWorkPane)
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, drawReviewPane)
-  on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))
+  on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, drawTasksPane)
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey || !isBandWanted()) return next(e)

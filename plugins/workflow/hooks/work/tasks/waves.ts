@@ -92,3 +92,40 @@ export function pickWave({ tasks, files, running, only, waits, skip }: WaveInput
 
   return { start, heldBack, waiting }
 }
+
+/** The waves of a plan's top-level tasks: each one a wave after the latest task it or its steps wait for, with the tasks that wait on each other in a circle together in a last wave. Steps are not waves of their own, a wait on a step is a wait on its task, and a wait on an ID the plan does not have is ignored. */
+export function wavesOf(tasks: readonly PlanTask[]): string[][] {
+  const units = tasks.filter(task => task.parent === null && UNIT_ID.test(task.id))
+  const ids = new Set(units.map(unit => unit.id))
+  const unitOf = (id: string): string | undefined => {
+    const parent = tasks.find(other => other.id === id)?.parent
+
+    if (ids.has(id)) return id
+
+    return parent !== null && parent !== undefined && ids.has(parent) ? parent : undefined
+  }
+
+  const waits = new Map(units.map(unit => {
+    const own = [unit, ...tasks.filter(step => step.parent === unit.id)].flatMap(part => waitsFor(part, tasks))
+
+    return [unit.id, [...new Set(own.map(unitOf).filter((id): id is string => id !== undefined && id !== unit.id))]] as const
+  }))
+
+  const waves: string[][] = []
+  const placed = new Set<string>()
+  let open = units.map(unit => unit.id)
+
+  while (open.length > 0) {
+    const wave = open.filter(id => (waits.get(id) ?? []).every(dep => placed.has(dep)))
+
+    if (wave.length === 0) break
+
+    waves.push(wave)
+    wave.forEach(id => placed.add(id))
+    open = open.filter(id => !placed.has(id))
+  }
+
+  if (open.length > 0) waves.push(open)
+
+  return waves
+}

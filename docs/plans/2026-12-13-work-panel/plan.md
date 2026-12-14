@@ -273,7 +273,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
   `tellLead($, message: LeadMessage)` with
   `LeadMessage = { kind: 'run-review' | 'open-gate' | 'clean-up'; … }`, the fixed texts, and names
   passed through `safeLine`.
-- [ ] **T8 — The Work tab** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T7;
+- [x] **T8 — The Work tab** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T7;
   files: `view/work.tsx`, `view/items.tsx`, `tests/items-board.test.tsx`, `tests/work-tab.test.tsx`;
   done when: the checks pass and the mounted tab matches `After-Work.dc.html` without its "Next up"
   card.
@@ -282,20 +282,20 @@ pins the old look changes with the look; what it checks about behaviour stays.
   with nothing open, fold to one line, agents, and "N need you ›" which opens Needs you. Other
   items are one line. A merged item whose worktrees are still there has Clean up. Other sessions and
   other checkouts follow, dim; the forge and the watch are the last line.
-- [ ] **T9 — The Tasks tab** (GENERAL-1, GENERAL-18) — depends on: T3; done when: the checks pass and the mounted tab matches `After-Tasks.dc.html`
-  - [ ] **T9.1 — `wavesOf` in `tasks/waves.ts`** — tier: junior; files: `tasks/waves.ts`,
+- [x] **T9 — The Tasks tab** (GENERAL-1, GENERAL-18) — depends on: T3; done when: the checks pass and the mounted tab matches `After-Tasks.dc.html`
+  - [x] **T9.1 — `wavesOf` in `tasks/waves.ts`** — tier: junior; files: `tasks/waves.ts`,
     `tests/waves-of.test.ts`; copy: `waitsFor` in the same file; adds:
     `wavesOf(tasks: readonly PlanTask[]): string[][]`, which puts each top-level task whose ID matches
     `UNIT_ID` one wave after the latest task it or its steps wait for, its own steps not counted, and
     tasks in a circle together in a last wave; tests: `[]` → `[]`; T1, T2 after T1, T3 → `[[T1, T3], [T2]]`;
     T2.1 after T1 → `[[T1], [T2]]`; T1 after T2 and T2 after T1 → `[[T1, T2]]`; a dependency on an
     unknown ID is ignored; done when: `claude plugin test plugins/workflow` passes
-  - [ ] **T9.2 — Marks, folding, waves** — tier: standard; depends on: T9.1; files:
+  - [x] **T9.2 — Marks, folding, waves** — tier: standard; depends on: T9.1; files:
     `view/tasks.tsx`, `view/task-row.tsx`, `tests/tasks-tab.test.tsx`; the marks are `○ ● ◑ ◎ ↻ ✓` with
     fixing in the error colour, the status word stands at the right, branches whose tasks are all
     complete fold, a fixing row names the open gate rows in its files, and the Waves and Review
     sections follow; done when: the checks pass
-- [ ] **T10 — The band** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T3;
+- [x] **T10 — The band** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T3;
   files: `view/band.tsx`, `register.tsx`, `tests/band.test.tsx`, `tests/tabs.test.tsx`; done when: the
   checks pass and the band matches `Band.dc.html` without "next: …".
   One row for the newest unmerged item: issue or name, stage, tasks, agents, `◆ N need you`. What is red
@@ -394,7 +394,41 @@ pins the old look changes with the look; what it checks about behaviour stays.
   shared with Needs you through `findings/code.ts`; these files are not in the task's list.
 - The person decided on 2026-12-13 that only findings about how the panel behaves hold up a branch.
   Tidying of tests and comments is deferred and done in one pass before the last pull request.
+- T10: `◆ N need you` is the count of the whole Needs you tab, not of the item, and is `?` when it cannot be
+  read. It is kept by `pane-titles.ts`, a file outside the task's list, so drawing the band reads no file.
+- T10: in a narrow terminal counts drop first, then red and waiting parts from the end; the dot keeps the
+  colour of the whole row. Without an unmerged item of this session the band shows the facts it had before.
+- T9: each finished branch folds to a line of its own, where the board folds a run of them into one. The
+  legend stands once, at the top. "Start when T4 is done" and "fix round 2" are left out: the first comes
+  with #57 and no record holds the second.
+- T9: the tab draws at most 8 plans, 150 tasks and steps and 24 waves, and counts the rest. The data is in
+  `view/tasks-plan.ts` and the render hook in `tasks/pane.ts`, files outside the task's list.
 - T7: from the review of branch 4, a last seat that cannot be read is told in a toast (`seats.ts`).
 - T6: a fix over 20 lines or 4,000 characters in a `review.json` is marked `isFixLong`, and the card says
   so. The file stays at version 2, and `skills/review/references/records.md` describes `fix`.
 - T7: a gate row opens like a finding, and one finding or gate row of the tab is open at a time.
+- T8: "N need you ›" stands once, at the top of the tab, with the count of the whole Needs you tab: the board
+  cannot tell which item a question belongs to. It is `?` when the count cannot be read.
+- T8: a stage that rests on facts nobody read is marked `?` in the warning colour, and a branch with such a
+  fact never folds. The watch has a section of its own above the forge lines.
+- T8: the tab draws at most 12 items, 60 branches and 12 other checkouts, and counts the rest. The data is in
+  `view/work-plan.ts` and the render hook in `items/pane.ts`, files outside the task's list;
+  `view/items.tsx` is gone.
+- T9: two stacks of a plan with the same name no longer share a key, for which the engine refused the tab.
+- T10, after the review: the band counts only agents whose checkout is one of the item's, and a forge host
+  with no login leaves the stage marked `?`.
+- T8, after the review: an item past the 60-branch limit still takes its stage and status from all its
+  branches, and a folded run of merged and green branches says how many are which.
+- The person chose on 2026-12-13 to keep T8, T9 and T10 in one pull request, though it is over the
+  guideline for its size.
+- T9, after the review: this session's plans stand with the newest unmerged one first, as in the Work tab,
+  and only rows that are drawn count towards the limit of 150.
+- T8 and T10, after the review: the band and the Work tab share one rule for what was read. Threads nobody
+  read leave the stage marked `?` in both, and a pull request without CI counts as green and says
+  "no CI result". Both count the top-level tasks without Review.
+- T8, T9 and T10, after the next review: one function says whether the stage of an item was read, and the
+  band and the Work tab both ask it. A limit on a list leaves out what matters least, such as merged
+  branches and finished agents, instead of what comes last in the list.
+- T8 and T10, after the review: a stage also counts as not read when the pull request of one of its
+  branches cannot be looked up, because the worktree is gone or the forge was not read. This holds at
+  build too for work without tasks.

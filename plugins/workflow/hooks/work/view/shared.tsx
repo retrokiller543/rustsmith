@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Freshness, Records, ReviewResult } from '../records'
-import type { CiState, Checkout, ForgeKind, ForgeStatus, ReviewState, Run } from '../state'
+import type { ForgeKind, ForgeStatus, Run } from '../state'
 import type { PullView } from '../watch/model'
 import { board } from '../state'
 
@@ -12,13 +12,6 @@ export type Tone = 'success' | 'warning' | 'error'
 export type Elements = ReturnType<EngineInterface['ui']['resolve']>
 
 export const FORGE_NAME: Record<ForgeKind, string> = { github: 'GitHub', forgejo: 'Forgejo' }
-export const CI_TONE: Record<CiState, Tone> = { running: 'warning', passed: 'success', failed: 'error' }
-export const REVIEW_TONE: Record<ReviewState, Tone> = {
-  open: 'success',
-  draft: 'warning',
-  merged: 'success',
-  closed: 'error',
-}
 export const RUN_TONE: Record<Run['status'], Tone> = {
   running: 'warning',
   completed: 'success',
@@ -32,6 +25,14 @@ export function age(since: number): string {
   if (minutes < 1) return 'now'
 
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`
+}
+
+/** At most `room` of a list, the ones with the lowest rank first and the others in their order, drawn in the order the list has: what is cut is what ranks last. */
+export function keepFirst<T>(list: readonly T[], room: number, rank: (one: T) => number): T[] {
+  const ranked = list.map((one, at) => ({ at, rank: rank(one) })).sort((a, b) => a.rank - b.rank || a.at - b.at)
+  const kept = new Set(ranked.slice(0, Math.max(0, room)).map(({ at }) => at))
+
+  return list.filter((_, at) => kept.has(at))
 }
 
 export function plural(count: number, word: string): string {
@@ -99,26 +100,17 @@ export function forgeLine(status: ForgeStatus = { kind: 'waiting' }): string {
   }
 }
 
-export function runRow({ Box, Text }: Elements, run: Run) {
-  const isActive = run.status === 'running'
-  const doing = isActive ? (run.lastTool ?? 'starting') : run.status
-
-  return (
-    <Box key={run.agentId}>
-      <Text color={RUN_TONE[run.status]}>{'  ⚙ '}</Text>
-      <Text dimColor={!isActive}>
-        {run.tier} · {run.label} · {doing} · {age(run.startedAt)}
-      </Text>
-    </Box>
-  )
-}
-
 export function pullParts(pull: PullView): string[] {
   return [
     pull.state === 'open' || pull.state === 'draft' ? null : pull.state,
     pull.ci === null ? null : `CI ${pull.ci}`,
     pull.unhandled > 0 ? `${pull.unhandled} new` : null,
   ].filter(part => part !== null)
+}
+
+/** How urgent a watched pull request is, as a rank where the lowest is first: an error, then a warning, then the rest. */
+export function pullRank(pull: PullView): number {
+  return (['error', 'warning', 'success'] as const).indexOf(pullTone(pull))
 }
 
 export function pullTone(pull: PullView): Tone {
@@ -172,56 +164,3 @@ export function ageOf(iso: string): string {
 
 /** The heading over the work of other sessions, which is shown and not changed. */
 export const OTHER_SESSIONS = 'Other sessions'
-
-function pullRequestRow({ Box, Text }: Elements, path: string) {
-  const pullRequest = board.pullRequests.get(path)
-
-  if (pullRequest === undefined) return <Text dimColor>{'  no pull request'}</Text>
-
-  return (
-    <Box>
-      <Text>{`  #${pullRequest.number} `}</Text>
-      <Text color={REVIEW_TONE[pullRequest.state]}>{pullRequest.state}</Text>
-      {pullRequest.ci !== null && (
-        <>
-          <Text dimColor>{' · '}</Text>
-          <Text color={CI_TONE[pullRequest.ci]}>●</Text>
-          <Text dimColor>{` CI ${pullRequest.ci}`}</Text>
-        </>
-      )}
-      {pullRequest.comments > 0 && <Text dimColor>{` · ${plural(pullRequest.comments, 'comment')}`}</Text>}
-    </Box>
-  )
-}
-
-function reviewRow({ Box, Text }: Elements, checkout: Checkout) {
-  const summary = reviewSummary(checkout.records)
-
-  if (summary === null) return null
-
-  return (
-    <Box>
-      <Text color={summary.tone}>{'  ◆ '}</Text>
-      <Text dimColor>{summary.text}</Text>
-    </Box>
-  )
-}
-
-/** What a checkout shows under its branch: its pull request with state and CI, its review and gate, the counts of changed and unpushed files, its plan, and the runs in it. */
-export function checkoutLines(elements: Elements, checkout: Checkout) {
-  const { Box, Text } = elements
-  const details = [
-    checkout.changed > 0 ? `${checkout.changed} changed` : null,
-    checkout.unpushed > 0 ? `${checkout.unpushed} unpushed` : null,
-    checkout.plan === null ? null : `plan ${checkout.plan.done}/${checkout.plan.total}`,
-  ].filter(part => part !== null)
-
-  return (
-    <Box flexDirection="column">
-      {pullRequestRow(elements, checkout.path)}
-      {reviewRow(elements, checkout)}
-      {details.length > 0 && <Text dimColor>{`  ${details.join(' · ')}`}</Text>}
-      {runsIn(checkout.path).map(run => runRow(elements, run))}
-    </Box>
-  )
-}

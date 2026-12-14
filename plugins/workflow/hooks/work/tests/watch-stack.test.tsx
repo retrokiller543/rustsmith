@@ -101,7 +101,7 @@ test('a pull request that cannot be read says why while the others are still wat
 
   expect(trace.toasts).toEqual(['Watching PR #12'])
   expect((await ui.find({ type: 'Text', text: /cannot read repo/ }))?.text).toBe(
-    '  watch: cannot read repo "acme/app"; write it as host/owner/repo',
+    'watch: cannot read repo "acme/app"; write it as host/owner/repo',
   )
   expect((await band.findAll({ type: 'Text', text: /#14 watch/ })).length).toBe(1)
   await band.unmount()

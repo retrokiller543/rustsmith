@@ -121,8 +121,8 @@ test('a run whose prompt named its worktree stays in it when its agent reads the
   const ui = await openTab($, 'tasks')
   const shown = (await ui.findAll({ type: 'Text' })).map(text => text.text)
 
-  expect(shown).toContain(' · working · junior')
-  expect(shown.map(text => text.trim())).toContain('junior · Read')
+  expect(shown).toContain('working')
+  expect(shown.map(text => text.trim())).toContain('⚙ junior · Read · now')
   await ui.unmount()
 })
 

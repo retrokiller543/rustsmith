@@ -65,9 +65,9 @@ test('the open pull request of a worktree branch wins over older closed ones', a
   expect(calls.find(call => call.startsWith('gh pr list'))).toMatch(
     /^gh pr list --repo github\.com\/acme\/app --author @me --state all --limit 100 --json /,
   )
-  expect((await ui.find({ type: 'Text', text: /^ {2}#/ }))?.text).toBe('  #12 ')
-  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe(' CI failed')
-  expect((await ui.find({ type: 'Text', text: /comment/ }))?.text).toBe(' · 3 comments')
+  expect((await ui.find({ type: 'Text', text: /^#12 / }))?.text).toBe('#12 open')
+  expect((await ui.find({ type: 'Text', text: /CI/ }))?.text).toBe('CI ✗')
+  expect((await ui.find({ type: 'Text', text: /comment/ }))?.text).toBe('3 comments')
   expect((await ui.find({ type: 'Text', text: /GitHub/ }))?.text).toBe('GitHub · read now')
   await ui.unmount()
 })
