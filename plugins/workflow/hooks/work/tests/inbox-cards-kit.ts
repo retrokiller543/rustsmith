@@ -96,8 +96,13 @@ export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {},
 }
 
 /** Has another session write a question about the worktree `TREE` to its questions file, and this session find it there. */
-export async function askedElsewhere($: TestEngine, { files }: Trace, id: string, question: string) {
-  files.set(QUESTIONS, `${files.get(QUESTIONS) ?? '# Questions\n\n## Open questions\n\n'}- **${id}** (asked 2026-12-10): ${question}\n`)
+export async function askedElsewhere($: TestEngine, trace: Trace, id: string, question: string) {
+  await writtenElsewhere($, trace, `- **${id}** (asked 2026-12-10): ${question}`)
+}
+
+/** Has another session write `bullet`, a question as the questions file holds it, to its questions file, and this session find it there. */
+export async function writtenElsewhere($: TestEngine, { files }: Trace, bullet: string) {
+  files.set(QUESTIONS, `${files.get(QUESTIONS) ?? '# Questions\n\n## Open questions\n\n'}${bullet}\n`)
   await runWork($, 'inbox')
 }
 

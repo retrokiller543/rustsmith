@@ -6,7 +6,10 @@ import { openCard } from '../view/inbox-card'
 import { partsOf, startOf } from '../view/plan-text'
 import { fitTexts, type LongText, shareOf } from '../workbench/room'
 import { drawingPane } from './drawing-kit'
-import type { TestEngine, TestOn } from './fixtures'
+import { TREE, type TestEngine, type TestOn } from './fixtures'
+import { formatQuestion } from '../inbox/store'
+import { everyKind, OWNER_SCOPE, writtenElsewhere } from './inbox-cards-kit'
+import { questionWith } from './questions-kit'
 import { ask, type InboxUi, markdown, openReader, pressedKeys, shownPart, shownText } from './inbox-kit'
 import { FOLDER } from './items-kit'
 import { texts } from './session-kit'
@@ -121,6 +124,36 @@ test('an answer of invisible characters, which draw as eight each, is cut though
   await ui.input({ key: `answer-${id}`, text: 'x\u200B'.repeat(9_900) })
   await expectWhole(ui)
   expect(await shownText(ui)).toContain('(cut here, the whole answer is kept and sent)')
+  await ui.unmount()
+})
+
+test('the option details of a held question take no room, so that its other texts are not cut for them', async ($, on) => {
+  const { trace, ui: docked } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+  const question = questionWith(LONG.options.map(option => ({ ...option, isRecommended: false })), { id: 'Q8', text: 'Which port?', context: LONG.context, askedAt: Date.parse('2026-12-10'), worktree: TREE })
+
+  await writtenElsewhere($, trace, formatQuestion(question))
+  await docked.unmount()
+
+  const ui = await openWorkbench($)
+  const [first = ''] = partsOf(LONG.context)
+
+  await ui.press({ key: `open-${await cardOf(ui, 'Which port?')}` })
+  expect((await markdown(ui)).join('')).toContain(first)
+  expect((await markdown(ui)).join('')).not.toContain('detail-a')
+  expect(await undrawnSize(ui)).toBe(0)
+  expect(await texts(ui)).toContain('esc: leave')
+  expect(await cutLines(ui)).toEqual([])
+  await ui.unmount()
+})
+
+test('a long text switched to Source is cut and drawn as source, not as Markdown, and says where it is whole', async ($, on) => {
+  const { ui, id } = await crowded($, on)
+
+  await ui.press({ key: `source-${id}` })
+  await expectWhole(ui)
+  expect(await cutLines(ui)).toContain(READER)
+  expect((await markdown(ui)).filter(text => text.includes('The context names') || text.includes('detail-'))).toEqual([])
+  expect((await texts(ui)).join('')).toContain('The context names the zone of a time')
   await ui.unmount()
 })
 
