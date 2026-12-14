@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import { type FullSeat, noteDrawn, type Tab, TABS, WORK_PANE } from '../panes'
+import { type FullSeat, forgetDrawn, noteDrawn, type Tab, TABS, WORK_PANE } from '../panes'
 import { register } from '../register'
-import { goTo, wanted } from '../seats'
+import { goTo, NotPlacedError, wanted } from '../seats'
 import { slug } from '../view/inbox'
 import { captured, failedNext, FAILURES, fakeEngine } from './engine-kit'
 import { NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
@@ -91,6 +91,17 @@ for (const [seat, args, name, tab, tabName] of VIEWS) {
     expect(opens).toEqual([])
   })
 
+  test(`Escape in a ${seat} that the engine ended, and whose pane returned inline, is handed on as for a docked pane`, async () => {
+    const { closedBy, handed, opens } = seatSession({ stored: { seat, tab } })
+
+    noteDrawn('full')
+    noteDrawn('inline')
+    await closedBy('person')
+    forgetDrawn()
+    expect(handed).toHaveLength(1)
+    expect(opens).toEqual([])
+  })
+
   test(`a ${seat} whose dock the engine does not place tells the person why, and is closed`, async () => {
     const { closedBy, handed, held, toasts } = seatSession({ stored: { seat, tab }, undocked: TOO_NARROW })
 
@@ -124,7 +135,10 @@ for (const [seat, args, name, tab, tabName] of VIEWS) {
   test(`a ${seat} that does not open leaves the seat and the tab as they were`, async () => {
     const { $, held, opens } = seatSession({ stored: { seat: 'dock', tab: 'tasks' }, unplaced: 'no window' })
 
-    await expect(goTo($, seat, 'inbox')).rejects.toThrow('no window')
+    const refused = goTo($, seat, 'inbox')
+
+    await expect(refused).rejects.toThrow('no window')
+    await expect(refused).rejects.toBeInstanceOf(NotPlacedError)
     expect(opens).toEqual([OPENS[seat]])
     expect(held).toMatchObject({ seat: 'dock', tab: 'tasks' })
   })
