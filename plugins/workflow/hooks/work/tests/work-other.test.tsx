@@ -27,6 +27,11 @@ function pullOn(number: number, branch: string) {
   return watchedPull(number, { branch })
 }
 
+/** A merged plan of the session whose one branch has a worktree at `worktree`, as the board holds it. */
+function doneIn(worktree: string | null, repo = REPO_A, isMine = true) {
+  return entryOf({ ...allMerged(planOf('done', [bareBranch('feat/done', { worktree })])), session: isMine ? 's1' : 's2' }, repo, isMine)
+}
+
 /** A fix the watch prepared for a pull request, which waits for the person. */
 function pendingFor(number: number): PendingItem {
   return { number, id: null, kind: 'fix', summary: `fix #${number}`, draft: null, files: [], digest: `d${number}` }
@@ -123,7 +128,7 @@ test('work of another session can be taken over only when that session is gone a
   expect(planWork(toItem(THEIRS), NOTHING).attached?.takeOver).toBe('theirs')
   expect(planWork(toItem(MINE), NOTHING).attached?.takeOver).toBeNull()
 
-  const merged = entryOf({ ...allMerged(planOf('done', [bareBranch('feat/done')])), session: 's2' }, REPO_A, false)
+  const merged = doneIn(null, REPO_A, false)
 
   setBoard([merged], CHECKOUTS)
   expect(planWork(toItem(merged), NOTHING).attached?.takeOver).toBeNull()
@@ -249,21 +254,15 @@ test('there is no Take over on work whose session was not found gone', async ($,
 })
 
 const ELSEWHERE_THEIRS = planIn('theirs', '/w/other-theirs', REPO_B, false)
-const ELSEWHERE_DONE = entryOf(allMerged(planOf('done', [bareBranch('feat/done', { worktree: '/w/other-done' })])), REPO_B)
+const ELSEWHERE_DONE = doneIn('/w/other-done', REPO_B)
 const CHECKOUTS_ELSEWHERE = [...HERE, checkoutAtPath('/w/other-theirs', REPO_B, 'feat/theirs'), checkoutAtPath('/w/other-done', REPO_B, 'feat/done')]
 
-test('Take over and Clean up are offered for work in the repository of the session, and for none in another one', async ($, on) => {
-  const here = entryOf(allMerged(planOf('done', [bareBranch('feat/done', { worktree: '/w/app-done' })])))
+test('Clean up is offered for merged work of this session in the repository the work tool acts on', async ($, on) => {
+  const here = doneIn('/w/app-done')
 
-  setBoard([THEIRS, here], [...HERE, checkoutAtPath('/w/app-done', REPO_A, 'feat/done')])
-  board.gone = new Set(['s2'])
+  setBoard([here], [...HERE, checkoutAtPath('/w/app-done', REPO_A, 'feat/done')])
 
   const tab = tabDrawn($, on)
-  const takeOver = await tab.draw(toItem(THEIRS))
-
-  expect(await labels(takeOver)).toContain('Take over')
-  await takeOver.unmount()
-
   const cleanUp = await tab.draw(toItem(here))
 
   expect(await labels(cleanUp)).toContain('Clean up')

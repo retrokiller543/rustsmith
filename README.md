@@ -217,15 +217,14 @@ things wait in Needs you and how many findings failed in Review. Click a tab or 
 switch. The argument (`work`, `inbox`, `tasks` or `review`) says which tab to open. Without an
 argument, `/work` opens the full view you were last in, and otherwise the Work tab.
 
-Every tab shows the **attached work**: one plan or one act-first change, by default the newest one of
-this session that is not merged. Its name stands under the tab bar of the dock and in the title row of the
+Every tab shows the **attached work**: one plan or one act-first change, by default the newest one of this
+session that is not merged. Its name stands under the tab bar of the dock and in the title row of the
 Reader and the Workbench (`Plan <slug>` or `Work <branch>`, with `· built by another session` when this
 session does not hold it, or `No work attached`). `/work attach <name>` attaches other work, where the
 name is a plan's slug, an act's branch or any branch of a plan, and opens the Work tab on it. A name that
-is unknown or ambiguous changes nothing and lists what can be attached; with works of several
-repositories each is listed as `<folder>:<name>`, and that form picks one. A repository whose work items
-could not be read is named in the answer, which never says that no work is registered then, and a refresh
-that failed is named too. `/work attach none` detaches.
+is unknown or ambiguous changes nothing and lists what can be attached; with works of several repositories
+each is listed as `<folder>:<name>`, and that form picks one. A repository whose work items were never
+read is named in the answer, and so is a refresh that failed. `/work attach none` detaches.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
