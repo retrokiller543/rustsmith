@@ -6,6 +6,7 @@ import { refreshLocal } from '../local'
 import { syncCounts } from '../pane-titles'
 import { goalOf, type NeedsYouView, type Place, WORK_PANE } from '../panes'
 import { sha256Hex } from '../records'
+import { keysOutside, scopedInbox } from '../scope/inbox'
 import { goTo, press } from '../seats'
 import { repaint } from '../state'
 import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox'
@@ -17,7 +18,6 @@ import { type Goal, type Stored, readingOf, storedText } from '../view/reading'
 import { sourceTexts } from '../view/source'
 import type { ViewKeys } from '../view/tab-bar'
 import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers, toggleDraft } from './answers'
-import { collectInbox } from './collect'
 import { readUnfolded, toggleExpanded, turnTo, unfold } from './expanded'
 import { OPEN_FAILED, focusOn, isFocusGone, isSourceShown, openAt, openIn, readFocus, toStart, toggleSource } from './focus'
 import { readQuestions } from './questions'
@@ -26,13 +26,20 @@ import { hydrateSeen, markSeen } from './seen'
 import { forgetTyped, noteTyped, typedIn } from './typed'
 import { sendYolo } from './yolo'
 
-/** Sends the drafts, with `isYolo` handing the rest to the agent. */
+/** Sends the drafts of the shown work, with `isYolo` handing the rest of it to the agent. The drafts of other work stay. */
 async function send($: EngineInterface, isYolo: boolean) {
   await hydrateSeen($)
 
-  const items = collectInbox(await readQuestions($))
+  const book = await readQuestions($)
+  const items = await scopedInbox($, book)
+  const kept = await keysOutside($, book)
 
-  await (isYolo ? sendYolo($, items) : sendAnswers($, items))
+  await (isYolo ? sendYolo($, items, kept) : sendAnswers($, items, kept))
+}
+
+/** Drops the drafts of the shown work; those of other work stay. */
+async function discardShown($: EngineInterface) {
+  await discardDrafts($, await keysOutside($, await readQuestions($)))
 }
 
 /** Sends as `send` does and shows what is left, which a failed send changes too. */
@@ -100,6 +107,7 @@ function waitingFirst(shown: readonly Shown[]): string[] {
 /** What the controls of a view that draws Needs you do. Each tells the person itself when it fails, and only a press that opens the pane is waited for. In the Reader an item is opened to be read, so the ring stays on its title, and another text of it is read from its start. */
 export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonly Shown[], opened: Shown | undefined): ReaderActions {
   const onItem = (one: Shown, change: () => Promise<void>) => void changeItem($, one, change)
+  const onAnswer = (one: Shown, change: () => Promise<void>) => (one.item.isHeld === true ? undefined : onItem(one, change))
   const onText = (one: Shown, change: () => Promise<void>) => onItem(one, () => change().then(() => toStart($, view)))
 
   return {
@@ -112,13 +120,13 @@ export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonl
     write: () => {
       if (opened !== undefined) void openAt($, view, opened, `answer-${opened.id}`)
     },
-    choose: (one, option) => onItem(one, () => (one.item.isMulti === true ? toggleDraft($, one.item.key, option) : chooseDraft($, one.item.key, option))),
-    type: (one, text, room) => noteTyped($, one.card, text, room),
+    choose: (one, option) => onAnswer(one, () => (one.item.isMulti === true ? toggleDraft($, one.item.key, option) : chooseDraft($, one.item.key, option))),
+    type: (one, text, room) => (one.item.isHeld === true ? undefined : noteTyped($, one.card, text, room)),
     note: (one, text) => {
       forgetTyped($, one.card)
-      onItem(one, () => noteDraft($, one.item.key, text))
+      onAnswer(one, () => noteDraft($, one.item.key, text))
     },
-    undo: one => onItem(one, () => clearDraft($, one.item.key)),
+    undo: one => onAnswer(one, () => clearDraft($, one.item.key)),
     toggle: one => onItem(one, () => toggleExpanded($, one.card)),
     read: one => readIn($, one),
     turn: (one, part) => onText(one, () => turnTo($, one.card, part)),
@@ -126,7 +134,7 @@ export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonl
     jump: (one, goal) => void orTell($, 'The heading could not be shown', jumpTo($, one, goal)),
     send: () => void sendAndShow($, false),
     yolo: () => void sendAndShow($, true),
-    discard: () => void orTell($, 'Your answers were not discarded', discardDrafts($)),
+    discard: () => void orTell($, 'Your answers were not discarded', discardShown($)),
     seen: one => void putAway($, one),
   }
 }
@@ -146,7 +154,7 @@ export async function readScene($: EngineInterface, view: NeedsYouView, { column
 
   await hydrateSeen($)
 
-  const items = inTabOrder(collectInbox(book))
+  const items = inTabOrder(await scopedInbox($, book))
   const unfolded = await readUnfolded($)
   const shown = shownItems(items, drafts)
   const keys = waitingFirst(shown)

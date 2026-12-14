@@ -1,3 +1,4 @@
+import type { Scope } from '../../../types'
 import { gateDigestsKey } from '../gate/digest'
 import { gateKey } from '../decisions'
 import { consentsKey } from '../items/consent'
@@ -8,6 +9,7 @@ import { gateDigest, gateText, row } from './gate-kit'
 import { askedTab, type InboxSize, manualKey, request } from './inbox-kit'
 import { DRAFT, GIT, PLAN, planItem, readyKey, SLUG } from './items-kit'
 import { manualReview } from './remembered-kit'
+import { keptScope } from './scope-kit'
 import { sha256 } from './session-kit'
 
 const OLD = '2026-12-01-old'
@@ -23,10 +25,18 @@ export const QUESTION_KEY = `q:${TREE}:Q1`
 export const PLAN_QUESTION_KEY = `p:${TREE}:2026-12-05-tz:${PLAN_QUESTION}`
 export const GATE_ROW_KEY = `g:${TREE}:${gateKey('F1', 'handle leaks')}`
 export const MANUAL_KEY = manualKey('GENERAL-18', 'src/tz.rs', FINDING, 7)
-export const CONSENT_KEY = `c:${ROOT}:give-up:plan:${OLD}:then`
-/** A plan that was handed over for review, whose notice in Needs you has the key `HANDOFF_KEY`. */
+export const CONSENT_KEY = `c:${ROOT}:give-up:plan:${SLUG}:then`
+export const SECOND_CONSENT_KEY = `c:${ROOT}:give-up:plan:${OLD}:then`
+/** A plan that was handed over for review. */
 export const HANDED_OVER = planItem({ slug: OLD, handedOffAt: 'then', handoff: '#11 holds **T1**' })
-export const HANDOFF_KEY = `h:plan:${OLD}:then`
+/** The work that every item of `everyKind` belongs to: it holds the worktree of the question and of the gate and review rows, and the base checkout, has the draft that waits for approval, a question about giving it up and a notice that it was handed over, whose key is `HANDOFF_KEY`. */
+export const OWNER = planItem({
+  approved: null,
+  handedOffAt: 'then',
+  handoff: '#11 holds **T1**',
+  stacks: [{ name: 'Stack 1', base: 'main', branches: [{ name: BRANCH, tasks: ['T1'], worktree: TREE, pull: null }, { name: 'main', tasks: [], worktree: ROOT, pull: null }] }],
+})
+export const HANDOFF_KEY = `h:plan:${SLUG}:then`
 export const HELD = { number: 12, id: 'inline:9', kind: 'reply', summary: 'rename it', draft: HELD_DRAFT }
 
 /** The key of the Needs you item of an entry of `pending`: what its line names and the digest of everything it holds. */
@@ -34,13 +44,22 @@ export async function heldKey({ number, id, kind, summary, draft, files }: { num
   return `a:${number}:${kind}:${summary}:${await sha256(JSON.stringify([number, id, kind, summary, draft, files]))}`
 }
 
+/** How `everyKind` is set up: the session that holds `OWNER`, whether a second work of this session with a consent and a notice of its own is registered too, and the scope of the session. */
+export type EveryKindSetup = { holder?: string; isSecond?: boolean; scope?: Scope }
+
+/** The scopes of the two works that `everyKind` registers when it is given a second one. */
+export const OWNER_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${SLUG}` }
+export const SECOND_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${OLD}` }
+export const SECOND_HANDOFF_KEY = `h:plan:${OLD}:then`
+
 /** A host on which one item of every kind waits: a question asked in the session is added by `everyKind`. */
-async function everyKindHost(): Promise<Host> {
+async function everyKindHost({ holder = 's1', isSecond = false }: EveryKindSetup): Promise<Host> {
   const open = gateText(TREE_ROWS)
   const blocked = gateText(REPO_ROWS, 'blocked')
   const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
-  const consent = { repo: ROOT, kind: 'give-up', id: `plan:${OLD}`, owner: 's1', asker: 's1', approvedAt: null, askedAt: 'then', title: 'Give up old', detail: CONSENT_DETAIL, answer: null }
-  const items = [planItem({ approved: null }), HANDED_OVER]
+  const consent = { repo: ROOT, kind: 'give-up', id: `plan:${SLUG}`, owner: holder, asker: 's1', approvedAt: null, askedAt: 'then', title: 'Give up old', detail: CONSENT_DETAIL, answer: null }
+  const second = { ...consent, id: `plan:${OLD}`, owner: 's1', title: 'Give up second' }
+  const items = [{ ...OWNER, session: holder }, ...(isSecond ? [HANDED_OVER] : [])]
   const gates = [await gateDigest(open), await gateDigest(blocked, 'main')]
 
   return {
@@ -55,7 +74,7 @@ async function everyKindHost(): Promise<Host> {
     },
     store: {
       [gateDigestsKey(ROOT)]: { version: 1, gates },
-      [consentsKey(ROOT)]: { version: 1, consents: [consent] },
+      [consentsKey(ROOT)]: { version: 1, consents: isSecond ? [consent, second] : [consent] },
       [itemsKey(ROOT)]: { version: 1, items },
       [reviewsKey(ROOT)]: { version: 1, reviews: [{ slug: SLUG, digest: await sha256(PLAN), text: PLAN, stacks: planItem().stacks, answer: null, isWithdrawn: false }] },
     },
@@ -63,15 +82,17 @@ async function everyKindHost(): Promise<Host> {
 }
 
 /** A session with one item of every kind waiting, and the tab open on them in a pane of `size`; the host and the key of the plan's item. */
-export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {}) {
+export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {}, setup: EveryKindSetup = {}) {
   const question = { worktree: TREE, context: CONTEXT, options: [{ label: '--tz', detail: 'shorter', recommended: true }, '--zone'] }
-  const tab = await askedTab($, on, [['Name the flag?', question]], { ...size, host: await everyKindHost() })
+  if (setup.scope !== undefined) keptScope(on, setup.scope)
+
+  const tab = await askedTab($, on, [['Name the flag?', question]], { ...size, host: await everyKindHost(setup) })
 
   return { ...tab, planKey: await readyKey() }
 }
 
 /** Holds a value of the mod's `$.state` as an earlier version or another run of the mod left it; `kept` is the last one written. The tab is not told of a change to it, so a test opens it again. */
-export function stateHolds(on: TestOn, key: 'focus' | 'expanded' | 'parts' | 'source' | 'drafts' | 'seen' | 'seat' | 'tab' | 'seatFrom', value: unknown): { kept: unknown } {
+export function stateHolds(on: TestOn, key: 'focus' | 'expanded' | 'parts' | 'source' | 'drafts' | 'seen' | 'seat' | 'tab' | 'seatFrom' | 'scope', value: unknown): { kept: unknown } {
   const store = { kept: value }
   let version = 1
 

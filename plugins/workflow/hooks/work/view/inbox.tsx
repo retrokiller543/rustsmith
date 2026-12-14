@@ -64,7 +64,7 @@ export function shownItems(items: readonly InboxItem[], drafts: readonly Draft[]
   const ids = elementIds(items)
   const cards = cardKeys(items)
 
-  return items.map((item, index) => ({ item, id: ids[index] ?? slug(item.key), card: cards[index] ?? item.key, draft: drafts.find(draft => draft.key === item.key) }))
+  return items.map((item, index) => ({ item, id: ids[index] ?? slug(item.key), card: cards[index] ?? item.key, draft: item.isHeld === true ? undefined : drafts.find(draft => draft.key === item.key) }))
 }
 
 /** The item whose card is open. */

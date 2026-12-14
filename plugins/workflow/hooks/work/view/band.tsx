@@ -1,8 +1,10 @@
-import { checkoutPathsOf, forgeOf, isStageRead, itemStage, newestUnmerged, openPulls } from '../items/facts'
+import { checkoutPathsOf, forgeOf, isStageRead, itemStage, openPulls } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
 import { type Stage, isOpenState, redReasons, stageName } from '../items/stages'
 import { plain } from '../one-line'
 import { type WaitingCount, waitingCount } from '../pane-titles'
+import { attached } from '../scope/model'
+import { lastScope } from '../scope/state'
 import { type BoardItem, board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
 import { cellsOf, fitted } from './cells'
@@ -208,10 +210,10 @@ function itemBand({ Box, Text }: Elements, entry: BoardItem, columns: number) {
   )
 }
 
-/** The band: one row for the newest unmerged work of this session, and without any the facts of the checkouts, pull requests, agents, reviews and the watch. */
+/** The band: one row for the work the session shows, and without any the facts of the worktrees, pull requests, agents, reviews and the watch. */
 export function drawBand(elements: Elements, columns = Infinity) {
   const { Box, Text } = elements
-  const entry = newestUnmerged()
+  const entry = attached(lastScope())
 
   if (entry !== null) return itemBand(elements, entry, columns)
 
@@ -239,5 +241,5 @@ export function drawBand(elements: Elements, columns = Infinity) {
 export function isBandWanted(): boolean {
   const hasReview = reviewTones().length > 0
 
-  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null || hasReview || newestUnmerged() !== null
+  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null || hasReview || attached(lastScope()) !== null
 }

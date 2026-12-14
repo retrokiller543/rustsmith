@@ -1,5 +1,4 @@
 import { test as run } from 'claude-code/testing'
-import type { Scope } from '../../../types'
 
 import type { Scope, WorkRef } from '../../../types'
 import type { WorkItem } from '../items/model'

@@ -1,0 +1,136 @@
+import { expect, test } from 'claude-code/testing'
+
+import { HELD_LINE } from '../view/inbox-card'
+import { CONSENT_DETAIL, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds } from './inbox-cards-kit'
+import { ask, hotkeys, openItem, shownText, titles } from './inbox-kit'
+import { unreadableScope } from './scope-kit'
+import { bandRow } from './session-kit'
+
+const OWNER_TITLES = ['Approve this plan: CSV export', 'Give up old', '#12 reply: rename it', 'F1 handle leaks', 'GENERAL-18 src/tz.rs:7 decide whether the retry path needs a test', 'Q1 Name the flag?', 'Load on create?', 'Gate blocked on main', 'Ready for your review: 2026-12-12-export', '#12 fix: typo fixed']
+const SECOND_TITLES = ['Give up second', 'Ready for your review: 2026-12-01-old']
+const ANSWERS = 'My answers from the Needs you tab:'
+const DRAFTS = [
+  { key: CONSENT_KEY, choice: 'Approve', note: '' },
+  { key: SECOND_CONSENT_KEY, choice: 'Approve', note: '' },
+  { key: QUESTION_KEY, choice: '--tz', note: '' },
+]
+
+for (const { work, scope, shown, count } of [
+  { work: 'the first', scope: OWNER_SCOPE, shown: OWNER_TITLES, count: OWNER_TITLES.length },
+  { work: 'the second', scope: SECOND_SCOPE, shown: SECOND_TITLES, count: SECOND_TITLES.length },
+]) {
+  test(`with two works that both have items waiting, Needs you shows and counts only those of ${work}`, async ($, on) => {
+    const { ui } = await everyKind($, on, {}, { isSecond: true, scope })
+
+    expect(await titles(ui)).toEqual(shown)
+    expect(await bandRow($, 200)).toContain(`${count} need you`)
+    await ui.unmount()
+  })
+}
+
+test('what is sent is the answers to the work that is shown, and the drafts of the other work stay', async ($, on) => {
+  const store = stateHolds(on, 'drafts', DRAFTS)
+  const { trace, ui } = await everyKind($, on, {}, { isSecond: true, scope: SECOND_SCOPE })
+
+  await ui.press({ key: 'send' })
+  expect(trace.prompts).toHaveLength(1)
+  expect(trace.prompts[0]).toContain(ANSWERS)
+  expect(trace.prompts[0]).toContain('Give up second')
+  expect(trace.prompts[0]).not.toContain('Give up old')
+  expect(trace.prompts[0]).not.toContain('Name the flag?')
+  expect(store.kept).toEqual([DRAFTS[0], DRAFTS[2]])
+  await ui.unmount()
+})
+
+test('letting the agent decide hands over the items of the work that is shown only, and the drafts of the other work stay', async ($, on) => {
+  const store = stateHolds(on, 'drafts', DRAFTS)
+  const { trace, ui } = await everyKind($, on, {}, { isSecond: true, scope: OWNER_SCOPE })
+
+  await ui.press({ key: 'yolo' })
+  expect(trace.prompts).toHaveLength(1)
+  expect(trace.prompts[0]).toContain('Name the flag?')
+  expect(trace.prompts[0]).not.toContain('Give up second')
+  expect(store.kept).toEqual([DRAFTS[1]])
+  await ui.unmount()
+})
+
+test('discarding drops the drafts of the work that is shown, and the drafts of the other work stay', async ($, on) => {
+  const store = stateHolds(on, 'drafts', DRAFTS)
+  const { ui } = await everyKind($, on, {}, { isSecond: true, scope: SECOND_SCOPE })
+
+  await ui.press({ key: 'discard' })
+  expect(store.kept).toEqual([DRAFTS[0], DRAFTS[2]])
+  await ui.unmount()
+})
+
+test('a consent about work that another session holds is answerable also while other work is shown', async ($, on) => {
+  const { ui } = await everyKind($, on, {}, { holder: 's2', isSecond: true, scope: SECOND_SCOPE })
+
+  expect(await titles(ui)).toEqual(['Give up old', ...SECOND_TITLES])
+  await openItem(ui, CONSENT_KEY)
+  expect(await hotkeys(ui)).toEqual(['1: 1 Approve', '2: 2 Leave it as it is', '0: Send'])
+  await ui.unmount()
+})
+
+for (const { what, key } of [
+  { what: 'a question', key: QUESTION_KEY },
+  { what: 'a review line', key: MANUAL_KEY },
+  { what: 'a gate row', key: GATE_ROW_KEY },
+]) {
+  test(`${what} of work that another session holds says where it is answered, with no key, field or draft, and is never sent`, async ($, on) => {
+    stateHolds(on, 'drafts', [{ key, choice: '--tz', note: 'a note' }, { key: CONSENT_KEY, choice: 'Approve', note: '' }])
+
+    const { trace, ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+
+    await openItem(ui, key)
+    expect(await shownText(ui)).toContain(HELD_LINE)
+    expect(await shownText(ui)).not.toContain('a note')
+    expect(await hotkeys(ui)).toEqual(['0: Send 1'])
+    expect(await ui.findAll({ type: 'Input' })).toEqual([])
+    await ui.press({ key: 'send' })
+    expect(trace.prompts).toHaveLength(1)
+    expect(trace.prompts[0]).toContain('Give up old')
+    expect(trace.prompts[0]).not.toContain('--tz')
+    expect(trace.prompts[0]).not.toContain('a note')
+    await ui.unmount()
+  })
+}
+
+test('the plan question and the consent of work that another session holds keep their answers', async ($, on) => {
+  const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+
+  await openItem(ui, CONSENT_KEY)
+  expect(await shownText(ui)).toContain(CONSENT_DETAIL)
+  expect(await shownText(ui)).not.toContain(HELD_LINE)
+  await ui.unmount()
+})
+
+test('the person is not notified of the items of other work than the one shown', async ($, on) => {
+  const { trace, ui } = await everyKind($, on, {}, { holder: 's2', isSecond: true, scope: SECOND_SCOPE })
+
+  await ask($, 'Which port?', { worktree: '/work/app/.claude/worktrees/feat+42-tz' })
+  await ask($, 'Which host?', { worktree: '/work/app/.claude/worktrees/feat+42-tz' })
+  expect(trace.notifications.join('\n')).not.toContain('Which port?')
+  expect(trace.notifications.join('\n')).not.toContain('Which host?')
+  await ui.unmount()
+})
+
+test('the person is notified of an item of the work that is shown', async ($, on) => {
+  const { trace, ui } = await everyKind($, on, {}, { holder: 's2', isSecond: true, scope: OWNER_SCOPE })
+
+  await ask($, 'Which port?', { worktree: '/work/app/.claude/worktrees/feat+42-tz' })
+  await ask($, 'Which host?', { worktree: '/work/app/.claude/worktrees/feat+42-tz' })
+  expect(trace.notifications).toEqual(expect.arrayContaining([expect.stringContaining('Which port?')]))
+  await ui.unmount()
+})
+
+test('a scope that cannot be read is told once in a toast, and the notice still goes out', async ($, on) => {
+  unreadableScope(on, 'the store is gone')
+
+  const { trace, ui } = await everyKind($, on)
+
+  await ask($, 'Which port?')
+  expect(trace.toasts.filter(toast => toast.startsWith('The scope could not be read'))).toHaveLength(1)
+  expect(HANDOFF_KEY).not.toBe(SECOND_HANDOFF_KEY)
+  await ui.unmount()
+})

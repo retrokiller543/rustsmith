@@ -2,8 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { QuestionBook } from '../../../types'
 import { READER_COMMAND } from '../seats'
+import { noticeableInbox } from '../scope/inbox'
 import type { InboxItem } from './collect'
-import { collectInbox } from './collect'
 import { hydrateSeen } from './seen'
 
 const NOTIFY_TITLE = 'Needs you'
@@ -18,11 +18,11 @@ function notifyText(fresh: readonly InboxItem[]): string {
   return `${fresh.length} things need you: ${fresh.map(item => item.title).join(' · ')}`
 }
 
-/** Notifies the person of items that were not there before, with a toast that ends with the command that opens them in the Reader; the first look after a load only remembers what it finds. */
+/** Notifies the person of items of the shown work and of this session's own work that were not there before, with a toast that ends with the command that opens them in the Reader; the first look after a load only remembers what it finds. */
 export async function noticeNew($: EngineInterface, book: QuestionBook) {
   await hydrateSeen($)
 
-  const items = collectInbox(book)
+  const items = await noticeableInbox($, book)
   const fresh = seen === null ? [] : items.filter(item => !seen?.has(item.key))
 
   seen = new Set(items.map(item => item.key))

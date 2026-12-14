@@ -1,0 +1,71 @@
+import { expect } from 'claude-code/testing'
+
+import type { QuestionBook } from '../../../types'
+import { collectInbox } from '../inbox/collect'
+import type { Consent } from '../items/model'
+import { inScope } from '../scope/inbox'
+import { AUTO } from '../scope/model'
+import { board } from '../state'
+import type { PendingItem, PullView } from '../watch/model'
+import { questionWith } from './questions-kit'
+import { boardTest, checkoutAtPath, planIn, REPO_A, refTo, setBoard } from './scope-kit'
+
+const MINE = planIn('mine', '/w/app-mine')
+const THEIRS = planIn('theirs', '/w/app-theirs', REPO_A, false)
+const HANDED = { ...MINE, item: { ...MINE.item, handedOffAt: 'then', handoff: 'done' } }
+const CHECKOUTS = [checkoutAtPath('/w/app-mine', REPO_A, 'feat/mine'), checkoutAtPath('/w/app-theirs', REPO_A, 'feat/theirs')]
+const BOOK = { next: 2, open: [questionWith([], { worktree: '/w/app-theirs' })] }
+const READY = { repo: REPO_A, slug: 'mine', digest: 'd', title: 'Mine', detail: '', text: '' }
+const CONSENT: Consent = { repo: REPO_A, kind: 'take-over', id: 'plan:theirs', approvedAt: null, owner: 's2', asker: 's1', title: 'Take it', detail: '', askedAt: 'then' }
+const PENDING: PendingItem = { number: 7, id: null, kind: 'reply', summary: 'yes', draft: null, files: [], digest: 'x' }
+const PULL = { number: 7, branch: 'feat/theirs' } as PullView
+
+/** The work each item of the inbox belongs to, by kind. */
+function owners(book: QuestionBook = { next: 1, open: [] }) {
+  return Object.fromEntries(collectInbox(book).map(item => [item.kind, { work: item.work, isHeld: item.isHeld === true }]))
+}
+
+boardTest('a ready draft, a consent and a handed over notice belong to the work they name', () => {
+  setBoard([HANDED, THEIRS])
+  board.readyPlans.set(REPO_A, [READY])
+  board.consents.set(REPO_A, [CONSENT])
+
+  expect(owners()).toEqual({
+    ready: { work: refTo(MINE), isHeld: false },
+    consent: { work: refTo(THEIRS), isHeld: false },
+    handoff: { work: refTo(MINE), isHeld: false },
+  })
+})
+
+boardTest('a question belongs to the work that holds its worktree, and is held when another session holds it', () => {
+  setBoard([MINE, THEIRS], CHECKOUTS)
+
+  expect(owners(BOOK)).toEqual({ question: { work: refTo(THEIRS), isHeld: true } })
+})
+
+boardTest('a question without a worktree of any work belongs to the work its Work line names', () => {
+  setBoard([MINE, THEIRS], CHECKOUTS)
+
+  expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({ question: { work: refTo(MINE), isHeld: false } })
+})
+
+boardTest('a question of work that is no longer registered belongs to none, and a pending reply belongs to the work of its pull request\'s branch', () => {
+  setBoard([THEIRS], CHECKOUTS)
+  board.watch = { pulls: [PULL], pending: 1, items: [PENDING], done: [], problems: [] }
+
+  expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({
+    question: { work: null, isHeld: false },
+    approval: { work: refTo(THEIRS), isHeld: true },
+  })
+})
+
+boardTest('the items shown are those of the attached work, and without attached work those of none', () => {
+  setBoard([MINE, THEIRS], CHECKOUTS)
+  board.watch = { pulls: [PULL], pending: 1, items: [PENDING], done: [], problems: [] }
+
+  const items = collectInbox(BOOK)
+
+  expect(inScope(items, AUTO).map(item => item.kind)).toEqual([])
+  expect(inScope(items, { kind: 'item', ...refTo(THEIRS) }).map(item => item.kind)).toEqual(['question', 'approval'])
+  expect(inScope(items, { kind: 'none' }).map(item => item.kind)).toEqual([])
+})

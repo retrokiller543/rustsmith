@@ -19,6 +19,11 @@ export function isSameWork(a: WorkRef | null, b: WorkRef | null): boolean {
   return a !== null && b !== null && a.repo === b.repo && a.id === b.id
 }
 
+/** The reference to a plan of a repository by its slug. */
+export function planRef(repo: string, slug: string): WorkRef {
+  return { repo, id: `plan:${slug}` }
+}
+
 /** The item of the board a reference names; null when it is no longer registered. */
 export function entryOf(work: WorkRef | null): BoardItem | null {
   return work === null ? null : (board.items.find(entry => isSameWork(refOf(entry), work)) ?? null)

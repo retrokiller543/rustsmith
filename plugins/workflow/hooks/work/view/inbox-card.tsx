@@ -42,6 +42,10 @@ const CARD_CHROME = 4
 const BLANK_TITLE = '–'
 const EXACT = 'exact text kept'
 const NOTICES: ReadonlySet<InboxKind> = new Set(['done', 'handoff'])
+
+/** What an item says in place of its answer when another session holds its work. */
+export const HELD_LINE = 'Answer this in the session that builds it'
+
 /** The keys of the two answers to a plan: approve it, or ask for changes. */
 const PLAN_KEYS = ['a', 'c'] as const
 
@@ -64,14 +68,16 @@ export function innerColumns(columns: number): number {
   return Math.max(1, columns - CARD_CHROME)
 }
 
-/** Whether an item takes an answer; a notice is only put away. */
-export function isAnswerable({ kind }: InboxItem): boolean {
-  return !NOTICES.has(kind)
+/** Whether an item takes an answer here: a notice is only put away, and an item of work that another session holds is answered there. */
+export function isAnswerable({ kind, isHeld }: InboxItem): boolean {
+  return !NOTICES.has(kind) && isHeld !== true
 }
 
 /** The element the ring goes to when an item is opened: its first option, a plan's Read, a notice's Seen, or else the answer field. */
 export function firstControl({ item, id }: Shown): string {
   if (item.approves !== undefined) return `more-${id}`
+
+  if (item.isHeld === true) return `open-${id}`
 
   if (!isAnswerable(item)) return `seen-${id}`
 
@@ -213,7 +219,7 @@ function offers(elements: Elements, shown: Shown, { texts, columns }: Opened, ac
     }),
   )
 
-  if (item.options.length === 0) return null
+  if (item.options.length === 0 || item.isHeld === true) return null
 
   if (item.approves !== undefined) return planAnswers(elements, shown, actions)
 
@@ -237,10 +243,12 @@ function placeholderFor(draft: Draft | undefined): string {
   return draft.note === '' ? 'Add a note…' : 'Replace the note…'
 }
 
-/** The end of an open card: the field for an answer or a note, or Seen on a notice. The box is as wide as the room inside the card, `columns`, since the engine wraps what is typed at the width of the box that holds the field, and at that of the whole pane without one. The field is as tall as what is typed in it, as far as the window shows that, since the engine scrolls the top of a taller text out of sight. */
-function closing({ Box, Button, Input }: Elements, shown: Shown, { typed, columns, bodyRows }: Pick<Opened, 'typed' | 'columns' | 'bodyRows'>, actions: CardActions) {
+/** The end of an open card: the field for an answer or a note, Seen on a notice, or the line that sends an item of held work to the session that builds it. The box is as wide as the room inside the card, `columns`, since the engine wraps what is typed at the width of the box that holds the field, and at that of the whole pane without one. The field is as tall as what is typed in it, as far as the window shows that, since the engine scrolls the top of a taller text out of sight. */
+function closing({ Box, Button, Input, Text }: Elements, shown: Shown, { typed, columns, bodyRows }: Pick<Opened, 'typed' | 'columns' | 'bodyRows'>, actions: CardActions) {
   const { item, id, draft } = shown
   const room = { columns, bodyRows }
+
+  if (item.isHeld === true) return <Box key={`held-${id}`} marginTop={1}><Text dimColor>{HELD_LINE}</Text></Box>
 
   return (
     <Box key={`closing-${id}`} width={columns} marginTop={1}>

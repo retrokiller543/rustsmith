@@ -1,12 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Question, QuestionBook, Renumbered, Scope, WorkRef } from '../../../types'
+import type { Question, QuestionBook, Renumbered, WorkRef } from '../../../types'
 import { newestUnmerged } from '../items/facts'
 import { messageOf } from '../errors'
 import { excludeRecords } from '../record-files'
-import { attached, AUTO, refOf } from '../scope/model'
-import { readScope } from '../scope/state'
+import { attached, refOf } from '../scope/model'
+import { readScopeOrTell } from '../scope/state'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Settling } from './store'
@@ -76,18 +76,9 @@ function worktreeOf(named: string | null): string | null {
   return named === null ? baseCheckout() : (checkoutAt(named)?.path ?? named)
 }
 
-/** The scope of the session; a scope that cannot be read is told, and stands for auto. */
-async function scopeOrTell($: EngineInterface): Promise<Scope> {
-  return readScope($).catch((error: unknown) => {
-    $.ui.toast(`The scope could not be read: ${messageOf(error)}`)
-
-    return AUTO
-  })
-}
-
 /** The work a new question is about when its worktree holds none: the newest unmerged work this session registered, which a question asked while planning belongs to, else the attached work. */
 async function workOfAsk($: EngineInterface): Promise<WorkRef | null> {
-  const work = newestUnmerged() ?? attached(await scopeOrTell($))
+  const work = newestUnmerged() ?? attached(await readScopeOrTell($))
 
   return work === null ? null : refOf(work)
 }

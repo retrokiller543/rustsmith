@@ -5,6 +5,7 @@ import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
 import { act, bothBranches, consent, finishing, keptConsents, left, sessionFile, SESSIONS, TICKED, world, type World } from './finish-kit'
 import { lines, ROOT, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { stateHolds } from './inbox-cards-kit'
 import { openInbox, shownText, shownTitles, titles } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, planItem, registered, SLUG, unset, UPPER, work } from './items-kit'
 import { UPPER_FOLDER } from './registered-kit'
@@ -257,4 +258,28 @@ test('a call that names no work, or both a plan and a branch, is refused', async
   expect(await work($, 'take-over', { slug: '2026-01-01-none' })).toContain('No plan 2026-01-01-none is registered')
   expect(await work($, 'cleanup', { branch: BOTTOM })).toContain(`No small work is registered on ${BOTTOM}`)
   expect(await work($, 'cleanup')).toContain('Name the work')
+})
+
+test('taking a plan over sets the scope back to auto, so that the work taken over is the one shown', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+
+  await beside($, on, sessionFile('s1', 10))
+  await work($, 'take-over', { slug: SLUG })
+  expect(scope.kept).toEqual({ kind: 'none' })
+  await consent($, 'take-over')
+  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+  expect(scope.kept).toEqual({ kind: 'auto' })
+})
+
+test('a scope that cannot be kept after a take-over is told in a toast, and the take-over stands', async ($, on) => {
+  on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ value: { value: { kind: 'none' }, version: 1 } }))
+  on('state.set', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: 'the store is full' }))
+
+  const trace = await beside($, on, sessionFile('s1', 10))
+
+  await work($, 'take-over', { slug: SLUG })
+  await consent($, 'take-over')
+  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+  expect(trace.toasts).toContainEqual(expect.stringContaining('The scope could not be kept: '))
+  expect(registered(trace)).toEqual([bothBranches()])
 })

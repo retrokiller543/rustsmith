@@ -13,6 +13,18 @@ import { slug } from '../view/inbox'
 import { ask, askedTab, close, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
 import { askedInFile, multiPicked, QUESTIONS, HOST, questionWith } from './questions-kit'
 
+const WORK = { repo: ROOT, id: 'plan:2026-12-12-export' }
+const WORK_LINE = `  Work: plan:2026-12-12-export · ${ROOT}`
+const UNREAD: [string, string][] = [
+  ['no repository', '  Work: plan:a'],
+  ['no id', `  Work:  · ${ROOT}`],
+  ['a third part', `  Work: plan:a · ${ROOT} · more`],
+  ['an id that names no plan or act', `  Work: task:a · ${ROOT}`],
+  ['an id with a space', `  Work: plan:a b · ${ROOT}`],
+  ['a repository that is no absolute path', '  Work: plan:a · app'],
+  ['the repository of another one', '  Work: plan:a · /work/other'],
+  ['nothing', '  Work:'],
+]
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
 const TRICKY_CONTEXT = 'see Closed: never'
@@ -279,8 +291,6 @@ test('a card keeps the context and the options of its question as they are store
   expect(item).toMatchObject({ title: 'Q1 Which?', body: 'Pick one.', options, place: null, isExact: false })
 })
 
-const WORK = { repo: ROOT, id: 'plan:2026-12-12-export' }
-const WORK_LINE = `  Work: plan:2026-12-12-export · ${ROOT}`
 
 /** A questions file with one open question and this `Work:` line under it. */
 function fileWith(line: string): string {
@@ -307,16 +317,7 @@ test('a question without work writes no line and reads back without the field', 
   expect(entry?.isWorkUnread).toBe(false)
 })
 
-for (const [what, line] of [
-  ['no repository', '  Work: plan:a'],
-  ['no id', `  Work:  · ${ROOT}`],
-  ['a third part', `  Work: plan:a · ${ROOT} · more`],
-  ['an id that names no plan or act', `  Work: task:a · ${ROOT}`],
-  ['an id with a space', `  Work: plan:a b · ${ROOT}`],
-  ['a repository that is no absolute path', '  Work: plan:a · app'],
-  ['the repository of another one', '  Work: plan:a · /work/other'],
-  ['nothing', '  Work:'],
-]) {
+for (const [what, line] of UNREAD) {
   test(`a Work line with ${what} names no work, and says so`, () => {
     const [entry] = readEntries(fileWith(line), TREE, QUESTIONS, ROOT)
 
