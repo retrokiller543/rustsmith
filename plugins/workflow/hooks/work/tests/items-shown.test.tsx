@@ -7,23 +7,21 @@ import { BOTTOM, SLUG, work } from './items-kit'
 import { laterListed } from './later-repo-kit'
 import { runWork } from './session-kit'
 
-test('start in the repository listed first leaves the scope on the new work when unmerged work of the session is in one listed later', async ($, on) => {
-  const scope = stateHolds(on, 'scope', { kind: 'none' })
-  const later = laterListed()
+const NEW_WORK = [
+  ['start', { goal: 'Mine', branch: 'fix/mine', base: 'main' }, 'Mine', 'act:fix/mine', 'new work'],
+  ['draft', { slug: '2026-12-14-mine' }, 'Registered', 'plan:2026-12-14-mine', 'new plan'],
+] as const
 
-  await finishing($, on, later.git, act(), { files: later.files, ...later.extra })
-  expect(await work($, 'start', { goal: 'Mine', branch: 'fix/mine', base: 'main' })).toContain('Mine')
-  expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id: 'act:fix/mine' })
-})
+for (const [call, args, answer, id, what] of NEW_WORK) {
+  test(`${call} in the repository listed first leaves the scope on the ${what} when unmerged work of the session is in one listed later`, async ($, on) => {
+    const scope = stateHolds(on, 'scope', { kind: 'none' })
+    const later = laterListed()
 
-test('draft in the repository listed first leaves the scope on the new plan when unmerged work of the session is in one listed later', async ($, on) => {
-  const scope = stateHolds(on, 'scope', { kind: 'none' })
-  const later = laterListed()
-
-  await finishing($, on, later.git, act(), { files: later.files, ...later.extra })
-  expect(await work($, 'draft', { slug: '2026-12-14-mine' })).toContain('Registered')
-  expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id: 'plan:2026-12-14-mine' })
-})
+    await finishing($, on, later.git, act(), { files: later.files, ...later.extra })
+    expect(await work($, call, args)).toContain(answer)
+    expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id })
+  })
+}
 
 test('a take-over in the repository listed first leaves the scope on the work taken when unmerged work of the session is in one listed later', async ($, on) => {
   const scope = stateHolds(on, 'scope', { kind: 'none' })

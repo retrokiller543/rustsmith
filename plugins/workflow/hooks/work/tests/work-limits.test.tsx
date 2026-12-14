@@ -1,7 +1,7 @@
 import { expect } from 'claude-code/testing'
 
 import type { Scope } from '../../../types'
-import type { ActItem, PlanItem } from '../items/model'
+import type { ActItem } from '../items/model'
 import type { BoardItem, Checkout, Run } from '../state'
 import { board } from '../state'
 import { planTasks } from '../view/tasks-plan'
@@ -34,11 +34,6 @@ function actOf(goal: string, isMerged: boolean): BoardItem {
   const item: ActItem = { kind: 'act', session: 's1', goal, issues: [], base: 'main', branch: bareBranch(`fix/${goal}`, isMerged ? { merged: MERGED } : {}), handedOffAt: null }
 
   return entryOf(item)
-}
-
-/** A plan of this session whose one branch is merged. */
-function mergedPlanOf(at: number): PlanItem {
-  return planOf(`done-${at}`, [bareBranch(`feat/done-${at}`, { merged: MERGED })])
 }
 
 /** A pull request the watch follows, which is red when it has a problem. */

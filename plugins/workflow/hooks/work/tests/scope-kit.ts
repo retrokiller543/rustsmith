@@ -2,7 +2,6 @@ import { test as run } from 'claude-code/testing'
 
 import type { Scope } from '../../../types'
 import type { WorkItem } from '../items/model'
-import { refOf } from '../scope/model'
 import type { BoardItem, Checkout } from '../state'
 import type { PullView } from '../watch/model'
 import { board } from '../state'
@@ -47,6 +46,16 @@ export function checkoutAtPath(path: string, repo = REPO_A, branch: string | nul
 /** Puts these items and checkouts on the board, as a refresh that read the work items of their repositories does. */
 export function setBoard(items: BoardItem[], checkouts: Checkout[] = []) {
   Object.assign(board, { items, checkouts, itemsRead: new Set(checkouts.map(checkout => checkout.repo)), itemsFailed: new Set() })
+}
+
+/** Two repositories, each with a plan `x` whose branch `feat/x` has a checkout, put on the board; the plans are returned. */
+export function sameBranchInTwoRepos(): { app: BoardItem; other: BoardItem } {
+  const app = planIn('x', '/w/app-x', REPO_A)
+  const other = planIn('x', '/w/other-x', REPO_B)
+
+  setBoard([app, other], [checkoutAtPath('/w/app-x', REPO_A, 'feat/x'), checkoutAtPath('/w/other-x', REPO_B, 'feat/x')])
+
+  return { app, other }
 }
 
 /** Makes the session's kept scope this one, as if the person had attached it before. */

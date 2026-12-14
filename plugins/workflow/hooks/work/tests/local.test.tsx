@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { parseOrigin } from '../origin'
-import { BRANCH, fakeHost, NO_FORGE, TREE } from './fixtures'
+import { BRANCH, fakeHost, NO_FORGE } from './fixtures'
 import { openSidebar, spawnImplementer, startSession } from './session-kit'
 
 const PLAN = [

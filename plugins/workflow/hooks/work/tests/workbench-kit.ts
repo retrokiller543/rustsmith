@@ -40,6 +40,20 @@ export async function workbenchSession($: TestEngine, on: TestOn, manual = REVIE
   return trace
 }
 
+/** A session whose `key` state reads well while it starts and is locked after, with the Workbench opened on it: the Workbench and its three columns, Work, Tasks and Review, and Needs you. */
+export async function workbenchAfterBreak($: TestEngine, on: TestOn, key: 'source' | 'questions', why: string) {
+  let isBroken = false
+
+  on('state.get', { plugin: 'workflow', key } as object, (_, e, next) => (isBroken ? { deny: why } : next(e)))
+  await workbenchSession($, on)
+  isBroken = true
+
+  const ui = await openWorkbench($)
+  const [work, review, needs] = await columnsOf(ui)
+
+  return { ui, work, review, needs }
+}
+
 /** The Workbench as a pane `columns` wide, 130 unless told otherwise, with the keyboard unless told otherwise. */
 export async function mountWorkbench($: TestEngine, { columns = 130, isFocused = true }: WorkbenchSize = {}): Promise<WorkbenchUi> {
   return mountInbox($, { columns, isFocused, placement: 'full' })

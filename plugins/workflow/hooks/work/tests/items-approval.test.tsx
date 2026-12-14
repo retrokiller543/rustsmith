@@ -5,10 +5,10 @@ import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
 import { partsOf, revealed } from '../view/plan-text'
 import { slug } from '../view/inbox'
-import { ROOT, type TestEngine } from './fixtures'
+import { ROOT } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { openInbox, pick, shownText, shownTitles, type InboxUi } from './inbox-kit'
-import { answer, begin, changed, COPY, DRAFT, keptItems, PLAN, planItem, put, readyKey, registered, show, SLUG, unset, work } from './items-kit'
+import { answer, begin, changed, COPY, DRAFT, keptItems, PLAN, put, readyKey, registered, show, SLUG, unset, work } from './items-kit'
 import { sha256 } from './session-kit'
 
 const OTHER = PLAN.replace('Button', 'Menu')
