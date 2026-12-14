@@ -129,11 +129,10 @@ export type Ledger = {
   events: WatchEvent[]
 }
 
-/** What the sidebar and the band show about one watched pull request. */
+/** What the sidebar and the band show about one watched pull request. `worktree` is the checkout the pull request's branch lives in, absolute; empty when the watch request names none. */
 export type PullView = {
   number: number
   branch: string
-  /** The checkout the pull request's branch lives in, absolute; empty when the watch request names none. */
   worktree: string
   state: ReviewState
   ci: CiState | null

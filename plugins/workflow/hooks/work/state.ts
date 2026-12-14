@@ -86,7 +86,7 @@ export type ForgeStatus =
   | { kind: 'error'; forge: ForgeKind; message: string }
   | { kind: 'ok'; forge: ForgeKind; readAt: number }
 
-/** Everything the pane and the band draw; rebuilt from its sources after a reload. `gone` holds the sessions that hold work and are gone, as the last refresh found them; a session that still runs, or that could not be told about, is not in it. */
+/** Everything the pane and the band draw; rebuilt from its sources after a reload. `gone` holds the sessions that hold work and are gone, as the last refresh found them; a session that still runs, or that could not be told about, is not in it. `itemsFailed` holds the repositories found whose work items the latest refresh could not read, by their `repo` path, whether or not they were read before. */
 export type Board = {
   checkouts: Checkout[]
   /** The folders searched for repositories; shown when none was found. */
@@ -105,7 +105,6 @@ export type Board = {
   items: BoardItem[]
   /** The repositories found whose work items were read at least once, by their `repo` path. Of any other nobody knows which session holds what. */
   itemsRead: Set<string>
-  /** The repositories found whose work items the latest refresh could not read, by their `repo` path, whether or not they were read before. */
   itemsFailed: Set<string>
   gone: Set<string>
 }

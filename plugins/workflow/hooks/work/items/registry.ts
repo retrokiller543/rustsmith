@@ -9,10 +9,6 @@ type ItemsRecord = { version: 1; items: unknown[] }
 
 const ITEMS_LOST = 'this change to the work items was not kept'
 
-function stringOf(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
-}
-
 function stringsOf(value: unknown): string[] | null {
   return Array.isArray(value) && value.every(entry => typeof entry === 'string') ? (value as string[]) : null
 }

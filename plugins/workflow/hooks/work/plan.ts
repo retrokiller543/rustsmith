@@ -133,14 +133,19 @@ export function splitQuestion(bullet: string): QuestionParts {
   return { question: text, owner: null, context: '' }
 }
 
+/** Whether `line` still wraps the task line at `indent`: not blank, indented past it and no task line. */
+function isWrapped(line: string, indent: number): boolean {
+  const depth = line.length - line.trimStart().length
+
+  return line.trim() !== '' && depth > indent && !TASK_START.test(line)
+}
+
 /** The lines right below line `from` that are indented past `indent` and are not task lines: where a task's fields may wrap. */
 export function continuation(lines: readonly string[], from: number, indent: number): string {
   const wrapped: string[] = []
 
   for (const line of lines.slice(from + 1)) {
-    const depth = line.length - line.trimStart().length
-
-    if (line.trim() === '' || depth <= indent || TASK_START.test(line)) break
+    if (!isWrapped(line, indent)) break
 
     wrapped.push(line.trim())
   }
@@ -182,9 +187,7 @@ export function scanTasks(lines: readonly string[]): TaskLine[] {
 
     while (closed === null) {
       const next = lines[last + 1] ?? ''
-      const depth = next.length - next.trimStart().length
-
-      if (next.trim() === '' || depth <= indent || TASK_START.test(next)) break
+      if (!isWrapped(next, indent)) break
 
       text = `${text} ${next.trim()}`
       last += 1

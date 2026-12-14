@@ -30,8 +30,8 @@ export type Pull = { number: number; state: 'OPEN' | 'MERGED' | 'CLOSED'; commit
 /** One worktree of the simulated repository; `dirty` are the lines `git status` prints for it, and `isGone` says someone deleted its folder, so only git's entry is left. */
 export type Tree = { path: string; branch: string | null; dirty?: string[]; isLocked?: boolean; isGone?: boolean }
 
-/** A repository and its forge that change as commands run: local branches with their commits, worktrees (the main one first), pull requests by branch, what git was asked to delete, the local commits git finds in no merged pull request but one that ends at the very commit it is compared with, and the commands that fail, by how their line starts, with what is printed. */
-export type World = { heads: Record<string, string>; trees: Tree[]; pulls: Record<string, Pull>; deleted: string[]; unmerged: string[]; failing: Record<string, string>; /** Runs once, right before git removes a worktree. */ beforeRemoval?: () => void; /** The worlds of other repositories by their folder: a command run in one of them is answered by that world. */ others?: Record<string, World> }
+/** A repository and its forge that change as commands run: local branches with their commits, worktrees (the main one first), pull requests by branch, what git was asked to delete, the local commits git finds in no merged pull request but one that ends at the very commit it is compared with, and the commands that fail, by how their line starts, with what is printed. `others` holds the worlds of other repositories by their folder: a command run in one of them is answered by that world. */
+export type World = { heads: Record<string, string>; trees: Tree[]; pulls: Record<string, Pull>; deleted: string[]; unmerged: string[]; failing: Record<string, string>; /** Runs once, right before git removes a worktree. */ beforeRemoval?: () => void; others?: Record<string, World> }
 
 /** The world of a plan of two branches, each in its worktree with an open green pull request. */
 export function world(extra: Partial<World> = {}): World {
