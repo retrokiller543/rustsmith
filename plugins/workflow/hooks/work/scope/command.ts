@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { branchesIn, workName } from '../items/model'
 import { board, type BoardItem } from '../state'
-import { attach } from './state'
+import { attach } from './attach'
 import { attachedTitle } from './title'
 import { refOf, type Scope } from './model'
 

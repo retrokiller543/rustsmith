@@ -166,6 +166,21 @@ test('what waits and belongs to no work has a row under the line with a button t
   await ui.unmount()
 })
 
+test('the row for what belongs to no work says belongs for one and belong for several', async ($, on) => {
+  setBoard([MINE], [])
+
+  const tab = tabDrawn($, on)
+  const one = await tab.draw({ kind: 'auto' }, { count: 1, unowned: 1 }, ['work-fold:other'])
+
+  expect(await texts(one)).toContain('1 waiting belongs to no work')
+  await one.unmount()
+
+  const two = await tab.draw({ kind: 'auto' }, { count: 2, unowned: 2 }, ['work-fold:other'])
+
+  expect(await texts(two)).toContain('2 waiting belong to no work')
+  await two.unmount()
+})
+
 test('without attached work the other work is open by itself, has no fold to press, and the checkouts no work holds are drawn in its place', async ($, on) => {
   setBoard([THEIRS, MINE], CHECKOUTS)
 

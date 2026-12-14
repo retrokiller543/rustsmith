@@ -161,7 +161,7 @@ function attachRow({ Box, Text, Button }: Elements, item: OtherItem, columns: nu
 function noWorkRow({ Box, Text, Button }: Elements, count: number, columns: number, actions: WorkActions) {
   return (
     <Box key="attach-none" justifyContent="space-between">
-      <Text dimColor>{fit(`${count} waiting belong to no work`, Math.max(1, columns - cellsOf(SHOW) - BUTTON_CHROME - 1))}</Text>
+      <Text dimColor>{fit(`${count} waiting ${count === 1 ? 'belongs' : 'belong'} to no work`, Math.max(1, columns - cellsOf(SHOW) - BUTTON_CHROME - 1))}</Text>
       <Button key="attach-none-button" label={SHOW} onPress={() => actions.attach({ kind: 'none' })} />
     </Box>
   )
