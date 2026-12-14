@@ -131,7 +131,7 @@ test('an answer of invisible characters, which draw as eight each, is cut though
 })
 
 /** The Workbench with the question `Q8`, held by another session, open; its options are `options` and its title is `title`. */
-async function openHeld($: TestEngine, on: TestOn, options: Option[], title: string) {
+async function openHeld($: TestEngine, on: TestOn, options: Omit<Option, 'isRecommended'>[], title: string) {
   const { trace, ui: docked } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
   const question = questionWith(options.map(option => ({ ...option, isRecommended: false })), { id: 'Q8', text: title, context: LONG.context, askedAt: Date.parse('2026-12-10'), worktree: TREE })
 
