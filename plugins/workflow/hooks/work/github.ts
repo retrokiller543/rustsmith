@@ -75,15 +75,12 @@ async function listBranch($: EngineInterface, repo: string, branch: string, limi
 
 /** The author's latest pull requests of one branch. With `--author`, `gh` turns `--head` into a search that matches every branch whose name begins with it, so other branches' pull requests are left out here, and a list that came back full without one of this branch is read again with a wider limit; when that is full too the answer is not known, and it rejects, since none must never be told from a list that was cut off. */
 async function readBranch($: EngineInterface, repo: string, branch: string): Promise<GitHubPullRequest[]> {
-  const first = await listBranch($, repo, branch, LIMIT)
-  const own = first.filter(raw => raw.branch === branch)
+  for (const limit of [LIMIT, WIDE_LIMIT]) {
+    const listed = await listBranch($, repo, branch, limit)
+    const own = listed.filter(raw => raw.branch === branch)
 
-  if (own.length > 0 || first.length < LIMIT) return own
-
-  const wide = await listBranch($, repo, branch, WIDE_LIMIT)
-  const found = wide.filter(raw => raw.branch === branch)
-
-  if (found.length > 0 || wide.length < WIDE_LIMIT) return found
+    if (own.length > 0 || listed.length < limit) return own
+  }
 
   throw new CliError('gh pr', `the pull request of ${branch} could not be told apart from those of the branches whose names begin with it`)
 }

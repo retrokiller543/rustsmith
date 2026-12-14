@@ -117,3 +117,11 @@ test('two full lists without a pull request of the branch reject, naming the bra
 
   await expect(readGitHub($, ORIGIN, [BRANCH])).rejects.toThrow(`the pull request of ${BRANCH} could not be told apart`)
 })
+
+test('a read of one branch stopped at its timeout fails the whole read instead of answering none', async () => {
+  const { $ } = stub({ 'gh pr list': { stdout: JSON.stringify(ALL) } })
+  const run = $.process.run.bind($.process)
+  const stopped = { process: { run: async (argv: readonly string[], init?: object) => (argv.includes(BASE) ? Promise.reject(new Error('timed out after 20000ms')) : run(argv, init)) } } as unknown as typeof $
+
+  await expect(readGitHub(stopped, ORIGIN, [BRANCH, BASE])).rejects.toThrow('timed out')
+})
