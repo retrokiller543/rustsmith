@@ -1,4 +1,4 @@
-import { continuation, idOf, prose, TASK_LINE } from '../plan'
+import { continuation, idOf, prose, scanTasks } from '../plan'
 
 const FILES = /\bfiles:/
 const SPAN = /`([^`]*)`/g
@@ -9,14 +9,12 @@ export function taskBlocks(text: string): Map<string, string> {
   const lines = prose(text).split('\n')
   const blocks = new Map<string, string>()
 
-  for (const [at, line] of lines.entries()) {
-    const start = TASK_LINE.exec(line)
+  for (const { at, last, indent, head } of scanTasks(lines)) {
+    if (head === null) continue
 
-    if (start === null) continue
+    const opening = lines.slice(at, last + 1).map(line => line.trim()).join(' ')
 
-    const indent = start[1]?.length ?? 0
-
-    blocks.set(idOf(start[3] ?? '').id, [line.trim(), continuation(lines, at, indent)].filter(part => part !== '').join(' '))
+    blocks.set(idOf(head).id, [opening, continuation(lines, last, indent)].filter(part => part !== '').join(' '))
   }
 
   return blocks

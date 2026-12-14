@@ -89,3 +89,30 @@ test('a reuse list before files: is not read as files', () => {
 test('a file named twice is listed once', () => {
   expect(filesOf('files: `a.ts`, `a.ts`')).toEqual(['a.ts'])
 })
+
+const WRAPPED = lines(
+  '- [ ] **T1 — A title that is so long',
+  '  it wraps** — tier: senior; depends on: T0;',
+  '  files: `a.ts`; done when: x',
+  '  - [ ] **T1.1 — A step whose',
+  '    title wraps too** — tier: junior; files: `b.ts`; done when: y',
+  '- [ ] **T2 — Next** — done when: z',
+)
+
+test('a task and a step whose bold title wraps are read with their tier, dependencies and files', () => {
+  const plan = parsePlan('', WRAPPED)
+
+  expect(plan.tasks.map(({ id, title, tier, dependsOn, parent }) => ({ id, title, tier, dependsOn, parent }))).toEqual([
+    { id: 'T1', title: 'A title that is so long it wraps', tier: 'senior', dependsOn: ['T0'], parent: null },
+    { id: 'T1.1', title: 'A step whose title wraps too', tier: 'junior', dependsOn: [], parent: 'T1' },
+    { id: 'T2', title: 'Next', tier: 'standard', dependsOn: [], parent: null },
+  ])
+  expect(plan.files.get('T1')).toEqual(['a.ts'])
+  expect(plan.files.get('T1.1')).toEqual(['b.ts'])
+})
+
+test('a bold title does not join a blank line, a line that is not indented past it, or a task line', () => {
+  const text = lines('- [ ] **T1 — Open', '', '  closes** — done when: x', '- [ ] **T2 — Open', '- [ ] **T3 — Fine** — done when: y')
+
+  expect(parsePlan('', text).tasks.map(task => task.id)).toEqual(['T3'])
+})

@@ -4,8 +4,9 @@ import type { PlanProgress, PlanTask, Tier } from './state'
 import { filesByTask } from './tasks/files'
 
 const PLANS_DIR = 'docs/plans'
-/** A task line: its indent, its mark, its bold text, and what follows. */
-export const TASK_LINE = /^(\s*)- \[([ xX])\] \*\*(.+?)\*\*(.*)$/
+/** The start of a task line: its indent, its mark, and what follows the opening bold, which may be all of it or only the first line of a title that wraps. */
+export const TASK_START = /^(\s*)- \[([ xX])\] \*\*(.*)$/
+const BOLD_CLOSE = /^(.+?)\*\*(.*)$/
 /** The pattern of a task or step ID (`T3`, `T1.2`), for building the regexes that find one. */
 export const TASK_ID_SOURCE = 'T\\d+(?:\\.\\d+)*'
 /** A task or step ID alone (`T3`, `T1.2`). */
@@ -132,14 +133,14 @@ export function splitQuestion(bullet: string): QuestionParts {
   return { question: text, owner: null, context: '' }
 }
 
-/** The lines right below a task line that are indented past it and are not task lines: where its fields may wrap. */
+/** The lines right below line `from` that are indented past `indent` and are not task lines: where a task's fields may wrap. */
 export function continuation(lines: readonly string[], from: number, indent: number): string {
   const wrapped: string[] = []
 
   for (const line of lines.slice(from + 1)) {
     const depth = line.length - line.trimStart().length
 
-    if (line.trim() === '' || depth <= indent || TASK_LINE.test(line)) break
+    if (line.trim() === '' || depth <= indent || TASK_START.test(line)) break
 
     wrapped.push(line.trim())
   }
@@ -147,19 +148,60 @@ export function continuation(lines: readonly string[], from: number, indent: num
   return wrapped.join(' ')
 }
 
+/** One task line as the plan's readers find it: where it starts and where its bold text closes, its indent and mark, its bold text (null when it never closes), and the rest of the task after it, wrapped lines included. */
+export type TaskLine = { at: number; last: number; indent: number; mark: string; head: string | null; rest: string }
+
+/** Every task line of `lines`. A bold title joins the lines below it that are indented past the task line, not blank and no task line themselves, until it closes; one that never closes has a null `head`. */
+export function scanTasks(lines: readonly string[]): TaskLine[] {
+  const found: TaskLine[] = []
+
+  for (const [at, line] of lines.entries()) {
+    const start = TASK_START.exec(line)
+
+    if (start === null) continue
+
+    const [, margin = '', mark = ' ', opened = ''] = start
+    const indent = margin.length
+    let text = opened
+    let last = at
+    let closed = BOLD_CLOSE.exec(text)
+
+    while (closed === null) {
+      const next = lines[last + 1] ?? ''
+      const depth = next.length - next.trimStart().length
+
+      if (next.trim() === '' || depth <= indent || TASK_START.test(next)) break
+
+      text = `${text} ${next.trim()}`
+      last += 1
+      closed = BOLD_CLOSE.exec(text)
+    }
+
+    found.push({
+      at,
+      last,
+      indent,
+      mark,
+      head: closed === null ? null : (closed[1] ?? ''),
+      rest: closed === null ? '' : `${closed[2] ?? ''} ${continuation(lines, last, indent)}`,
+    })
+  }
+
+  return found
+}
+
 /** The task lines of a plan: tasks, and the steps indented under a task, each naming its task as `parent`. */
 function readTasks(text: string): PlanTask[] {
-  const lines = prose(text).split('\n')
-  const starts = lines.flatMap((line, at) => (TASK_LINE.test(line) ? [at] : []))
   const tasks: PlanTask[] = []
   let top: { indent: number; id: string } | null = null
 
-  for (const at of starts) {
-    const [, indent = '', mark = ' ', head = '', rest = ''] = TASK_LINE.exec(lines[at] ?? '') ?? []
-    const isStep = top !== null && indent.length > top.indent
-    const task = readTask(mark, head, `${rest} ${continuation(lines, at, indent.length)}`, isStep ? (top?.id ?? null) : null)
+  for (const { indent, mark, head, rest } of scanTasks(prose(text).split('\n'))) {
+    if (head === null) continue
 
-    if (!isStep) top = { indent: indent.length, id: task.id }
+    const isStep = top !== null && indent > top.indent
+    const task = readTask(mark, head, rest, isStep ? (top?.id ?? null) : null)
+
+    if (!isStep) top = { indent, id: task.id }
 
     tasks.push(task)
   }
