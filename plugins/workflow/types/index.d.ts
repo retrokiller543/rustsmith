@@ -1,12 +1,18 @@
-/** A question an agent left for the person in the Needs you tab, without stopping its work. */
+/** How a question is answered: one option, several options, yes or no, or free text. */
+export type AnswerKind = 'choice' | 'multi' | 'confirm' | 'text'
+
+/** An answer an agent offers: a short label, the Markdown that explains it, and whether the agent recommends it. */
+export type Option = { label: string; detail: string; isRecommended: boolean }
+
+/** A question an agent left for the person in the Needs you tab, without stopping its work. `options` are the answers the agent offers, in the order given; the person may also write their own. */
 export type Question = {
   id: string
   text: string
   context: string
   /** The worktree it is about, when the agent named one. */
   worktree: string | null
-  /** Answers the agent offers; the person may also write their own. */
-  options: string[]
+  options: Option[]
+  answer: AnswerKind
   askedAt: number
   /** The project file it is written to; absent while it lives in memory only. */
   file?: string
@@ -27,8 +33,8 @@ export type QuestionBook = {
   renamed?: Renumbered[]
 }
 
-/** An answer the person is writing in the Needs you tab and has not sent yet, keyed by the item it answers: an option picked, a note, or both. */
-export type Draft = { key: string; choice: string | null; note: string }
+/** An answer the person is writing in the Needs you tab and has not sent yet, keyed by the item it answers: an option picked (or, for a multiple choice, the options in `picks`), a note, or both. */
+export type Draft = { key: string; choice: string | null; note: string; picks?: string[] }
 
 /** The notices of finished work the person pressed Seen on, by key; a plain list of keys is how it was kept before it had a version. */
 export type SeenNotices = { version: 1; keys: string[] }

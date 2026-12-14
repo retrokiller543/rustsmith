@@ -62,8 +62,12 @@ This is the one place that says how to ask. Every other skill points here.
   right here (`workflow:review-gate`, "Decide").
 
 **How**
-- One `ask_user` call per question. Put the recommended option first, and write the context so it
-  stands alone: the person may read it hours later, with none of this conversation in view.
+- One `ask_user` call per question. Write the context as Markdown (tables, lists and fenced blocks
+  are kept as written) so it stands alone: the person may read it hours later, with none of this
+  conversation in view. An option is a string or `{ label, detail, recommended }`: the label is one
+  line of at most 60 characters, the detail explains it in Markdown, and `recommended` marks one
+  option. Options keep the order given. `answer` is `choice` (one option), `multi` (several),
+  `confirm` (yes or no) or `text`.
 - A reply never ends on a question. With nothing left to do, end the turn: the answer starts the
   next one. Work that does not depend on the answer carries on meanwhile.
 - Answers come back together in one message, one line per item, such as `- Q3 ("..."): ...`.

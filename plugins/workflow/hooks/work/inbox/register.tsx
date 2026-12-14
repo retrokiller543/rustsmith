@@ -1,20 +1,20 @@
-import { read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import type { Draft, QuestionBook } from '../../../types'
+import type { Draft } from '../../../types'
 import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
 import { board, checkoutAt, repaint } from '../state'
 import { drawInbox } from '../view/inbox'
-import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers } from './answers'
+import { chooseDraft, clearDraft, discardDrafts, noteDraft, readDrafts, sendAnswers, toggleDraft } from './answers'
 import { collectInbox, unsavedNote } from './collect'
 import { readUnfolded, toggleExpanded, turnTo } from './expanded'
 import { hydrateSeen, markSeen } from './seen'
 import { sendYolo } from './yolo'
 import { noticeNew } from './notify'
-import { ASK_SCHEMA, CLOSE_SCHEMA, EMPTY_QUESTIONS, askQuestion, closeQuestion, readQuestions, takeNotices, text } from './questions'
+import { ASK_SCHEMA, CLOSE_SCHEMA, askQuestion, closeQuestion, readQuestions, takeNotices } from './questions'
+import { text } from './options'
 import { withStanding } from './standing'
 
 export const INBOX_PANE = 'workflow-inbox'
@@ -130,7 +130,7 @@ export function registerInboxHooks(on: On) {
   }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
   on('ui.render', { component: 'Pane', requestId: INBOX_PANE }, async ($, e) => {
-    const book: QuestionBook = (await read($, { plugin: 'workflow', key: 'questions' })) ?? EMPTY_QUESTIONS
+    const book = await readQuestions($)
     const drafts: Draft[] = await readDrafts($)
 
     await hydrateSeen($)
@@ -138,7 +138,7 @@ export function registerInboxHooks(on: On) {
     const unfolded = await readUnfolded($)
 
     return drawInbox($.ui.resolve(e), collectInbox(book), drafts, unfolded, {
-      choose: (item, option) => void chooseDraft($, item.key, option),
+      choose: (item, option) => void (item.isMulti === true ? toggleDraft($, item.key, option) : chooseDraft($, item.key, option)),
       note: (item, text) => void noteDraft($, item.key, text),
       undo: item => void clearDraft($, item.key),
       toggle: item => void toggleExpanded($, item.key),

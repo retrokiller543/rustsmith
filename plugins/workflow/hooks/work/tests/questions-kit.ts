@@ -1,4 +1,5 @@
-import { ask, openInbox } from './inbox-kit'
+import { readEntries } from '../inbox/store'
+import { ask, openInbox, pick } from './inbox-kit'
 import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
 import { startSession } from './session-kit'
 
@@ -34,4 +35,32 @@ export async function renumbered($: TestEngine, on: TestOn) {
   await openInbox($).then(ui => ui.unmount())
 
   return trace
+}
+
+/** A session that asks each question in the worktree, one after the other; the host, the text of the questions file afterwards and the entries it reads back as. */
+export async function askedInFile($: TestEngine, on: TestOn, asks: readonly (readonly [string, Record<string, unknown>])[]) {
+  const trace = fakeHost(on, HOST)
+
+  await startSession($)
+  await openInbox($).then(ui => ui.unmount())
+
+  for (const [question, extra] of asks) await ask($, question, { worktree: TREE, ...extra })
+
+  const text = trace.files.get(QUESTIONS) ?? ''
+
+  return { trace, text, entries: readEntries(text, TREE, QUESTIONS) }
+}
+
+/** A session with the multiple choice `Which flags?` asked and the options at the indexes in `picks` pressed on the tab, in that order; the host and the open tab. */
+export async function multiPicked($: TestEngine, on: TestOn, options: readonly string[], picks: readonly number[]) {
+  const trace = fakeHost(on, HOST)
+
+  await startSession($)
+  await ask($, 'Which flags?', { answer: 'multi', options })
+
+  const ui = await openInbox($)
+
+  for (const index of picks) await pick(ui, `q:${ROOT}:Q1`, index)
+
+  return { trace, ui }
 }

@@ -1,24 +1,22 @@
 import { expect, test } from 'claude-code/testing'
 
-import { readEntries } from '../inbox/store'
-import { fakeHost, TREE } from './fixtures'
+import { collectInbox } from '../inbox/collect'
+import { loadDrafts } from '../inbox/answers'
+import { readOptions } from '../inbox/options'
+import { formatQuestion, readEntries } from '../inbox/store'
+import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
-import { ask, close, openInbox, titles } from './inbox-kit'
-import { QUESTIONS, HOST } from './questions-kit'
+import { slug } from '../view/inbox'
+import { ask, close, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { askedInFile, multiPicked, QUESTIONS, HOST } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
 const TRICKY_CONTEXT = 'see Closed: never'
 
 test('text, options and context that look like the file structure are written escaped and read back as asked', async ($, on) => {
-  const trace = fakeHost(on, HOST)
-
-  await startSession($)
-  await openInbox($).then(ui => ui.unmount())
-  await ask($, TRICKY, { worktree: TREE, options: TRICKY_OPTIONS, context: TRICKY_CONTEXT })
-
-  const text = trace.files.get(QUESTIONS) ?? ''
-  const [entry] = readEntries(text, TREE, QUESTIONS)
+  const { text, entries } = await askedInFile($, on, [[TRICKY, { options: TRICKY_OPTIONS, context: TRICKY_CONTEXT }]])
+  const [entry] = entries
 
   expect(text).toContain('\\*\\*Q9\\*\\*')
   expect(text).toContain('\\[x\\]')
@@ -27,7 +25,7 @@ test('text, options and context that look like the file structure are written es
   expect(readEntries(text, TREE, QUESTIONS)).toHaveLength(1)
   expect(entry?.isSettled).toBe(false)
   expect(entry?.question.text).toBe(TRICKY)
-  expect(entry?.question.options).toEqual(TRICKY_OPTIONS)
+  expect(entry?.question.options.map(option => option.label)).toEqual(TRICKY_OPTIONS)
   expect(entry?.question.context).toBe(TRICKY_CONTEXT)
 
   const ui = await openInbox($)
@@ -66,7 +64,208 @@ test('a bullet a person wrapped by hand reads back as one text', () => {
   const [first, second] = readEntries(text, TREE, QUESTIONS)
 
   expect(first?.question.text).toBe('Does select-all cover only the current page?')
-  expect(first?.question.options).toEqual(['current page', 'all matching rows'])
+  expect(first?.question.options).toEqual([
+    { label: 'current page', detail: '', isRecommended: false },
+    { label: 'all matching rows', detail: '', isRecommended: false },
+  ])
+  expect(first?.question.answer).toBe('choice')
   expect(first?.question.context).toBe('affects the Table selection model.')
   expect(second?.question.text).toBe('Next?')
+})
+
+const MARKDOWN_CONTEXT = [
+  'Pick the shape.',
+  '',
+  '| a | b |',
+  '|---|---|',
+  '| 1 | 2 \\ |',
+  '',
+  '- one',
+  '  - nested `code`',
+  '    - deeper  with  two spaces',
+  '',
+  '```ts',
+  'const x = "a · b"; // \\n stays text',
+  '```',
+].join('\n')
+
+test('a table, a nested list and a fenced block read back from the file character for character', async ($, on) => {
+  const { text, entries } = await askedInFile($, on, [
+    [
+      'Which shape?',
+      {
+        context: MARKDOWN_CONTEXT,
+        answer: 'multi',
+        options: [{ label: 'Wide', detail: '| x |\n|---|\n- a\n  - b', recommended: true }, 'Narrow', { label: 'Tall', recommended: true }, { label: 'Flat', detail: '```\nx\n```' }],
+      },
+    ],
+  ])
+  const [entry] = entries
+
+  expect(text.split('\n').filter(line => line.startsWith('  Context:'))).toHaveLength(1)
+  expect(entry?.question.context).toBe(MARKDOWN_CONTEXT)
+  expect(entry?.question.answer).toBe('multi')
+  expect(entry?.question.options).toEqual([
+    { label: 'Wide', detail: '| x |\n|---|\n- a\n  - b', isRecommended: true },
+    { label: 'Narrow', detail: '', isRecommended: false },
+    { label: 'Tall', detail: '', isRecommended: false },
+    { label: 'Flat', detail: '```\nx\n```', isRecommended: false },
+  ])
+})
+
+test('an empty detail at the end and in the middle is kept, and a question without details writes none', async ($, on) => {
+  const { text, entries } = await askedInFile($, on, [
+    ['First?', { options: [{ label: 'a', detail: 'x' }, 'b', 'c'] }],
+    ['Second?', { options: ['a', 'b'] }],
+  ])
+  const [first, second] = entries
+
+  expect(first?.question.options.map(option => option.detail)).toEqual(['x', '', ''])
+  expect(second?.question.options.map(option => option.detail)).toEqual(['', ''])
+  expect(text.match(/Details:/g)).toHaveLength(1)
+  expect(text).not.toContain('Recommended:')
+  expect(text).not.toContain('Answer:')
+})
+
+test('options are read as strings and objects: four kept, one recommendation, a long label cut', () => {
+  const long = 'x'.repeat(70)
+  const options = readOptions(['a', { label: long, detail: 'more', recommended: true }, { label: 'c', recommended: true }, 'd', 'e'])
+
+  expect(options.map(option => option.label)).toEqual(['a', `${'x'.repeat(59)}…`, 'c', 'd'])
+  expect(options.map(option => option.isRecommended)).toEqual([false, true, false, false])
+  expect(options[1]?.detail).toBe(`${long}\n\nmore`)
+})
+
+test('a file from before details has options without detail or recommendation, and yes or no gets its options', async ($, on) => {
+  const { entries } = await askedInFile($, on, [
+    ['Ship it?', { answer: 'confirm' }],
+    ['Why?', {}],
+  ])
+  const [ship, why] = entries
+
+  expect(ship?.question.options.map(option => option.label)).toEqual(['Yes', 'No'])
+  expect(ship?.question.answer).toBe('confirm')
+  expect(why?.question.answer).toBe('text')
+  expect(readEntries('## Open questions\n\n- **Q1** (asked 2026-12-10): Old?\n  Options: a · b\n', TREE, QUESTIONS)[0]?.question.options).toEqual([
+    { label: 'a', detail: '', isRecommended: false },
+    { label: 'b', detail: '', isRecommended: false },
+  ])
+})
+
+test('pressing options of a multiple choice toggles them, and the answer joins the labels with a comma', async ($, on) => {
+  const { trace, ui } = await multiPicked($, on, ['--tz', '--zone', '--utc'], [0, 1, 2, 1])
+
+  await ui.press({ key: 'send' })
+  expect(trace.prompts.flat().join('\n')).toContain('- Q1 ("Which flags?"): --tz, --utc')
+  await ui.unmount()
+})
+
+for (const breakChar of ['\r', '\u2028', '\u2029', '\n']) {
+  test(`a line break ${JSON.stringify(breakChar)} in a context or a detail keeps every field of the question`, () => {
+    const options = readOptions([{ label: 'a', detail: `one${breakChar}two`, recommended: true }, 'b'])
+    const question = { id: 'Q1', text: 'Which?', context: `one${breakChar}two`, worktree: TREE, options, answer: 'choice' as const, askedAt: 0 }
+    const file = ['## Open questions', '', formatQuestion(question), ''].join('\n')
+    const [entry] = readEntries(file, TREE, QUESTIONS)
+
+    expect(entry?.question.text).toBe('Which?')
+    expect(entry?.question.context).toBe(`one${breakChar}two`)
+    expect(entry?.question.options).toEqual(options)
+    expect(entry?.question.options[0]?.isRecommended).toBe(true)
+  })
+}
+
+test('long labels with the same start stay distinct, and a repeated label is dropped', () => {
+  const start = 'y'.repeat(70)
+  const options = readOptions([`${start}1`, `${start}2`, 'same', 'same', `${start}1`])
+  const labels = options.map(option => option.label)
+
+  expect(new Set(labels).size).toBe(labels.length)
+  expect(labels).toHaveLength(3)
+  expect(labels.every(label => label.length <= 60)).toBe(true)
+  expect(options[0]?.detail).toBe(`${start}1`)
+  expect(readOptions(options)).toEqual(options)
+})
+
+test('two labels cut to the same start, and a literal label equal to a cut one, stay distinct and are read the same again', () => {
+  const start = 'y'.repeat(70)
+  const cut = `${'y'.repeat(59)}…`
+  const options = readOptions([cut, `${start}1`, `${start}2`])
+
+  expect(new Set(options.map(option => option.label)).size).toBe(3)
+  expect(options.every(option => [...option.label].length <= 60)).toBe(true)
+  expect(options[0]?.label).toBe(cut)
+  expect(readOptions(options)).toEqual(options)
+})
+
+test('a label is cut by characters, so a character outside the basic plane is never split', () => {
+  const [option] = readOptions([`${'x'.repeat(58)}${'😀'.repeat(5)}`])
+
+  expect(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(option?.label ?? '')).toBe(false)
+  expect([...(option?.label ?? '')]).toHaveLength(60)
+  expect(option?.label.endsWith('😀…')).toBe(true)
+})
+
+test('the tab over a question stored by the previous version, with string options and no answer kind, draws it and its options', async ($, on) => {
+  fakeHost(on, HOST)
+  on('state.get', { key: 'questions' }, () => ({ value: { value: { next: 2, open: [{ id: 'Q1', text: 'Old one?', context: '', worktree: ROOT, options: ['--tz', '--zone'], askedAt: 0 }] } as never, version: 1 } }))
+
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  expect(await titles(ui)).toEqual(['Q1 Old one?'])
+  await pick(ui, `q:${ROOT}:Q1`, 1)
+  expect(await shownText(ui)).toContain('→ --zone')
+  await ui.unmount()
+})
+
+test('Undo clears the picks of a multiple choice', async ($, on) => {
+  const { ui } = await multiPicked($, on, ['--tz', '--zone'], [0, 1])
+
+  expect(await shownText(ui)).toContain('→ --tz, --zone')
+  await ui.press({ key: `undo-${slug(`q:${ROOT}:Q1`)}` })
+  expect(await shownText(ui)).not.toContain('→')
+  await ui.unmount()
+})
+
+test('a multiple choice answered with a note sends the labels joined with a comma, a dash and the note', async ($, on) => {
+  const { trace, ui } = await multiPicked($, on, ['a', 'b', 'c'], [0, 1])
+
+  await write(ui, `q:${ROOT}:Q1`, 'note')
+  await ui.press({ key: 'send' })
+  expect(trace.prompts.flat().join('\n')).toContain('- Q1 ("Which flags?"): a, b — note')
+  await ui.unmount()
+})
+
+test('stored drafts keep valid picks and drop malformed ones', () => {
+  expect(
+    loadDrafts([
+      { key: 'k1', choice: null, note: '', picks: ['a', 7, '', 'b', null] },
+      { key: 'k2', picks: 'a' },
+      { key: 'k3', picks: [1, ''], note: 'x' },
+    ]),
+  ).toEqual([
+    { key: 'k1', choice: null, note: '', picks: ['a', 'b'] },
+    { key: 'k3', choice: null, note: 'x' },
+  ])
+})
+
+test('the tab names the recommended option and gives the detail of each, so a label cut to fit is read in full', () => {
+  const long = `${'w'.repeat(70)}`
+  const options = readOptions([{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain'])
+  const book = { next: 2, open: [{ id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice' as const, askedAt: 0, file: QUESTIONS }] }
+  const [item] = collectInbox(book)
+
+  expect(item?.detail.split('\n')[0]).toBe('Pick one.')
+  expect(item?.detail).toContain('Recommended: Wide')
+  expect(item?.detail).toContain('- Wide: line one\n  line two')
+  expect(item?.detail).toContain(long)
+  expect(item?.shorthands).toEqual(options.map(option => option.label))
+})
+
+test('a question without option details or a recommendation shows its context and nothing more', () => {
+  const options = readOptions(['a', 'b'])
+  const book = { next: 2, open: [{ id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice' as const, askedAt: 0, file: QUESTIONS }] }
+
+  expect(collectInbox(book)[0]?.detail).toBe('Pick one.')
 })

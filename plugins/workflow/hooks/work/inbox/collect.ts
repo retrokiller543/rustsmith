@@ -1,4 +1,4 @@
-import type { Question, QuestionBook } from '../../../types'
+import type { Option, Question, QuestionBook } from '../../../types'
 import type { AnswerHome, DecisionKind } from '../decisions'
 import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { sameAsBefore, similarDecision } from '../findings/similar'
@@ -28,7 +28,7 @@ export type Subject = { key: string; id: string; subject: string; question: stri
  */
 export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null; finding?: string }
 
-/** One thing the person has to answer or decide. */
+/** One thing the person has to answer or decide; with `isMulti` its shorthands are toggled, any number of them making the answer, rather than one picked. */
 export type InboxItem = {
   key: string
   kind: InboxKind
@@ -37,6 +37,7 @@ export type InboxItem = {
   detail: string
   /** One-press answers: the agent's options, or fix it / ignore and the like. */
   shorthands: string[]
+  isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string
   /** The agent's question this item answers: its id and the worktree it is about. */
@@ -289,6 +290,14 @@ function handoffItems(): InboxItem[] {
   }))
 }
 
+/** What the tab says of a question's options beyond their labels: the recommended one, and each option's detail, so a label cut to fit can be read in full. Empty when there is nothing to say. */
+function optionNotes(options: readonly Option[]): string {
+  const recommended = options.find(option => option.isRecommended)
+  const explained = options.filter(option => option.detail !== '').map(option => `- ${option.label}: ${option.detail.split('\n').join('\n  ')}`)
+
+  return [...(recommended === undefined ? [] : [`Recommended: ${recommended.label}`]), ...explained].join('\n')
+}
+
 /** Everything that waits on the person, agents' questions first. */
 export function collectInbox(book: QuestionBook): InboxItem[] {
   const asked: InboxItem[] = book.open.map(question => ({
@@ -296,8 +305,9 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
     kind: 'question',
     branch: branchOf(question.worktree),
     title: `${question.id} ${relativeTo(question.worktree, question.text)}`,
-    detail: [relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '),
-    shorthands: question.options,
+    detail: [[relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '), optionNotes(question.options)].filter(part => part !== '').join('\n\n'),
+    shorthands: question.options.map(option => option.label),
+    ...(question.answer === 'multi' ? { isMulti: true } : {}),
     prompt: `${question.id} ("${question.text}")`,
     question: { id: question.id, worktree: question.worktree },
     settles: null,

@@ -123,7 +123,7 @@ function itemBlock(elements: Elements, shown: Shown, actions: InboxActions) {
                 <Button
                   key={`short-${id}-${index}`}
                   label={label(shorthand)}
-                  variant={draft?.choice === shorthand ? 'primary' : undefined}
+                  variant={draft?.choice === shorthand || draft?.picks?.includes(shorthand) === true ? 'primary' : undefined}
                   onPress={() => actions.choose(item, shorthand)}
                 />
               </Box>

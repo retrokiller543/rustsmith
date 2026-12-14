@@ -1,5 +1,5 @@
 import { CliError } from '../cli'
-import { text } from '../inbox/questions'
+import { text } from '../inbox/options'
 import { oneLine } from '../one-line'
 import { issueRefs } from '../ship/input'
 import { safeLine } from '../ship/model'
