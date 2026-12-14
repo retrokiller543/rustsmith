@@ -49,11 +49,11 @@ export function progressOf(slug: string, copies: readonly string[], merged: read
 export async function boardItem($: EngineInterface, repo: string, item: WorkItem, session: string, found?: Copies): Promise<BoardItem> {
   const isMine = item.session === session
 
-  if (item.kind === 'act') return { item, progress: null, refusals: [], isMine }
+  if (item.kind === 'act') return { repo, item, progress: null, refusals: [], isMine }
 
   const { copies, refusals } = found ?? (await copiesOf($, repo, item))
 
-  return { item, progress: progressOf(item.slug, copies.map(copy => copy.text), await mergedTexts($, repo, item)), refusals, isMine }
+  return { repo, item, progress: progressOf(item.slug, copies.map(copy => copy.text), await mergedTexts($, repo, item)), refusals, isMine }
 }
 
 /** The work items of a repository as the board holds them. Rejects with an `ItemsUnreadableError` when the registry is stored in a version or shape this one does not read. */

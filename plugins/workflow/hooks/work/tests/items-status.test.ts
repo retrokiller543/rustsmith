@@ -86,7 +86,7 @@ function entry(): BoardItem {
     handedOffAt: null,
   }
 
-  return { item, progress: progressOf('p', [PLAN]), refusals: [], isMine: true }
+  return { repo: '/w', item, progress: progressOf('p', [PLAN]), refusals: [], isMine: true }
 }
 
 /** What the board holds for the test checkout: the checkout of `branch` at `path`, whose gate is as given and counts as written by the gate tool unless `isWritten` says otherwise, running these agents. */

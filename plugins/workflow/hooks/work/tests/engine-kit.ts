@@ -20,8 +20,8 @@ export const WENT_ON = 'the call went on'
 /** The ways a hook fails: what happened, the message the engine has for it, and the cause the person is told. */
 export const FAILURES = [['that failed', 'worker ended', 'worker ended'], ['the engine stopped', undefined, STOPPED]] as const
 
-/** What a fake engine holds and refuses: its state and why that cannot be read, the panes it lists, why it places no full view and no docked pane, why a close fails, and why it does not scroll. */
-export type EngineSetup = { stored?: Record<string, unknown>; brokenState?: string; listed?: readonly string[]; unplaced?: string; undocked?: string; brokenClose?: string; unscrolled?: string }
+/** What a fake engine holds and refuses: its state and why that cannot be read or written, the panes it lists, why it places no full view and no docked pane, why a close fails, and why it does not scroll. */
+export type EngineSetup = { stored?: Record<string, unknown>; brokenState?: string; brokenWrite?: string; listed?: readonly string[]; unplaced?: string; undocked?: string; brokenClose?: string; unscrolled?: string }
 
 /** The hooks `register` registers, in order, with the handlers of their failures, which a test cannot raise through `$`. */
 export function recorded(register: (on: On) => void): Recorded[] {
@@ -56,7 +56,7 @@ export function failedNext(handed: unknown[], message: string | undefined, calle
 }
 
 /** An engine as `setup` says, with the panes it holds and what it was asked: the state written, the panes opened and closed, the ring moved, the scrolls and the toasts. What is drawn with it draws as nothing. The test engine does none of these for a mod. */
-export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-work'], unplaced, undocked, brokenClose, unscrolled }: EngineSetup = {}) {
+export function fakeEngine({ stored = {}, brokenState, brokenWrite, listed = ['workflow-work'], unplaced, undocked, brokenClose, unscrolled }: EngineSetup = {}) {
   const held: Record<string, unknown> = { questions: { next: 1, open: [] }, ...stored }
   const writes: { key: string; value: unknown }[] = []
   const opens: PaneOpenArgs[] = []
@@ -73,6 +73,8 @@ export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-work'
         return { value: held[ref.key], version: 1 }
       },
       set: async (ref: { key: string }, value: unknown) => {
+        if (brokenWrite !== undefined) throw new Error(brokenWrite)
+
         writes.push({ key: ref.key, value })
         held[ref.key] = value
 
@@ -80,6 +82,7 @@ export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-work'
       },
     },
     ui: {
+      invalidate: () => undefined,
       resolve: () => new Proxy({}, { get: () => () => null }),
       focus: async ({ key }: { key: string }) => void rings.push(key),
       scroll: async (move: unknown) => {

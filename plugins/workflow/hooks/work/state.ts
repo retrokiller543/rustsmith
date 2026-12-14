@@ -35,8 +35,8 @@ export type PlanProgress = { slug: string; done: number; total: number; tasks: P
 /** The progress of a plan registered as work: its tasks ticked when any copy of the plan has them ticked, and `merged`, the IDs ticked in the plan on the remote-tracking branch of a stack's base, which only a merge brings there. */
 export type ItemProgress = PlanProgress & { merged: ReadonlySet<string> }
 
-/** A work item a repository's registry holds, with the progress of its plan (null for an act or a plan no copy of which could be read), why copies were left out, and whether this session registered it. */
-export type BoardItem = { item: WorkItem; progress: ItemProgress | null; refusals: readonly string[]; isMine: boolean }
+/** A work item a repository's registry holds, with the repository that holds it, the progress of its plan (null for an act or a plan no copy of which could be read), why copies were left out, and whether this session registered it. */
+export type BoardItem = { repo: string; item: WorkItem; progress: ItemProgress | null; refusals: readonly string[]; isMine: boolean }
 
 /** A git worktree of a repository the sidebar found, and its local state. */
 export type Checkout = {
