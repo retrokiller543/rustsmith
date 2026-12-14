@@ -1,10 +1,12 @@
 import { test as run } from 'claude-code/testing'
+import type { Scope } from '../../../types'
 
-import type { WorkRef } from '../../../types'
+import type { Scope, WorkRef } from '../../../types'
 import type { WorkItem } from '../items/model'
 import { refOf } from '../scope/model'
 import type { BoardItem, Checkout } from '../state'
 import { board } from '../state'
+import type { TestOn } from './fixtures'
 import { bareBranch, planOf } from './items-kit'
 
 /** Two repositories, which can hold a plan of the same slug each. */
@@ -45,4 +47,14 @@ export function refTo(entry: BoardItem): WorkRef {
 /** Puts these items and checkouts on the board. */
 export function setBoard(items: BoardItem[], checkouts: Checkout[] = []) {
   Object.assign(board, { items, checkouts })
+}
+
+/** Makes the session's kept scope this one, as if the person had attached it before. */
+export function keptScope(on: TestOn, scope: Scope) {
+  on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ value: { value: scope, version: 1 } }))
+}
+
+/** Makes the session's kept scope one that cannot be read. */
+export function unreadableScope(on: TestOn, why: string) {
+  on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: why }))
 }

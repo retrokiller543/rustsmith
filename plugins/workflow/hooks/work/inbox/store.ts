@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Question } from '../../../types'
+import type { Question, WorkRef } from '../../../types'
 import { messageOf } from '../errors'
 import { questionSection } from '../plan'
 import { queue } from '../queue'
@@ -14,16 +14,17 @@ const HEADING = '## Open questions'
 const WRITE_ATTEMPTS = 5
 const OPTION_SEPARATOR = ' · '
 const HEAD = /^- \*\*Q(\d+)\*\* \(asked (\d{4}-\d{2}-\d{2})\): (.*)$/
-const FIELDS = ['Options', 'Details', 'Recommended', 'Answer', 'Context', 'Answered', 'Closed'] as const
+const FIELDS = ['Options', 'Details', 'Recommended', 'Answer', 'Work', 'Context', 'Answered', 'Closed'] as const
 const FIELD = new RegExp(`^(${FIELDS.join('|')}): ?(.*)$`)
 const MARKDOWN = /[\\`*_[\]<>#|·]/g
+const WORK_ID = /^(plan|act):\S+$/
 const ESCAPED = /\\([\\`*_[\]<>#|·])/g
 const ESCAPED_BLOCK = /\\([\\`*_[\]<>#|·nrlp])/g
 const BREAKS: Record<string, string> = { n: '\n', r: '\r', l: '\u2028', p: '\u2029' }
 const LETTER_OF: Record<string, string> = Object.fromEntries(Object.entries(BREAKS).map(([letter, char]) => [char, letter]))
 
-/** One bullet of a questions file as read back. */
-type Entry = { n: number; question: Question; isSettled: boolean }
+/** One bullet of a questions file as read back; `isWorkUnread` says that its `Work:` line did not read as the work of the file's repository, so the question has none. */
+type Entry = { n: number; question: Question; isSettled: boolean; isWorkUnread: boolean }
 
 /** How a question is settled in its file: an answer from Send, or the agent's reason for closing it. */
 export type Settling = { word: 'Answered' | 'Closed'; text: string }
@@ -98,6 +99,8 @@ export function formatQuestion(question: Question): string {
 
   if (question.answer !== readChoices(options, undefined).answer) lines.push(`  Answer: ${question.answer}`)
 
+  if (question.work != null) lines.push(`  Work: ${escapeField(question.work.id)}${OPTION_SEPARATOR}${escapeField(question.work.repo)}`)
+
   if (question.context !== '') lines.push(`  Context: ${escapeBlock(question.context)}`)
 
   return lines.join('\n')
@@ -145,7 +148,16 @@ function splitBullets(section: string): Bullet[] {
   return found
 }
 
-function readEntry({ head, fields }: Bullet, worktree: string, file: string): Entry {
+/** The work a `Work:` line names: its id and the absolute path of its repository, set apart by `·`, which must be `repo` when that is given. Undefined for anything else, since the value comes from a file that anyone may have written. */
+function readWork(value: string, repo: string | undefined): WorkRef | undefined {
+  const [id, path, ...rest] = splitParts(value).map(unescapeField)
+
+  if (id === undefined || path === undefined || rest.length > 0 || !WORK_ID.test(id) || !path.startsWith('/') || (repo !== undefined && path !== repo)) return undefined
+
+  return { repo: path, id }
+}
+
+function readEntry({ head, fields }: Bullet, worktree: string, file: string, repo: string | undefined): Entry {
   const n = Number(head[1])
   const labels = splitParts(fields.get('Options') ?? '').map(unescapeField)
   const details = splitParts(fields.get('Details') ?? '').map(unescapeBlock)
@@ -155,9 +167,13 @@ function readEntry({ head, fields }: Bullet, worktree: string, file: string): En
     fields.get('Answer'),
   )
 
+  const named = fields.get('Work')
+  const work = named === undefined ? undefined : readWork(named, repo)
+
   return {
     n,
     isSettled: fields.has('Answered') || fields.has('Closed'),
+    isWorkUnread: named !== undefined && work === undefined,
     question: {
       id: `Q${n}`,
       text: unescapeField(joinWords(head[3], fields.get('Text'))),
@@ -167,13 +183,14 @@ function readEntry({ head, fields }: Bullet, worktree: string, file: string): En
       answer,
       askedAt: Date.parse(head[2] ?? ''),
       file,
+      ...(work === undefined ? {} : { work }),
     },
   }
 }
 
-/** The questions a file holds, settled ones too. */
-export function readEntries(text: string, worktree: string, file: string): Entry[] {
-  return splitBullets(questionSection(text)).map(bullet => readEntry(bullet, worktree, file))
+/** The questions a file holds, settled ones too. A `Work:` line counts only for the repository `repo`, when that is given. */
+export function readEntries(text: string, worktree: string, file: string, repo?: string): Entry[] {
+  return splitBullets(questionSection(text)).map(bullet => readEntry(bullet, worktree, file, repo))
 }
 
 /** A file's text; null when it does not exist. Any other failure rejects, so a file that cannot be read is never taken for an empty one. */
@@ -337,8 +354,10 @@ export async function loadQuestions($: EngineInterface, checkouts: readonly Chec
 
     loaded.read.add(path)
 
-    for (const entry of readEntries(text, checkout.path, path)) {
+    for (const entry of readEntries(text, checkout.path, path, checkout.repo)) {
       loaded.top = Math.max(loaded.top, entry.n)
+
+      if (entry.isWorkUnread) loaded.failures.push(`${path}: ${entry.question.id} has a Work: line that names no work of ${checkout.repo}; it belongs to the work of its worktree, if any`)
 
       if (!entry.isSettled) loaded.open.push(entry.question)
     }

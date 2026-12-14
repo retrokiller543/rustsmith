@@ -1,9 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Question, QuestionBook, Renumbered } from '../../../types'
+import type { Question, QuestionBook, Renumbered, Scope, WorkRef } from '../../../types'
+import { newestUnmerged } from '../items/facts'
 import { messageOf } from '../errors'
 import { excludeRecords } from '../record-files'
+import { attached, AUTO, refOf } from '../scope/model'
+import { readScope } from '../scope/state'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Settling } from './store'
@@ -73,6 +76,22 @@ function worktreeOf(named: string | null): string | null {
   return named === null ? baseCheckout() : (checkoutAt(named)?.path ?? named)
 }
 
+/** The scope of the session; a scope that cannot be read is told, and stands for auto. */
+async function scopeOrTell($: EngineInterface): Promise<Scope> {
+  return readScope($).catch((error: unknown) => {
+    $.ui.toast(`The scope could not be read: ${messageOf(error)}`)
+
+    return AUTO
+  })
+}
+
+/** The work a new question is about when its worktree holds none: the newest unmerged work this session registered, which a question asked while planning belongs to, else the attached work. */
+async function workOfAsk($: EngineInterface): Promise<WorkRef | null> {
+  const work = newestUnmerged() ?? attached(await scopeOrTell($))
+
+  return work === null ? null : refOf(work)
+}
+
 /** Writes a question to its file once `.tasks/` is git-ignored: the question as written, or why it could not be (null when it has no file to go to). */
 async function tryAppend($: EngineInterface, file: string | null, question: Question, floor: number): Promise<{ written: Question | null; cause: string | undefined }> {
   if (file === null || question.worktree === null) return { written: null, cause: undefined }
@@ -95,9 +114,11 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
 
   if (asked === '') return null
 
+  const work = await workOfAsk($)
+
   return serially(async () => {
     const book = await readQuestions($)
-    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, answer, askedAt }
+    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, answer, askedAt, work }
     const { written, cause } = await tryAppend($, file, draft, book.next)
     const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure ?? (worktree === null ? NO_REPOSITORY : undefined) }
 

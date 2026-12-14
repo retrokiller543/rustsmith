@@ -3,9 +3,12 @@ import { expect, test } from 'claude-code/testing'
 import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
 import { fakeHost, ROOT, TREE } from './fixtures'
+import { SLUG } from './items-kit'
 import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, shownText, titles } from './inbox-kit'
 import { ELSEWHERE, FILE, HOST, QUESTIONS } from './questions-kit'
+import { registeredPlan, start } from './registered-kit'
+import { keptScope, unreadableScope } from './scope-kit'
 
 const Q4 = 'Q4 Does select-all cover only the current page?'
 
@@ -205,4 +208,34 @@ test('a question asked outside a repository is closed by its answer once the ses
   await ui.unmount()
 
   expect((await close($, 'Q1')).result).toBe('Q1 was not open.')
+})
+
+const PLAN_WORK = `  Work: plan:${SLUG} · ${ROOT}`
+
+test('a question asked while this session has unmerged work is written with that work, and reads back with it', async ($, on) => {
+  const { files } = await start($, on, registeredPlan())
+
+  await ask($, 'Which database?')
+
+  expect(files.get(ELSEWHERE)).toContain(`- **Q1** (asked 1970-01-01): Which database?\n${PLAN_WORK}\n`)
+})
+
+test('a question is written with the attached work when this session has none of its own', async ($, on) => {
+  keptScope(on, { kind: 'item', repo: ROOT, id: `plan:${SLUG}` })
+
+  const { files } = await start($, on, { ...registeredPlan(), session: 's2' })
+
+  await ask($, 'Which database?')
+
+  expect(files.get(ELSEWHERE)).toContain(PLAN_WORK)
+})
+
+test('a question is still asked when the scope cannot be read, and the person is told', async ($, on) => {
+  unreadableScope(on, 'the store is gone')
+
+  const { files, toasts } = await start($, on, { ...registeredPlan(), session: 's2' })
+
+  expect((await ask($, 'Which database?')).result).toMatch(/^Asked as Q1;/)
+  expect(files.get(ELSEWHERE)).not.toContain('Work:')
+  expect(toasts).toEqual([expect.stringMatching(/^The scope could not be read: .*the store is gone/), expect.stringContaining('Which database?')])
 })
