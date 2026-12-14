@@ -48,8 +48,8 @@ export async function heldKey({ number, id, kind, summary, draft, files }: { num
 /** A registry of work as a newer version of the plugin may store it, which this one refuses to read. */
 export const UNREADABLE_ITEMS = { version: 2, items: [] }
 
-/** How `everyKind` is set up: the session that holds `OWNER`, whether a second work of this session with a consent and a notice of its own is registered too, the scope of the session, and whether the registry of work is one this version cannot read. */
-export type EveryKindSetup = { holder?: string; isSecond?: boolean; scope?: Scope; isUnreadable?: boolean }
+/** How `everyKind` is set up: the session that holds `OWNER`, whether that is not registered at all, whether a second work of this session with a consent and a notice of its own is registered too, the scope of the session, and whether the registry of work is one this version cannot read. */
+export type EveryKindSetup = { holder?: string; isOwnerGone?: boolean; isSecond?: boolean; scope?: Scope; isUnreadable?: boolean }
 
 /** The scopes of the two works that `everyKind` registers when it is given a second one. */
 export const OWNER_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${SLUG}` }
@@ -57,13 +57,13 @@ export const SECOND_SCOPE: Scope = { kind: 'item', repo: ROOT, id: `plan:${OLD}`
 export const SECOND_HANDOFF_KEY = `h:plan:${OLD}:then`
 
 /** A host on which one item of every kind waits: a question asked in the session is added by `everyKind`. */
-async function everyKindHost({ holder = 's1', isSecond = false, isUnreadable = false }: EveryKindSetup): Promise<Host> {
+async function everyKindHost({ holder = 's1', isOwnerGone = false, isSecond = false, isUnreadable = false }: EveryKindSetup): Promise<Host> {
   const open = gateText(TREE_ROWS)
   const blocked = gateText(REPO_ROWS, 'blocked')
   const done = [{ number: 12, kind: 'fix', summary: 'typo fixed', url: 'https://github.com/acme/app/pull/12#r9', at: 'then' }]
   const consent = { repo: ROOT, kind: 'give-up', id: `plan:${SLUG}`, owner: holder, asker: 's1', approvedAt: null, askedAt: 'then', title: 'Give up old', detail: CONSENT_DETAIL, answer: null }
   const second = { ...consent, id: `plan:${OLD}`, owner: 's1', title: 'Give up second' }
-  const items = [{ ...OWNER, session: holder }, ...(isSecond ? [HANDED_OVER] : [])]
+  const items = [...(isOwnerGone ? [] : [{ ...OWNER, session: holder }]), ...(isSecond ? [HANDED_OVER] : [])]
   const gates = [await gateDigest(open), await gateDigest(blocked, 'main')]
 
   return {

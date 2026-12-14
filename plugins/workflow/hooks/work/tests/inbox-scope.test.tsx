@@ -2,9 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { itemsKey } from '../items/registry'
 import { HELD_LINE } from '../view/inbox-card'
-import { ROOT, TREE } from './fixtures'
+import { REQUEST, ROOT, TREE } from './fixtures'
 import { askedElsewhere, CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds, UNREADABLE_ITEMS } from './inbox-cards-kit'
-import { ask, hotkeys, listed, openInbox, openItem, shownText, titles } from './inbox-kit'
+import { ask, hotkeys, listed, openInbox, openItem, request, shownText, titles } from './inbox-kit'
 import { unreadableScope } from './scope-kit'
 import { bandRow } from './session-kit'
 
@@ -298,3 +298,24 @@ test('showing other work announces nothing that waited in it before, and an item
   expect(trace.notifications).toEqual([expect.stringContaining('Which host?')])
   await ui.unmount()
 })
+
+for (const { whose, setup } of [
+  { whose: 'another session holds', setup: { holder: 's2', isSecond: true, scope: SECOND_SCOPE } },
+  { whose: 'no work holds', setup: { isOwnerGone: true, isSecond: true, scope: SECOND_SCOPE } },
+]) {
+  test(`a pending reply of the watch on a branch that ${whose} is announced once, and stays out of the work that is shown`, async ($, on) => {
+    const { trace, ui } = await everyKind($, on, {}, setup)
+
+    await ui.unmount()
+    trace.notifications.length = 0
+    trace.files.set(REQUEST, request([], [HELD, { ...HELD, id: 'inline:10', summary: 'split it' }]))
+
+    const again = await openInbox($)
+
+    expect(trace.notifications).toEqual([expect.stringContaining('#12 reply: split it')])
+    expect((await titles(again)).join('\n')).not.toContain('split it')
+    await again.unmount()
+    await openInbox($).then(last => last.unmount())
+    expect(trace.notifications).toHaveLength(1)
+  })
+}

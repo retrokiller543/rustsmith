@@ -26,11 +26,11 @@ export async function scopedInbox($: EngineInterface, book: QuestionBook): Promi
   return inScope(collectInbox(book), scope)
 }
 
-/** Every item that waits, and among them those the person is notified of: those of the shown work, and those of work this session registered, so that an approval the lead waits on is announced also while other work is shown. */
+/** Every item that waits, and among them those the person is notified of: those of the shown work, those of work this session registered, so that an approval the lead waits on is announced also while other work is shown, and every pending reply or fix, which is of this session's own watch whatever work its branch belongs to. */
 export async function noticeableInbox($: EngineInterface, book: QuestionBook): Promise<{ all: InboxItem[]; noticeable: InboxItem[] }> {
   const scope = await readScopeOrTell($)
   const all = collectInbox(book)
   const shown = new Set(inScope(all, scope))
 
-  return { all, noticeable: all.filter(item => shown.has(item) || isOwnWork(item.work)) }
+  return { all, noticeable: all.filter(item => shown.has(item) || item.kind === 'approval' || isOwnWork(item.work)) }
 }

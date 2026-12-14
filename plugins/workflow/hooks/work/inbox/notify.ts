@@ -18,7 +18,7 @@ function notifyText(fresh: readonly InboxItem[]): string {
   return `${fresh.length} things need you: ${fresh.map(item => item.title).join(' · ')}`
 }
 
-/** Notifies the person of items of the shown work and of this session's own work that were not there before, whatever work was shown then, with a toast that ends with the command that opens them in the Reader; the first look after a load only remembers what it finds. */
+/** Notifies the person of items of the shown work, of this session's own work and of its own watch that were not there before, whatever work was shown then, with a toast that ends with the command that opens them in the Reader; the first look after a load only remembers what it finds. */
 export async function noticeNew($: EngineInterface, book: QuestionBook) {
   await hydrateSeen($)
 
