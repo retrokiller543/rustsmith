@@ -67,7 +67,7 @@ test('a forge read that merges the newest work counts again what waits in the wo
   const clock = mock.clock(on)
   const holds: Record<string, Promise<unknown>> = {}
   let pulls = [pull()]
-  let release = () => undefined
+  let release: () => void = () => undefined
 
   await startWork($, on, [ACT, BUILT_ACT], [], { isClockHeld: true, holds, respond: line => (line.startsWith('gh pr list') ? { stdout: JSON.stringify(pulls) } : undefined) })
   await ask($, 'Which flag?')
