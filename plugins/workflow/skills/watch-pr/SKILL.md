@@ -181,12 +181,17 @@ Then:
    naming its pull request, for example
    `{ "number": 42, "id": "inline:913", "kind": "reply", "summary": "rename to parse_offset", "draft": "Renamed in the next push." }`,
    or `{ "number": 42, "kind": "fix", "summary": "...", "files": ["src/tz.rs"] }`.
+   An entry whose draft, files or other fields change is a new one to the person: an answer given to
+   the old text does not count for it.
 3. Set `handledThrough` to the highest `seq` you handled, even when nothing was worth doing.
    Skipping this leaves the band showing unread events.
 4. The `/work` **Needs you** tab lists each pending item, draft included, and each `done` entry
    as a notice, and sends a push notification when one first appears; send none of your own.
    Answers given there reach you together in one message, such as
-   `- Pending reply for #42 (rename to parse_offset): approve`.
+   `- Pending reply for #42 (rename to parse_offset): approve`. The `id` of an entry that has one
+   follows in brackets, `(rename to parse_offset) [inline:913]: approve`. When entries still read the
+   same, the line adds which one it means, `number 2 of 2 named so in pending`, counted in the order
+   of the request file. Act only on that one.
 5. End the turn with a short statement of what you did and what waits (each fix with its files,
    each reply draft quoted in full). Ask no question: the tab asks.
 

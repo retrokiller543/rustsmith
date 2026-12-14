@@ -14,11 +14,11 @@ export type WatchTarget = {
   repo: string
 }
 
-/** The session's watch request, written by the watch-pr skill and only read here. */
+/** The session's watch request, written by the watch-pr skill and only read here; an entry of `pending` is null when it names no pull request, which still counts. */
 export type WatchRequest = {
   pulls: WatchTarget[]
   handledThrough: number
-  pending: unknown[]
+  pending: (PendingItem | null)[]
   /** What the lead did under a grant, each entry shown once in Needs you. */
   done: DoneItem[]
 }
@@ -143,8 +143,13 @@ export type PullView = {
   problem: string | null
 }
 
-/** A fix or reply draft the watcher prepared and the person has not approved yet, as the request file lists it. */
-export type PendingItem = { number: number; kind: string; summary: string; draft: string | null; files: string[] }
+/** A fix or reply draft the watcher prepared and the person has not approved yet, as the request file lists it: `id` is null when the entry has none, and `digest` is the SHA-256 of everything an approval covers, as the file spells it. */
+export type PendingItem = { number: number; id: string | null; kind: string; summary: string; draft: string | null; files: string[]; digest: string }
+
+/** What tells one pending entry from another: its pull request, kind, summary and the digest, so a draft or a file list that changes is a new entry without an answer. */
+export function pendingKey({ number, kind, summary, digest }: PendingItem): string {
+  return `a:${number}:${kind}:${summary}:${digest}`
+}
 
 /** What the sidebar and the band show about the watch; `problems` are what keeps the whole watch from going on, such as a file of a newer version. */
 export type WatchView = { pulls: PullView[]; pending: number; items: PendingItem[]; done: DoneItem[]; problems: string[] }

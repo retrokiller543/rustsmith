@@ -2,9 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { BRANCH, fakeHost, NO_FORGE, REQUEST, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
-import { keptGate } from './gate-kit'
-import { slug } from '../view/inbox'
-import { ask, manualKey, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { seededGate, WAITING } from './gate-kit'
+import { ask, askedTab, manualKey, markdown, openInbox, pick, request, shownText, titles, write } from './inbox-kit'
+import { DECISIONS, manualReview, RECORDS } from './remembered-kit'
 
 const PLAN = [
   '# Timezone offsets',
@@ -21,54 +21,28 @@ const PLAN = [
   '',
   '- [ ] **T1 — parse offsets**',
 ].join('\n')
-const RECORDS = `${TREE}/.tasks/feat+42-tz`
-const REVIEW = {
-  version: 1,
-  head: 'abc',
-  fingerprint: 'f',
-  at: '2026-12-10T16:40:00Z',
-  scope: 'working tree',
-  verdict: 'failing',
-  results: [{ id: 'GENERAL-18', by: 'rules:reviewer', status: 'manual', file: 'src/tz.rs', text: 'decide whether the retry path needs a test' }],
-}
-const GATE = {
-  version: 1,
-  kind: 'code',
-  head: 'abc',
-  fingerprint: 'f',
-  at: '2026-12-10T16:55:00Z',
-  state: 'ledger',
-  rows: [{ id: 'F1', finding: 'GENERAL-4 unwrap in parse', disposition: 'needs-decision', verification: null }],
-}
-const WATCH = {
-  pulls: [{ number: 12, branch: BRANCH, worktree: TREE }],
-  handledThrough: 0,
-  pending: [{ number: 12, id: 'inline:9', kind: 'reply', summary: 'rename to parse_offset', draft: 'Renamed in the next push.' }],
-}
+const FINDING = 'decide whether the retry path needs a test'
+const HELD = { number: 12, id: 'inline:9', kind: 'reply', summary: 'rename to parse_offset', draft: 'Renamed in the next push.' }
 
 /** A host with a plan question, a watch draft, a manual review line and a gate the gate tool wrote; `files` adds to its files. */
 async function host(files: Record<string, string> = {}) {
-  const gate = JSON.stringify(GATE)
+  const gate = await seededGate([{ ...WAITING, id: 'F1', finding: 'GENERAL-4 unwrap in parse' }])
 
   return {
     commands: NO_FORGE,
     plans: { '2026-12-05-tz': PLAN },
     files: {
-      [`${RECORDS}/review.json`]: JSON.stringify(REVIEW),
-      [`${RECORDS}/gate.json`]: gate,
-      [REQUEST]: JSON.stringify(WATCH),
+      ...gate.files,
+      [`${RECORDS}/review.json`]: JSON.stringify(manualReview(FINDING)),
+      [REQUEST]: request([], [HELD]),
       ...files,
     },
-    store: await keptGate(gate),
+    store: gate.store,
   }
 }
 
 test('the Needs you tab gathers questions, approvals, gate decisions, manual review lines and plan questions', async ($, on) => {
-  fakeHost(on, await host())
-  await startSession($)
-  await ask($, 'Name the flag --tz or --zone?', { worktree: TREE, options: ['--tz', '--zone'] })
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [['Name the flag --tz or --zone?', { worktree: TREE, options: ['--tz', '--zone'] }]], { host: await host() })
 
   expect(await titles(ui)).toEqual([
     '#12 reply: rename to parse_offset',
@@ -77,27 +51,21 @@ test('the Needs you tab gathers questions, approvals, gate decisions, manual rev
     'Q1 Name the flag --tz or --zone?',
     'Should offsets accept Z?',
   ])
-  expect((await ui.find({ type: 'Text', text: /Renamed in/ }))?.text).toBe('Renamed in the next push.')
+  expect((await ui.find({ type: 'Markdown', text: /Renamed in/ }))?.props.text).toBe('Renamed in the next push.')
   await ui.unmount()
 })
 
-const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', 'decide whether the retry path needs a test')
+const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', FINDING)
 const GATE_ROW = `g:${TREE}:gate:F1:GENERAL-4 unwrap in parse`
-const DECISIONS = `${RECORDS}/decisions.json`
 
 test('answers are drafted per item and sent together as one message', async ($, on) => {
-  const trace = fakeHost(on, await host())
-
-  await startSession($)
-  await ask($, 'Name the flag --tz or --zone?', { options: ['--tz', '--zone'] })
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [['Name the flag --tz or --zone?', { options: ['--tz', '--zone'] }]], { host: await host() })
 
   await pick(ui, `q:${ROOT}:Q1`, 1)
   await pick(ui, MANUAL, 0)
   await write(ui, GATE_ROW, 'defer it to the follow-up PR')
   expect(trace.prompts).toEqual([])
-  expect((await ui.find({ type: 'Text', text: /answered$/ }))?.text).toBe('3 of 5 answered')
+  expect(await shownText(ui)).toContain('3/5')
 
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([
@@ -118,12 +86,7 @@ test('answers are drafted per item and sent together as one message', async ($, 
 })
 
 test('YOLO sends the drafted answers and hands the rest to the agent once; later questions wait again', async ($, on) => {
-  const trace = fakeHost(on, await host())
-
-  await startSession($)
-  await ask($, 'Name the flag --tz or --zone?', { options: ['--tz', '--zone'] })
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [['Name the flag --tz or --zone?', { options: ['--tz', '--zone'] }]], { host: await host() })
 
   await pick(ui, `q:${ROOT}:Q1`, 0)
   await ui.press({ key: 'yolo' })
@@ -157,11 +120,7 @@ test('YOLO sends the drafted answers and hands the rest to the agent once; later
 
 test('a decided review line stays off the tab after a reload', async ($, on) => {
   const decided = { version: 1, decisions: [{ key: 'review:GENERAL-18:src/tz.rs', kind: 'review', id: 'GENERAL-18', subject: 'src/tz.rs', question: 'decide whether the retry path needs a test', answer: 'ignore', at: '2026-12-10T17:00:00Z' }] }
-
-  fakeHost(on, await host({ [DECISIONS]: JSON.stringify(decided) }))
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: await host({ [DECISIONS]: JSON.stringify(decided) }) })
 
   expect(await titles(ui)).not.toContain('GENERAL-18 src/tz.rs decide whether the retry path needs a test')
   await ui.unmount()
@@ -179,22 +138,16 @@ test('a new item raises one notification; what was there at load does not', asyn
   expect(trace.toasts).toContain(`${BRANCH}: Q1 Ship behind a feature flag?`)
 })
 
-test('a plan question shows its bold question as the title and its background as the detail', async ($, on) => {
+test('a plan question shows its bold question as the title and its background as the Markdown it is written in', async ($, on) => {
   const bullet = '**Load on create or on mount?** (user) The plan loads on `create`.'
   const key = `p:${TREE}:2026-12-05-tz:${bullet}`
   const text = PLAN.replace('- Should offsets accept `Z`? (user)', `- ${bullet}`)
-
-  fakeHost(on, { commands: NO_FORGE, plans: { '2026-12-05-tz': text } })
-  await startSession($)
-
-  const ui = await openInbox($)
+  const { ui } = await askedTab($, on, [], { host: { commands: NO_FORGE, plans: { '2026-12-05-tz': text } } })
 
   expect(await titles(ui)).toEqual(['Load on create or on mount?'])
   expect((await ui.find({ type: 'Text', text: /open question in plan/ }))?.text).toBe('open question in plan 2026-12-05-tz, for user')
-  expect(await shownText(ui)).not.toContain('The plan loads on create.')
-  await ui.press({ key: `more-${slug(key)}` })
-  expect(await shownText(ui)).toContain('The plan loads on create.')
+  expect(await markdown(ui)).toEqual(['The plan loads on `create`.'])
   await write(ui, key, 'on create')
-  expect((await ui.find({ type: 'Text', text: /answered$/ }))?.text).toBe('1 of 1 answered')
+  expect(await shownText(ui)).toContain('1/1')
   await ui.unmount()
 })

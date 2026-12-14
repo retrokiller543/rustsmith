@@ -1,6 +1,6 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
-import { findingText } from '../gate/model'
+import { findingText, where } from '../gate/model'
 import type { ResultStatus, ReviewResult } from '../records'
 import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
 
@@ -168,12 +168,6 @@ export function readReviewFile(raw: unknown): ReviewFile | null {
     results: report.results,
     tools: report.tools,
   }
-}
-
-function where(result: ReviewResult): string {
-  if (result.file === null) return ''
-
-  return result.line === null ? ` ${result.file}` : ` ${result.file}:${result.line}`
 }
 
 function line(result: ReviewResult): string {

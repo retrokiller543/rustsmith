@@ -1,26 +1,18 @@
 import { expect, test } from 'claude-code/testing'
 
 import { gateAnswersKey } from '../decisions'
-import { gateDigestsKey } from '../gate/digest'
-import { host as gateFlowHost, gate, stored } from './gate-flow-kit'
-import { keptGate } from './gate-kit'
-import { RECORDS } from './remembered-kit'
-import { sha256, startSession } from './session-kit'
+import { GATE, host as gateFlowHost, gate, stored } from './gate-flow-kit'
+import { gateText, keptGate, seededGate, WAITING } from './gate-kit'
+import { startSession } from './session-kit'
 import { BRANCH, fakeHost, NO_FORGE, ROOT, TREE } from './fixtures'
 import type { Reply, TestEngine, TestOn, Trace } from './fixtures'
 
-const GATE = `${RECORDS}/gate.json`
-const ROW = { id: 'F2', finding: 'retry path has no test', disposition: 'needs-decision', verification: null }
 const ASKED = 'Gate row F2 in feat/42-tz ("retry path has no test"): fix, defer or reject?'
-
-function gateText(finding: string): string {
-  return JSON.stringify({ version: 1, kind: 'code', head: 'abc', fingerprint: 'f', at: '2026-12-10T16:55:00Z', state: 'ledger', rows: [{ ...ROW, finding }] })
-}
 
 /** A session whose gate holds one row waiting on the person; the dialog answers what `answered` says. */
 async function open($: TestEngine, on: TestOn, answered: Record<string, unknown>, extra: Record<string, unknown> = {}) {
-  const text = gateText(ROW.finding)
-  const trace = gateFlowHost(on, { [GATE]: text }, { store: await keptGate(text), ...extra })
+  const { files, store } = await seededGate([WAITING])
+  const trace = gateFlowHost(on, files, { store, ...extra })
 
   on('tool.run', { tool: 'AskUserQuestion' }, () => ({ result: answered }))
   await startSession($)
@@ -139,8 +131,8 @@ const IN_LIB: Record<string, Reply> = { 'git worktree list --porcelain': { stdou
 
 /** Two repositories, each with a worktree on the same branch and a gate row F2 on the findings given. */
 async function twoRepos($: TestEngine, on: TestOn, appFinding: string, libFinding: string, answered: Record<string, unknown>): Promise<Trace> {
-  const app = gateText(appFinding)
-  const lib = gateText(libFinding)
+  const app = gateText([{ ...WAITING, finding: appFinding }])
+  const lib = gateText([{ ...WAITING, finding: libFinding }])
   const trace = fakeHost(on, {
     cwd: PARENT,
     engineRepo: null,
@@ -150,10 +142,7 @@ async function twoRepos($: TestEngine, on: TestOn, appFinding: string, libFindin
     commands: NO_FORGE,
     heads: { [TREE]: 'abc', [LIB]: 'abc' },
     files: { [GATE]: app, [`${RECORDS_LIB}/gate.json`]: lib },
-    store: {
-      [gateDigestsKey(ROOT)]: { version: 1, gates: [{ key: 'gate.json', branch: BRANCH, digest: await sha256(app) }] },
-      [gateDigestsKey(LIB)]: { version: 1, gates: [{ key: 'gate.json', branch: BRANCH, digest: await sha256(lib) }] },
-    },
+    store: { ...(await keptGate(app)), ...(await keptGate(lib, LIB)) },
   })
 
   on('tool.run', { tool: 'AskUserQuestion' }, () => ({ result: answered }))

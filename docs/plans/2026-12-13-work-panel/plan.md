@@ -213,7 +213,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     `itemOfElement(element, ids)`, and `registerFocusHooks(on)` for the Needs you pane; a focus on an
     item that is gone falls to the first one left; the two keys are declared in `types/index.d.ts` by
     T2.1; done when: the tests pass
-- [ ] **T3 — Needs you as cards** (GENERAL-16, GENERAL-18) — tier: senior (it ties the kit, focus, drafts and ten kinds of item together); depends on: T2;
+- [x] **T3 — Needs you as cards** (GENERAL-16, GENERAL-18) — tier: senior (it ties the kit, focus, drafts and ten kinds of item together); depends on: T2;
   files: `inbox/cards.ts`, `inbox/collect.ts`, `inbox/register.tsx`, `inbox/notify.ts`, `view/inbox.tsx`,
   `view/shared.tsx`, `register.tsx`, `tests/inbox*.test.tsx`, `tests/tabs.test.tsx`;
   done when: the checks pass and a mounted tab of every `InboxKind` matches
@@ -344,3 +344,21 @@ pins the old look changes with the look; what it checks about behaviour stays.
   caller resolves a relative one against its worktree first.
 - T2.4: `elementIds` in `view/inbox.tsx` is exported for the focus hook. `itemOfElement` knows the
   key of every element today's tab draws for an item; T3 adds those its cards bring, such as `choice`.
+- T3, branch `feat/workflow/60-needs-you-cards`: the plan card shows its tasks, its lines and "exact text
+  kept"; the stacks and the list of tasks show once Read unfolds the text. It has its own chip,
+  `PLAN APPROVAL`, and the title "Approve this plan: …", since the person once overlooked an approval.
+  The message to the lead still says "Plan ready: …".
+- T3: an open card shows the whole context of a question, so More… and Less are gone for questions.
+  Worktree paths in a context are no longer shortened, since the Markdown is not modified.
+- T3: `j`, `k` and `n` are small buttons in the hint line, since a hotkey works only on a button.
+- T3: the progress in the send bar leaves notifications out, since they take no answer. `Review 3` counts
+  the failed findings of every checkout; the manual ones are counted in Needs you.
+- T3: the answer given before to the same rule is the recommended first option, with its source as the
+  option's detail.
+- T3: the render hook of the tab is in `inbox/pane.ts`, the card in `view/inbox-card.tsx`, the pane ids in
+  `panes.ts` and the counted titles in `pane-titles.ts`. `inbox/notify.ts` needed no change.
+- T3: the texts the mod writes itself (hand-off summary, give-up and take-over questions) are written as
+  Markdown lists, with branches and paths in backticks, since plain lines are joined into one paragraph.
+  A give-up or take-over question that waits during the update is asked again.
+- T5 also takes this from T3: a text over 20,000 characters is cut after a line break, which can fall
+  inside a fenced block and then draws the rest of it as prose. Cut it where no block is open.

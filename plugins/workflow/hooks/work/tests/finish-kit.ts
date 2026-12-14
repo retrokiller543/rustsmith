@@ -12,7 +12,7 @@ import { refreshLocal } from '../local'
 import { recordsDir } from '../record-files'
 import { HOME, replyFor, ROOT, type Reply, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { BOTTOM, FOLDER, GIT, PLAN, planItem, SLUG, UPPER } from './items-kit'
-import { openInbox, pick } from './inbox-kit'
+import { sendPick } from './inbox-kit'
 import { gate, start, tick, UPPER_FOLDER, type Extra, type GateSeed } from './registered-kit'
 import { TIP, tip } from './watch-kit'
 
@@ -246,16 +246,15 @@ export function consentItemKey(kind: string, id: string): string {
 
 /** Answers the question about an item in the tab with the option at `index` (0 approves) and sends it. */
 export async function consent($: TestEngine, kind: string, id = `plan:${SLUG}`, index = 0) {
-  const ui = await openInbox($)
-
-  await pick(ui, consentItemKey(kind, id), index)
-  await ui.press({ key: 'send' })
-  await ui.unmount()
+  await sendPick($, consentItemKey(kind, id), index)
 }
 
+/** A question about work as the store holds it. */
+type KeptConsent = { kind: string; detail: string; answer: ReturnType<typeof answerOf> | null }
+
 /** The questions about giving up or taking over work that the store holds. */
-export function keptConsents(trace: Trace): { kind: string; answer: ReturnType<typeof answerOf> | null }[] {
-  return (trace.store.get(consentsKey(ROOT)) as { consents: { kind: string; answer: ReturnType<typeof answerOf> | null }[] } | undefined)?.consents ?? []
+export function keptConsents(trace: Trace): KeptConsent[] {
+  return (trace.store.get(consentsKey(ROOT)) as { consents: KeptConsent[] } | undefined)?.consents ?? []
 }
 
 /** The records, drafts and worktree files left on disk. */

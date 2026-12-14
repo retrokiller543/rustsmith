@@ -2,8 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { sha256, startSession } from './session-kit'
 import { FAILING, gate, GATE, host, REVIEW, review } from './gate-flow-kit'
-import { ask, openInbox, shownText, titles } from './inbox-kit'
-import { keptGate } from './gate-kit'
+import { ask, headings, openInbox, shownText, titles } from './inbox-kit'
+import { sealGate } from './gate-kit'
 import { gateFile } from './open-pr-kit'
 import { TREE, type TestEngine } from './fixtures'
 
@@ -47,8 +47,8 @@ test('a gate that closes blocked puts one item under Notifications and notifies 
   const tab = await shown($)
 
   expect(tab.titles).toEqual([BLOCKED])
-  expect(tab.text).toContain('Notifications (1)')
-  expect(tab.text).toContain('F1 GENERAL-2 src/tz.rs:88 error from flush() discarded')
+  expect(tab.text).toContain('NOTIFICATIONS · 1')
+  expect(tab.text).toContain('- F1 GENERAL-2 src/tz.rs:88 error from flush() discarded')
   expect(trace.notifications).toEqual([NOTICE])
 })
 
@@ -90,7 +90,7 @@ test('Let the agent decide leaves a blocked gate alone', async ($, on) => {
 
   const ui = await openInbox($)
 
-  expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label)).not.toContain('Let the agent decide all 1')
+  expect(await ui.find({ type: 'Button', text: /Let the agent decide/ })).toBeUndefined()
   await ui.unmount()
   expect(trace.prompts).toEqual([])
 })
@@ -103,10 +103,10 @@ test('the tab lists Decisions, then Questions, then Notifications', async ($, on
   await ask($, 'Which flag?', { worktree: TREE })
 
   const ui = await openInbox($)
-  const headings = (await shownText(ui)).split('\n').filter(line => /^(Decisions|Questions|Notifications) \(/.test(line))
+  const listed = await headings(ui)
 
   await ui.unmount()
-  expect(headings).toEqual(['Decisions (1)', 'Questions (1)', 'Notifications (1)'])
+  expect(listed).toEqual(['DECISIONS · 1', 'QUESTIONS · 1', 'NOTIFICATIONS · 1'])
 })
 
 test('a blocked gate.json the gate tool did not write gives no item', async ($, on) => {
@@ -116,8 +116,7 @@ test('a blocked gate.json the gate tool did not write gives no item', async ($, 
   await startSession($)
   expect((await shown($)).titles).toEqual([])
 
-  for (const [key, value] of Object.entries(await keptGate(text))) trace.store.set(key, value)
-
+  await sealGate(trace, text)
   await startSession($)
   expect((await shown($)).titles).toEqual([BLOCKED])
 })

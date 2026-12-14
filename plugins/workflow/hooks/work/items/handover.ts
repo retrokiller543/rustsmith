@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { plain } from '../one-line'
-import { safeLine } from '../ship/model'
+import { codeSpan, safeLine } from '../ship/model'
 import { askConsent, consentOn, dropConsents } from './consent'
 import { endWork } from './finish'
 import type { ConsentAbout, WorkItem } from './model'
@@ -42,11 +42,11 @@ export async function ownItem($: EngineInterface, place: Place, named: Named): P
   return item
 }
 
-/** What is on disk and on the forge for an item, one line for each branch, as a person is told what stays. */
+/** What is on disk and on the forge for an item, as a Markdown list with one item for each branch, as a person is told what stays. */
 function leftOf(item: WorkItem): string[] {
-  const branches = branchesIn(item).map(({ name, worktree, pull }) => `- ${name}${worktree === null ? ', without a worktree' : ` in ${worktree}`}${pull === null ? '' : `, #${pull}`}`)
+  const branches = branchesIn(item).map(({ name, worktree, pull }) => `- ${codeSpan(name)}${worktree === null ? ', without a worktree' : ` in ${codeSpan(worktree)}`}${pull === null ? '' : `, #${pull}`}`)
 
-  return [...branches, ...(item.kind === 'plan' ? [`- the draft ${item.draft}`] : [])].map(line => plain(safeLine(line)))
+  return [...branches, ...(item.kind === 'plan' ? [`- the draft ${codeSpan(item.draft)}`] : [])]
 }
 
 /** Puts a question in Needs you, or reads the answer the person gave it there: null once they approved it, else what the agent is told after asking. Refuses while it waits, and once after any other answer, which is then forgotten so that it can be asked again. */
@@ -68,18 +68,18 @@ async function askedFirst($: EngineInterface, about: ConsentAbout): Promise<stri
   throw new WorkRefusal(`The person did not approve this; they answered "${held.answer.text}".`)
 }
 
-/** What a question about an item is tied to: the item as it is, and the words the person is asked in. */
-function aboutOf(kind: ConsentAbout['kind'], { repo, session }: Place, item: WorkItem, title: string, detail: readonly string[]): ConsentAbout {
+/** What a question about an item is tied to: the item as it is, and the words the person is asked in, as Markdown: `intro`, then the list of what is on disk and on the forge. */
+function aboutOf(kind: ConsentAbout['kind'], { repo, session }: Place, item: WorkItem, title: string, intro: string): ConsentAbout {
   const approvedAt = item.kind === 'plan' ? (item.approved?.at ?? null) : null
 
-  return { repo, kind, id: itemId(item), approvedAt, owner: item.session, asker: session, title: plain(safeLine(title)), detail: detail.join('\n') }
+  return { repo, kind, id: itemId(item), approvedAt, owner: item.session, asker: session, title: plain(safeLine(title)), detail: [intro, '', ...leftOf(item)].join('\n') }
 }
 
 /** Gives up an item of this session once the person approved that: its entry ends, with the approved text, and nothing on disk or on the forge is touched. Answers what is left. */
 export async function giveUp($: EngineInterface, place: Place, item: WorkItem): Promise<string> {
   const name = itemName(item)
   const left = leftOf(item)
-  const reply = await askedFirst($, aboutOf('give-up', place, item, `Give up "${name}"?`, ['Its entry ends, and a plan is not frozen any more. Nothing is deleted; this stays:', ...left]))
+  const reply = await askedFirst($, aboutOf('give-up', place, item, `Give up "${name}"?`, 'Its entry ends, and a plan is not frozen any more. Nothing is deleted; this stays:'))
 
   if (reply !== null) return reply
 
@@ -100,8 +100,8 @@ export async function takeOver($: EngineInterface, place: Place, item: WorkItem,
 
   await makeRoom()
 
-  const shown = [`The session that held it (${item.session}) does not run any more. The work becomes this session's; nothing on disk changes:`, ...leftOf(item)]
-  const reply = await askedFirst($, aboutOf('take-over', place, item, `Take over "${name}" in this session?`, shown))
+  const intro = `The session that held it (${codeSpan(item.session)}) does not run any more. The work becomes this session's; nothing on disk changes:`
+  const reply = await askedFirst($, aboutOf('take-over', place, item, `Take over "${name}" in this session?`, intro))
 
   if (reply !== null) return reply
 

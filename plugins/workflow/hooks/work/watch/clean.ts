@@ -36,9 +36,14 @@ export function quoted(name: string): string {
   return shown === '' ? '' : `"${shown}"`
 }
 
+/** Whether a text starts with `https://` or `http://`. */
+export function isWebAddress(text: string): boolean {
+  return WEB.test(text)
+}
+
 /** A web address, clean; null for anything that does not start with `https://` or `http://`. */
 export function webUrl(url: unknown): string | null {
   const address = typeof url === 'string' ? cleanLine(url) : ''
 
-  return WEB.test(address) ? address : null
+  return isWebAddress(address) ? address : null
 }

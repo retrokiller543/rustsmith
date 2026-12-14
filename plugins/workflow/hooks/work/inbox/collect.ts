@@ -1,18 +1,18 @@
 import type { Option, Question, QuestionBook } from '../../../types'
 import type { AnswerHome, DecisionKind } from '../decisions'
 import { gateKey, rememberedIn, reviewKey } from '../decisions'
-import { sameAsBefore, similarDecision } from '../findings/similar'
+import { similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
 import { isDecided } from '../findings/model'
-import { findingText, isOpenGate, isSettled, sameFinding } from '../gate/model'
+import { findingText, isOpenGate, sameFinding, where } from '../gate/model'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
-import { oneLine, plain } from '../one-line'
-import { splitQuestion } from '../plan'
-import type { ReviewResult } from '../records'
+import { oneLine } from '../one-line'
 import type { Checkout } from '../state'
 import { board } from '../state'
-import { doneKey } from '../watch/model'
+import type { Place } from '../view/card'
+import { doneKey, type PendingItem, pendingKey } from '../watch/model'
+import { approvalCard, blockedCard, consentCard, doneCard, gateCard, handoffCard, manualCard, planQuestionCard, questionCard, readyCard } from './cards'
 
 /** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, work to give up or take over, a gate that closed blocked, work handed over for review, or something the lead did under a grant. */
 export type InboxKind = 'question' | 'manual' | 'decision' | 'plan' | 'approval' | 'ready' | 'consent' | 'blocked' | 'handoff' | 'done'
@@ -28,15 +28,26 @@ export type Subject = { key: string; id: string; subject: string; question: stri
  */
 export type Settles = Subject & AnswerHome & { kind: DecisionKind; standsFor: Subject | null; finding?: string }
 
-/** One thing the person has to answer or decide; with `isMulti` its shorthands are toggled, any number of them making the answer, rather than one picked. */
+/**
+ * One thing the person has to answer or decide; with `isMulti` its options are toggled, any number
+ * of them making the answer, rather than one picked. `meta` is one line about it, such as where it
+ * comes from, and `body` the Markdown to read before answering, as it was stored; either is empty
+ * when there is none. `options` are the answers offered, the agent's or the mod's own, of which the
+ * label is what is sent and recorded. `isExact` says the answer is about exactly the words of
+ * `body`, as an approval is. `place` is the place in a file and `url` the web address it is about,
+ * each null when there is none.
+ */
 export type InboxItem = {
   key: string
   kind: InboxKind
   branch: string | null
   title: string
-  detail: string
-  /** One-press answers: the agent's options, or fix it / ignore and the like. */
-  shorthands: string[]
+  meta: string
+  body: string
+  options: Option[]
+  isExact: boolean
+  place: Place | null
+  url: string | null
   isMulti?: boolean
   /** What the answer follows in the message, as `<prompt>: <answer>`. */
   prompt: string
@@ -50,25 +61,7 @@ export type InboxItem = {
 }
 
 const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'consent', 'approval', 'decision', 'manual', 'plan', 'blocked', 'handoff', 'done']
-const SHORTHANDS: Record<InboxKind, readonly string[]> = {
-  question: [],
-  manual: ['fix it', 'ignore'],
-  decision: ['fix it', 'defer', 'reject'],
-  plan: [],
-  approval: ['approve', 'skip'],
-  ready: ['Approve', 'Changes needed'],
-  consent: ['Approve', 'Leave it as it is'],
-  blocked: [],
-  handoff: [],
-  done: [],
-}
-
 const answered = new Set<string>()
-
-/** Why a question is only in memory, in the words the tab and the agent's reply share. */
-export function unsavedNote(question: Question): string {
-  return question.unsaved === undefined ? 'not saved: lost if the session restarts' : `not saved: ${question.unsaved}; lost if the session restarts`
-}
 
 /** The key of a question's item: its worktree and id, since two worktrees can each hold a `Q4`. */
 export function questionKey({ worktree, id }: Pick<Question, 'worktree' | 'id'>): string {
@@ -84,20 +77,8 @@ function branchOf(path: string | null): string | null {
   return board.checkouts.find(checkout => checkout.path === path)?.branch ?? null
 }
 
-/** Paths inside the worktree an item is about, shortened: the item already names its branch. */
-function relativeTo(worktree: string | null, text: string): string {
-  return worktree === null ? text : text.split(`${worktree.replace(/\/+$/, '')}/`).join('')
-}
-
-function where(result: ReviewResult): string {
-  if (result.file === null) return ''
-
-  return result.line === null ? ` ${result.file}` : ` ${result.file}:${result.line}`
-}
-
 function manualItems(checkout: Checkout, branch: string): InboxItem[] {
   const { review, decisions } = checkout.records
-  const staleNote = review?.freshness === 'stale' ? ' (stale review)' : ''
   const gate = writtenGate(checkout)
   const gateRows = gate !== null && isOpenGate(gate.state) ? gate.rows : []
   const lines = (review?.results ?? []).map(result => ({ result, finding: findingText({ rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }) }))
@@ -105,15 +86,12 @@ function manualItems(checkout: Checkout, branch: string): InboxItem[] {
 
   return waiting.map(({ result, finding }) => {
     const similar = similarDecision(result.id, result.text, rememberedIn(checkout.repo))
-    const before = similar === null ? '' : ` · same rule on ${similar.branch ?? 'detached HEAD'}: "${similar.question}"`
 
     return {
       key: `m:${checkout.path}:${reviewKey(result.id, result.file)}:${finding}`,
       kind: 'manual' as const,
       branch: checkout.branch,
-      title: oneLine(`${result.id}${where(result)} ${result.text}`),
-      detail: oneLine(`${result.by} on ${branch} needs your call${staleNote}${before}`),
-      shorthands: similar === null ? [...SHORTHANDS.manual] : [sameAsBefore(similar.answer), ...SHORTHANDS.manual],
+      ...manualCard(checkout, branch, result, similar),
       prompt: oneLine(`Review finding ${result.id}${where(result)} in ${branch} ("${result.text}")`),
       question: null,
       settles: {
@@ -143,9 +121,7 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
     key: `g:${checkout.path}:${gateKey(row.id, row.finding)}`,
     kind: 'decision',
     branch: checkout.branch,
-    title: oneLine(`${row.id} ${row.finding}`),
-    detail: `gate of ${branch}: fix, defer or reject`,
-    shorthands: [...SHORTHANDS.decision],
+    ...gateCard(checkout, branch, row),
     prompt: oneLine(`Gate row ${row.id} in ${branch} ("${row.finding}")`),
     question: null,
     settles: {
@@ -162,25 +138,18 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
   }))
 }
 
-function planItems(checkout: Checkout): InboxItem[] {
-  const slug = checkout.plan?.slug
+function planItems({ path, branch, plan }: Checkout): InboxItem[] {
+  if (plan === null) return []
 
-  return (checkout.plan?.questions ?? []).map(question => {
-    const { question: asked, owner, context } = splitQuestion(question)
-    const head = `open question in plan ${slug}${owner === null ? '' : `, for ${owner}`}`
-
-    return {
-      key: `p:${checkout.path}:${slug}:${question}`,
-      kind: 'plan' as const,
-      branch: checkout.branch,
-      title: plain(asked),
-      detail: context === '' ? head : `${head}\n${plain(context)}`,
-      shorthands: [],
-      prompt: `Open question in plan ${slug} ("${question}")`,
-      question: null,
-      settles: null,
-    }
-  })
+  return plan.questions.map(question => ({
+    key: `p:${path}:${plan.slug}:${question}`,
+    kind: 'plan',
+    branch,
+    ...planQuestionCard(plan.slug, question),
+    prompt: `Open question in plan ${plan.slug} ("${question}")`,
+    question: null,
+    settles: null,
+  }))
 }
 
 /** The notice of a gate that closed blocked on the files as the gate tool wrote it; it stays until a new gate is opened, which writes a gate that is not blocked. */
@@ -189,16 +158,12 @@ function blockedItems(checkout: Checkout, branch: string): InboxItem[] {
 
   if (gate === null || gate.state !== 'blocked') return []
 
-  const open = gate.rows.filter(row => !isSettled(row))
-
   return [
     {
       key: `b:${checkout.path}:${gate.digest}`,
       kind: 'blocked',
       branch: checkout.branch,
-      title: oneLine(`Gate blocked on ${branch}`),
-      detail: open.length === 0 ? 'no row is left open' : open.map(row => oneLine(`${row.id} ${row.finding}`)).join('\n'),
-      shorthands: [],
+      ...blockedCard(gate, branch),
       prompt: oneLine(`Gate of ${branch} closed blocked`),
       question: null,
       settles: null,
@@ -212,15 +177,22 @@ function checkoutItems(checkout: Checkout): InboxItem[] {
   return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...blockedItems(checkout, branch)]
 }
 
+/** How the message to the lead names a pending entry: by its id too when it has one, and by its place among `items` when another one would still be named the same. */
+function approvalPrompt(item: PendingItem, items: readonly PendingItem[]): string {
+  const nameOf = ({ number, id, kind, summary }: PendingItem) => `Pending ${kind} for #${number} (${summary})${id === null ? '' : ` [${id}]`}`
+  const alike = items.filter(other => nameOf(other) === nameOf(item))
+  const isAlone = alike.every(other => other.digest === item.digest)
+
+  return isAlone ? nameOf(item) : `${nameOf(item)}, number ${alike.indexOf(item) + 1} of ${alike.length} named so in pending`
+}
+
 function approvalItems(): InboxItem[] {
-  return (board.watch?.items ?? []).map(item => ({
-    key: `a:${item.number}:${item.kind}:${item.summary}`,
+  return (board.watch?.items ?? []).map((item, _, items) => ({
+    key: pendingKey(item),
     kind: 'approval',
     branch: board.watch?.pulls.find(pull => pull.number === item.number)?.branch ?? null,
-    title: `#${item.number} ${item.kind}: ${item.summary}`,
-    detail: item.draft ?? (item.files.length > 0 ? `files: ${item.files.join(', ')}` : 'awaiting your approval'),
-    shorthands: [...SHORTHANDS.approval],
-    prompt: `Pending ${item.kind} for #${item.number} (${item.summary})`,
+    ...approvalCard(item),
+    prompt: approvalPrompt(item, items),
     question: null,
     settles: null,
   }))
@@ -232,9 +204,7 @@ function doneItems(): InboxItem[] {
     key: doneKey(item),
     kind: 'done',
     branch: board.watch?.pulls.find(pull => pull.number === item.number)?.branch ?? null,
-    title: oneLine(`#${item.number} ${item.kind}: ${item.summary}`),
-    detail: item.url === null ? '' : oneLine(item.url),
-    shorthands: [...SHORTHANDS.done],
+    ...doneCard(item),
     prompt: oneLine(`Done ${item.kind} for #${item.number} (${item.summary})`),
     question: null,
     settles: null,
@@ -247,9 +217,7 @@ function readyItems(): InboxItem[] {
     key: `r:${plan.repo}:${plan.slug}:${plan.digest}`,
     kind: 'ready',
     branch: null,
-    title: `Plan ready: ${plan.title}`,
-    detail: plan.detail,
-    shorthands: [...SHORTHANDS.ready],
+    ...readyCard(plan),
     prompt: `Plan ready: ${plan.slug} ("${plan.title}")`,
     question: null,
     settles: null,
@@ -263,9 +231,7 @@ function consentItems(): InboxItem[] {
     key: `c:${consent.repo}:${consent.kind}:${consent.id}:${consent.askedAt}`,
     kind: 'consent',
     branch: null,
-    title: consent.title,
-    detail: consent.detail,
-    shorthands: [...SHORTHANDS.consent],
+    ...consentCard(consent),
     prompt: consent.title,
     question: null,
     settles: null,
@@ -281,37 +247,29 @@ function handoffItems(): InboxItem[] {
     key: `h:${itemId(item)}:${item.handedOffAt}`,
     kind: 'handoff',
     branch: null,
-    title: plain(`Ready for your review: ${itemName(item)}`),
-    detail: item.handoff ?? '',
-    shorthands: [...SHORTHANDS.handoff],
+    ...handoffCard(item),
     prompt: `Handed over ${itemName(item)}`,
     question: null,
     settles: null,
   }))
 }
 
-/** What the tab says of a question's options beyond their labels: the recommended one, and each option's detail, so a label cut to fit can be read in full. Empty when there is nothing to say. */
-function optionNotes(options: readonly Option[]): string {
-  const recommended = options.find(option => option.isRecommended)
-  const explained = options.filter(option => option.detail !== '').map(option => `- ${option.label}: ${option.detail.split('\n').join('\n  ')}`)
-
-  return [...(recommended === undefined ? [] : [`Recommended: ${recommended.label}`]), ...explained].join('\n')
-}
-
 /** Everything that waits on the person, agents' questions first. */
 export function collectInbox(book: QuestionBook): InboxItem[] {
-  const asked: InboxItem[] = book.open.map(question => ({
-    key: questionKey(question),
-    kind: 'question',
-    branch: branchOf(question.worktree),
-    title: `${question.id} ${relativeTo(question.worktree, question.text)}`,
-    detail: [[relativeTo(question.worktree, question.context), question.file === undefined ? unsavedNote(question) : ''].filter(part => part !== '').join(' · '), optionNotes(question.options)].filter(part => part !== '').join('\n\n'),
-    shorthands: question.options.map(option => option.label),
-    ...(question.answer === 'multi' ? { isMulti: true } : {}),
-    prompt: `${question.id} ("${question.text}")`,
-    question: { id: question.id, worktree: question.worktree },
-    settles: null,
-  }))
+  const asked = book.open.map(question => {
+    const branch = branchOf(question.worktree)
+
+    return {
+      key: questionKey(question),
+      kind: 'question' as const,
+      branch,
+      ...questionCard(question, branch),
+      ...(question.answer === 'multi' ? { isMulti: true } : {}),
+      prompt: `${question.id} ("${question.text}")`,
+      question: { id: question.id, worktree: question.worktree },
+      settles: null,
+    }
+  })
   const items = [...asked, ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
 
   return items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))

@@ -44,7 +44,7 @@ export type SetupFlow = 'closed' | 'command' | 'skill' | 'woken'
 
 declare module 'claude-code' {
   interface PluginState {
-    /** `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you items whose context the person unfolded, `parts` by key the part a long plan's text was turned to, `focus` the key of the Needs you item that has focus, and `source` the keys of the items shown as their source text. */
+    /** `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, and `source` the keys of the items shown as their source text. */
     workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; setup: SetupFlow }
   }
 }

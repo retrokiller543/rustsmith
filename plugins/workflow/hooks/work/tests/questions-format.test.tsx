@@ -7,8 +7,8 @@ import { formatQuestion, readEntries } from '../inbox/store'
 import { fakeHost, ROOT, TREE } from './fixtures'
 import { startSession } from './session-kit'
 import { slug } from '../view/inbox'
-import { ask, close, openInbox, pick, shownText, titles, write } from './inbox-kit'
-import { askedInFile, multiPicked, QUESTIONS, HOST } from './questions-kit'
+import { ask, askedTab, close, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
+import { askedInFile, multiPicked, QUESTIONS, HOST, questionWith } from './questions-kit'
 
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
@@ -163,7 +163,7 @@ test('pressing options of a multiple choice toggles them, and the answer joins t
 for (const breakChar of ['\r', '\u2028', '\u2029', '\n']) {
   test(`a line break ${JSON.stringify(breakChar)} in a context or a detail keeps every field of the question`, () => {
     const options = readOptions([{ label: 'a', detail: `one${breakChar}two`, recommended: true }, 'b'])
-    const question = { id: 'Q1', text: 'Which?', context: `one${breakChar}two`, worktree: TREE, options, answer: 'choice' as const, askedAt: 0 }
+    const question = questionWith(options, { context: `one${breakChar}two`, worktree: TREE })
     const file = ['## Open questions', '', formatQuestion(question), ''].join('\n')
     const [entry] = readEntries(file, TREE, QUESTIONS)
 
@@ -250,22 +250,28 @@ test('stored drafts keep valid picks and drop malformed ones', () => {
   ])
 })
 
-test('the tab names the recommended option and gives the detail of each, so a label cut to fit is read in full', () => {
+test('the open card names the recommended option and draws the detail of each, so a label cut to fit is read in full', async ($, on) => {
   const long = `${'w'.repeat(70)}`
-  const options = readOptions([{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain'])
-  const book = { next: 2, open: [{ id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice' as const, askedAt: 0, file: QUESTIONS }] }
-  const [item] = collectInbox(book)
+  const options = [{ label: 'Wide', detail: 'line one\nline two', recommended: true }, long, 'Plain']
+  const { ui } = await askedTab($, on, [['Which?', { context: 'Pick one.', options }]], { host: HOST })
+  const drawn = await markdown(ui)
 
-  expect(item?.detail.split('\n')[0]).toBe('Pick one.')
-  expect(item?.detail).toContain('Recommended: Wide')
-  expect(item?.detail).toContain('- Wide: line one\n  line two')
-  expect(item?.detail).toContain(long)
-  expect(item?.shorthands).toEqual(options.map(option => option.label))
+  expect(drawn).toEqual(['Pick one.', 'line one\nline two', long])
+  expect(await shownText(ui)).toContain('Recommended: Wide')
+  await ui.unmount()
 })
 
-test('a question without option details or a recommendation shows its context and nothing more', () => {
-  const options = readOptions(['a', 'b'])
-  const book = { next: 2, open: [{ id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice' as const, askedAt: 0, file: QUESTIONS }] }
+test('a question without option details or a recommendation shows its context and nothing more', async ($, on) => {
+  const { ui } = await askedTab($, on, [['Which?', { context: 'Pick one.', options: ['a', 'b'] }]], { host: HOST })
 
-  expect(collectInbox(book)[0]?.detail).toBe('Pick one.')
+  expect(await markdown(ui)).toEqual(['Pick one.'])
+  expect(await shownText(ui)).not.toContain('Recommended')
+  await ui.unmount()
+})
+
+test('a card keeps the context and the options of its question as they are stored', () => {
+  const options = readOptions([{ label: 'Wide', detail: 'line one\nline two', recommended: true }, 'Plain'])
+  const [item] = collectInbox({ next: 2, open: [questionWith(options)] })
+
+  expect(item).toMatchObject({ title: 'Q1 Which?', body: 'Pick one.', options, place: null, isExact: false })
 })

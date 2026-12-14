@@ -41,6 +41,16 @@ export async function texts(ui: Awaited<ReturnType<typeof openTab>>): Promise<st
   return (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
 }
 
+/** The label of each button a tab drew, in order. */
+export async function labels(ui: Awaited<ReturnType<typeof openTab>>): Promise<unknown[]> {
+  return (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
+}
+
+/** The label and the address of each link a tab drew, in order. */
+export async function links(ui: Awaited<ReturnType<typeof openTab>>): Promise<unknown[][]> {
+  return (await ui.findAll({ type: 'Link' })).map(link => [link.props.label, link.props.href])
+}
+
 /** Spawns a junior implementer in the test worktree, or in `worktree` (none: the prompt names no worktree); `prompt` is what follows the `**Worktree:**` line, and `resume` names the agent it brings back. */
 export async function spawnImplementer($: TestEngine, prompt: string, description: string, worktree: string | null = TREE, resume?: string) {
   await $.agent.spawn({

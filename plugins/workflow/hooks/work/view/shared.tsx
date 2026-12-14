@@ -71,7 +71,7 @@ export function uniqueKeys(keys: readonly string[]): string[] {
 }
 
 /** A finding in one line: its summary, or else the first sentence of its text, whitespace collapsed. */
-export function briefOf(result: ReviewResult): string {
+export function briefOf(result: Pick<ReviewResult, 'text' | 'summary'>): string {
   const collapse = (value: string) => value.replace(/\s+/g, ' ').trim()
   const text = collapse(result.text)
 

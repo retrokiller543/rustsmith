@@ -2,27 +2,14 @@ import { expect, test } from 'claude-code/testing'
 
 import { loadDrafts } from '../inbox/answers'
 import { slug } from '../view/inbox'
-import { fakeHost, ROOT, NO_FORGE, type TestEngine, type TestOn } from './fixtures'
-import { startSession } from './session-kit'
-import { ask, openInbox, pick, shownText, write } from './inbox-kit'
+import { ROOT } from './fixtures'
+import { askedFlags, pick, shownText, write } from './inbox-kit'
 
-const OPTIONS = ['--tz', '--zone']
 const Q1 = `q:${ROOT}:Q1`
 const Q1_ID = slug(Q1)
 
-/** A started session with `count` questions asked, each with the two options, and the Needs you tab open on them. */
-async function askedInbox($: TestEngine, on: TestOn, count: number) {
-  const trace = fakeHost(on, { commands: NO_FORGE })
-
-  await startSession($)
-
-  for (let at = 1; at <= count; at += 1) await ask($, `Name flag ${at}?`, { options: OPTIONS })
-
-  return { trace, ui: await openInbox($) }
-}
-
 test('a choice then a note keeps both', async ($, on) => {
-  const { ui } = await askedInbox($, on, 1)
+  const { ui } = await askedFlags($, on, 1)
 
   await pick(ui, Q1, 0)
   await write(ui, Q1, 'shorter to type')
@@ -31,7 +18,7 @@ test('a choice then a note keeps both', async ($, on) => {
 })
 
 test('a note then a choice keeps both', async ($, on) => {
-  const { ui } = await askedInbox($, on, 1)
+  const { ui } = await askedFlags($, on, 1)
 
   await write(ui, Q1, 'shorter to type')
   await pick(ui, Q1, 1)
@@ -40,7 +27,7 @@ test('a note then a choice keeps both', async ($, on) => {
 })
 
 test('pressing the chosen option again clears only the choice', async ($, on) => {
-  const { ui } = await askedInbox($, on, 1)
+  const { ui } = await askedFlags($, on, 1)
 
   await pick(ui, Q1, 0)
   await write(ui, Q1, 'shorter to type')
@@ -54,7 +41,7 @@ test('pressing the chosen option again clears only the choice', async ($, on) =>
 })
 
 test('Undo clears the choice and the note', async ($, on) => {
-  const { ui } = await askedInbox($, on, 1)
+  const { ui } = await askedFlags($, on, 1)
 
   await pick(ui, Q1, 0)
   await write(ui, Q1, 'shorter to type')
@@ -64,7 +51,7 @@ test('Undo clears the choice and the note', async ($, on) => {
 })
 
 test('the sent message reads the choice, the note, or both joined by a dash', async ($, on) => {
-  const { trace, ui } = await askedInbox($, on, 3)
+  const { trace, ui } = await askedFlags($, on, 3)
 
   await pick(ui, Q1, 0)
   await write(ui, `q:${ROOT}:Q2`, 'neither fits')
@@ -84,7 +71,7 @@ test('the sent message reads the choice, the note, or both joined by a dash', as
 })
 
 test('the answer field asks for a note once an option is chosen, and offers to replace it once there is one', async ($, on) => {
-  const { ui } = await askedInbox($, on, 1)
+  const { ui } = await askedFlags($, on, 1)
   const field = async () => (await ui.find({ key: `answer-${Q1_ID}` }))?.props.placeholder
 
   expect(await field()).toBe('Answer in your own words…')
@@ -96,8 +83,8 @@ test('the answer field asks for a note once an option is chosen, and offers to r
 })
 
 test('the chosen option is drawn as primary and the others are not', async ($, on) => {
-  const { ui } = await askedInbox($, on, 1)
-  const variants = async () => [(await ui.find({ key: `short-${Q1_ID}-0` }))?.props.variant, (await ui.find({ key: `short-${Q1_ID}-1` }))?.props.variant]
+  const { ui } = await askedFlags($, on, 1)
+  const variants = async () => [(await ui.find({ key: `choice-${Q1_ID}-0` }))?.props.variant, (await ui.find({ key: `choice-${Q1_ID}-1` }))?.props.variant]
 
   expect(await variants()).toEqual([undefined, undefined])
   await pick(ui, Q1, 1)

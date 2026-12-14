@@ -79,6 +79,11 @@ export function itemName(item: WorkItem): string {
   return item.kind === 'plan' ? item.slug : item.goal
 }
 
+/** The title of a finished draft in Needs you, which the agent that put it there is told too. */
+export function readyTitle(title: string): string {
+  return `Approve this plan: ${title}`
+}
+
 /** What names an item in its repository: a plan's slug, which a draft has before it has branches, or an act's branch. */
 export function itemId(item: WorkItem): string {
   return item.kind === 'plan' ? `plan:${item.slug}` : `act:${item.branch.name}`

@@ -54,8 +54,9 @@ One path per line; for a repeated pattern, name it once with a few example paths
 
 Each unresolved point and who answers it, or "None". One bullet per question, written
 `- **<question>** (<who answers>) <background>`: the `/work` **Needs you** tab shows the bold
-question as the title and folds the rest behind More…. It lists every bullet that is not "None",
-struck through, or marked `Answered: <answer>`. Mark each one that way once it is settled.
+question as the title and, once its card is open, the rest below it as Markdown. It lists every
+bullet that is not "None", struck through, or marked `Answered: <answer>`. Mark each one that way
+once it is settled.
 
 ## Tasks
 

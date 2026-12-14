@@ -2,67 +2,60 @@ import { expect, test } from 'claude-code/testing'
 
 import { type InboxKind, questionKey } from '../inbox/collect'
 import { type Section, sectionOf } from '../inbox/sections'
+import { itemsKey } from '../items/registry'
 import { slug } from '../view/inbox'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, PANE, ROOT, TREE, type TestEngine } from './fixtures'
-import { startSession } from './session-kit'
-import { ask, openInbox, shownText, titles } from './inbox-kit'
+import { NO_FORGE, ROOT, TREE } from './fixtures'
+import { HANDED_OVER } from './inbox-cards-kit'
+import { ask, askedTab, headings, markdown, openInbox, requestHost, titles } from './inbox-kit'
+import { GIT } from './items-kit'
+import { HOST } from './questions-kit'
 import { manualReview, RECORDS } from './remembered-kit'
+import { labels } from './session-kit'
 
-const HOST = { commands: { ...NO_FORGE, ...COMMON_DIR_REPLY } }
 const CONTEXT = `Plan: ${TREE}/docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.`
-const SHORT_CONTEXT = 'Plan: docs/plans/2026-12-10-collection/plan.md. All open questions are answered, and you held approval until the tab worked.'
 const OPTIONS = ['Approve, start T1', 'Hold for now', 'Changes needed (say which)']
-const ID = slug(questionKey({ worktree: TREE, id: 'Q1' }))
 
-async function narrowTab($: TestEngine) {
-  await (await openInbox($)).unmount()
-
-  return $.ui.mount({ ...PANE, requestId: 'workflow-inbox', props: { ...PANE.props, title: 'Needs you', bodyColumns: 47 } })
-}
-
-test('paths inside the worktree are shortened and a long context is folded until asked for', async ($, on) => {
-  fakeHost(on, HOST)
-  await startSession($)
-  await ask($, `Approve ${TREE}/docs/plans?`, { worktree: TREE, context: CONTEXT })
-
-  const ui = await narrowTab($)
-  const context = async () => await ui.find({ type: 'Text', text: /^Plan: / })
+test('a title shortens the paths inside the worktree, and the context is drawn as it was written', async ($, on) => {
+  const { ui } = await askedTab($, on, [[`Approve ${TREE}/docs/plans?`, { worktree: TREE, context: CONTEXT }]], { host: HOST, columns: 47 })
 
   expect(await titles(ui)).toEqual(['Q1 Approve docs/plans?'])
-  expect((await context())?.text).toBe(SHORT_CONTEXT)
-  expect((await context())?.props.wrap).toBe('truncate-end')
-
-  await ui.press({ key: `more-${ID}` })
-  expect((await context())?.props.wrap).toBe('wrap')
-
-  await ui.press({ key: `more-${ID}` })
-  expect((await context())?.props.wrap).toBe('truncate-end')
+  expect(await markdown(ui)).toEqual([CONTEXT])
   await ui.unmount()
 })
 
 test('Send is there before anything is answered, and handing over to the agent comes after the questions', async ($, on) => {
-  const trace = fakeHost(on, HOST)
+  const { trace, ui } = await askedTab($, on, [['Approve the plan?', { options: OPTIONS }], ['Name the flag?']], { host: HOST, columns: 47 })
 
-  await startSession($)
-  await ask($, 'Approve the plan?', { options: OPTIONS })
-  await ask($, 'Name the flag?')
-
-  const ui = await narrowTab($)
-  const labels = (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
-
-  expect(labels).toEqual([...OPTIONS, 'Send answers', 'Let the agent decide all 2'])
+  expect(await labels(ui)).toEqual(['Q1 Approve the plan?', ...OPTIONS.map((label, at) => `${at + 1} ${label}`), 'Q2 Name the flag?', 'Send', 'Let the agent decide 2'])
 
   await ui.press({ key: 'send' })
   expect(trace.prompts).toEqual([])
 
-  await ui.press({ key: `short-${slug(questionKey({ worktree: ROOT, id: 'Q1' }))}-2` })
-  expect((await ui.findAll({ type: 'Button' })).map(button => button.props.label).slice(-3)).toEqual([
-    'Send 1 answer',
+  await ui.press({ key: `choice-${slug(questionKey({ worktree: ROOT, id: 'Q1' }))}-2` })
+  expect((await labels(ui)).slice(-3)).toEqual([
+    'Send 1',
     'Discard',
-    'Let the agent decide the other 1',
+    'Let the agent decide 1',
   ])
   await ui.unmount()
 })
+
+for (const { what, host, title } of [
+  { what: 'of what was done', host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]), title: '#12 fix: typo fixed' },
+  { what: 'of work handed over', host: { commands: GIT, store: { [itemsKey(ROOT)]: { version: 1, items: [HANDED_OVER] } } }, title: `Ready for your review: ${HANDED_OVER.slug}` },
+]) {
+  test(`a tab with only a notice ${what} has nothing to send, no progress and nothing to hand to the agent`, async ($, on) => {
+    const { ui } = await askedTab($, on, [], { host })
+
+    expect(await labels(ui)).toEqual([title, 'Seen'])
+    expect(await ui.find({ key: 'send-bar' })).toBeUndefined()
+
+    await ask($, 'Which port?')
+    expect(await ui.find({ key: 'send-bar' })).toBeDefined()
+    expect(await labels(ui)).toEqual(expect.arrayContaining(['Send', 'Let the agent decide 1']))
+    await ui.unmount()
+  })
+}
 
 test('each kind of item belongs to one section', () => {
   const kinds: Record<InboxKind, Section> = {
@@ -82,21 +75,17 @@ test('each kind of item belongs to one section', () => {
 })
 
 test('the tab names each section that has items, with its count, and no other', async ($, on) => {
-  fakeHost(on, { commands: NO_FORGE, files: { [`${RECORDS}/review.json`]: JSON.stringify(manualReview('does the retry path need a test?')) } })
-  await startSession($)
+  const files = { [`${RECORDS}/review.json`]: JSON.stringify(manualReview('does the retry path need a test?')) }
+  const { ui: only } = await askedTab($, on, [], { host: { commands: NO_FORGE, files } })
 
-  const only = await openInbox($)
-
-  expect(await shownText(only)).toContain('Decisions (1)')
-  expect(await shownText(only)).not.toContain('Questions')
+  expect(await headings(only)).toEqual(['DECISIONS · 1'])
   await only.unmount()
 
   await ask($, 'Name the flag?')
   await ask($, 'Which port?')
 
   const ui = await openInbox($)
-  const lines = (await shownText(ui)).split('\n')
 
-  expect(lines.filter(line => /^(Decisions|Questions|Notifications) \(/.test(line))).toEqual(['Decisions (1)', 'Questions (2)'])
+  expect(await headings(ui)).toEqual(['DECISIONS · 1', 'QUESTIONS · 2'])
   await ui.unmount()
 })

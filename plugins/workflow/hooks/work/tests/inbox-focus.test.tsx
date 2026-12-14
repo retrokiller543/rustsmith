@@ -6,8 +6,8 @@ import { idOf, keyOf, focusSession } from './focus-kit'
 const IDS = ['Q1-aa', 'Q1-aa-bb', 'bb']
 
 test('an element belongs to the item whose id it holds whole', () => {
-  expect(itemOfElement('short-Q1-aa-0', IDS)).toBe('Q1-aa')
-  expect(itemOfElement('short-Q1-aa-bb-12', IDS)).toBe('Q1-aa-bb')
+  expect(itemOfElement('choice-Q1-aa-0', IDS)).toBe('Q1-aa')
+  expect(itemOfElement('choice-Q1-aa-bb-12', IDS)).toBe('Q1-aa-bb')
   expect(itemOfElement('answer-Q1-aa-bb', IDS)).toBe('Q1-aa-bb')
   expect(itemOfElement('more-bb', IDS)).toBe('bb')
   expect(itemOfElement('undo-Q1-aa', IDS)).toBe('Q1-aa')
@@ -19,7 +19,7 @@ test('an element belongs to the item whose id it holds whole', () => {
 test('an element of no item, or of a prefix not loosely matched, belongs to none', () => {
   expect(itemOfElement('send', IDS)).toBeNull()
   expect(itemOfElement('answer-Q1', IDS)).toBeNull()
-  expect(itemOfElement('short-Q1-aa-x', IDS)).toBeNull()
+  expect(itemOfElement('choice-Q1-aa-x', IDS)).toBeNull()
   expect(itemOfElement('more-Q1-aa-0', IDS)).toBeNull()
   expect(itemOfElement('undo-Q1', IDS)).toBeNull()
 })
@@ -35,7 +35,7 @@ test('moving the ring onto an element of an item gives the item the focus once, 
   const { moveTo, writes } = focusSession()
 
   await moveTo(`answer-${idOf('Q2')}`)
-  await moveTo(`short-${idOf('Q2')}-0`)
+  await moveTo(`choice-${idOf('Q2')}-0`)
   await moveTo('send')
   await moveTo(undefined)
   await moveTo(`more-${idOf('Q1')}`)
@@ -43,12 +43,12 @@ test('moving the ring onto an element of an item gives the item the focus once, 
   expect(writes).toEqual([keyOf('Q2'), keyOf('Q1')])
 })
 
-test('an element of the second of two items sharing a key stores their common key', async () => {
+test('an element of the second of two items sharing a key gives its own card the focus', async () => {
   const { moveTo, writes } = focusSession(['Q1', 'Q1'])
 
   await moveTo(`answer-${idOf('Q1')}-2`)
 
-  expect(writes).toEqual([keyOf('Q1')])
+  expect(writes).toEqual([`${keyOf('Q1')}-2`])
 })
 
 test('every move of the ring is handed on as it came', async () => {

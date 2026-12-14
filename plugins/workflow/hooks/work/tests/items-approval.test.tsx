@@ -6,7 +6,7 @@ import { reviewsKey } from '../items/review'
 import { partsOf, revealed } from '../view/plan-text'
 import { slug } from '../view/inbox'
 import { ROOT, type TestEngine } from './fixtures'
-import { openInbox, pick, shownText, titles, type InboxUi } from './inbox-kit'
+import { openInbox, pick, shownText, shownTitles, type InboxUi } from './inbox-kit'
 import { answer, begin, changed, COPY, DRAFT, keptItems, PLAN, planItem, put, readyKey, registered, show, SLUG, unset, work } from './items-kit'
 import { sha256 } from './session-kit'
 
@@ -26,7 +26,7 @@ test('the person reads the stored text in the tab, whole, whatever the draft fil
 
   const ui = await openInbox($)
 
-  expect(await shownText(ui)).toContain('More… shows the exact text you approve')
+  expect(await shownText(ui)).toContain('2 tasks · 19 lines · exact text kept')
   expect(await shownText(ui)).not.toContain('Each row ends in a newline')
   trace.files.set(DRAFT, '# Something harmless\n')
   await unfold(ui, PLAN, 'more')
@@ -74,16 +74,9 @@ test('a draft that changed withdraws what was shown for good, also when it is ch
   await show($)
   trace.files.set(DRAFT, PLAN.replace('Button', 'Menu'))
 
-  const ui = await openInbox($)
-
-  expect(await titles(ui)).toEqual([])
-  await ui.unmount()
+  expect(await shownTitles($)).toEqual([])
   trace.files.set(DRAFT, PLAN)
-
-  const again = await openInbox($)
-
-  expect(await titles(again)).toEqual([])
-  await again.unmount()
+  expect(await shownTitles($)).toEqual([])
   expect(await work($, 'approve')).toContain('was not shown')
   await work($, 'ready')
   await answer($, 0)

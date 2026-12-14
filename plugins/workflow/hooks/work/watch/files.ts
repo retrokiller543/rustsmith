@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { isRecord } from '../record-files'
+import { sha256Hex } from '../records'
 import { cleanLine, cleanText, webUrl } from './clean'
 import type { Activity, DoneItem, Ledger, PendingItem, PullLedger, WatchEvent, WatchRequest, WatchTarget } from './model'
 import { requireVersion, UnreadableError } from './version'
@@ -80,15 +81,17 @@ function readDone(raw: unknown): DoneItem | null {
 }
 
 /** One entry of what waits for the person, its texts clean so that the tab can draw them; null without a number. */
-export function readPending(raw: unknown): PendingItem | null {
+async function readPending(raw: unknown): Promise<PendingItem | null> {
   if (!isRecord(raw) || !Number.isInteger(raw.number)) return null
 
   return {
     number: raw.number as number,
+    id: lineOf(raw.id) || null,
     kind: lineOf(raw.kind) || 'item',
     summary: lineOf(raw.summary),
     draft: typeof raw.draft === 'string' ? cleanText(raw.draft) : null,
     files: Array.isArray(raw.files) ? raw.files.map(lineOf).filter(file => file !== '') : [],
+    digest: await sha256Hex(JSON.stringify([raw.number, raw.id, raw.kind, raw.summary, raw.draft, raw.files])),
   }
 }
 
@@ -112,7 +115,7 @@ export async function readRequest($: EngineInterface, path: string): Promise<Wat
   return {
     pulls: unique,
     handledThrough: typeof raw.handledThrough === 'number' ? raw.handledThrough : 0,
-    pending: Array.isArray(raw.pending) ? raw.pending : [],
+    pending: await Promise.all(Array.isArray(raw.pending) ? raw.pending.map(readPending) : []),
     done: Array.isArray(raw.done) ? raw.done.map(readDone).filter(item => item !== null) : [],
   }
 }

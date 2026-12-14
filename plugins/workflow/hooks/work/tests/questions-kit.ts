@@ -1,9 +1,11 @@
+import type { Option, Question } from '../../../types'
 import { readEntries } from '../inbox/store'
-import { ask, openInbox, pick } from './inbox-kit'
+import { ask, askedTab, type Asked, openInbox, pick } from './inbox-kit'
 import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
+import { RECORDS } from './remembered-kit'
 import { startSession } from './session-kit'
 
-export const QUESTIONS = `${TREE}/.tasks/feat+42-tz/questions.md`
+export const QUESTIONS = `${RECORDS}/questions.md`
 export const ELSEWHERE = `${ROOT}/.tasks/main/questions.md`
 export const HOST = {
   commands: { ...NO_FORGE, ...COMMON_DIR_REPLY },
@@ -23,6 +25,11 @@ export const FILE = [
   '',
 ].join('\n')
 
+/** The question `Which?` of the questions file with these options, as the mod holds it. */
+export function questionWith(options: Option[], extra: Partial<Question> = {}): Question {
+  return { id: 'Q1', text: 'Which?', context: 'Pick one.', worktree: null, options, answer: 'choice', askedAt: 0, file: QUESTIONS, ...extra }
+}
+
 /** A session whose held `Q1` was saved as `Q6`, because another session wrote its own `Q1` to the file first; what the host holds afterwards. */
 export async function renumbered($: TestEngine, on: TestOn) {
   const unwritable = [`${TREE}/.tasks`]
@@ -38,7 +45,7 @@ export async function renumbered($: TestEngine, on: TestOn) {
 }
 
 /** A session that asks each question in the worktree, one after the other; the host, the text of the questions file afterwards and the entries it reads back as. */
-export async function askedInFile($: TestEngine, on: TestOn, asks: readonly (readonly [string, Record<string, unknown>])[]) {
+export async function askedInFile($: TestEngine, on: TestOn, asks: readonly Asked[]) {
   const trace = fakeHost(on, HOST)
 
   await startSession($)
@@ -53,12 +60,7 @@ export async function askedInFile($: TestEngine, on: TestOn, asks: readonly (rea
 
 /** A session with the multiple choice `Which flags?` asked and the options at the indexes in `picks` pressed on the tab, in that order; the host and the open tab. */
 export async function multiPicked($: TestEngine, on: TestOn, options: readonly string[], picks: readonly number[]) {
-  const trace = fakeHost(on, HOST)
-
-  await startSession($)
-  await ask($, 'Which flags?', { answer: 'multi', options })
-
-  const ui = await openInbox($)
+  const { trace, ui } = await askedTab($, on, [['Which flags?', { answer: 'multi', options }]], { host: HOST })
 
   for (const index of picks) await pick(ui, `q:${ROOT}:Q1`, index)
 

@@ -8,10 +8,12 @@ import { refreshForge } from './forge'
 import { registerGateHooks } from './gate/register'
 import { registerGateTool } from './gate/tool'
 import { readExpanded, toggleExpanded } from './inbox/expanded'
-import { INBOX_PANE, noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
+import { noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
+import { openingTitles, TABS } from './pane-titles'
+import { REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
@@ -28,19 +30,6 @@ import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const COMMAND = 'work'
 const SETUP_ARG = 'setup'
-const WORK_PANE = 'workflow-work'
-const REVIEW_PANE = 'workflow-review'
-const TASKS_PANE = 'workflow-tasks'
-
-/** One tab of the sidebar: the pane it is and its title. */
-type Tab = { id: string; title: string }
-
-const TABS: Record<string, Tab> = {
-  inbox: { id: INBOX_PANE, title: 'Needs you' },
-  work: { id: WORK_PANE, title: 'Work' },
-  review: { id: REVIEW_PANE, title: 'Review' },
-  tasks: { id: TASKS_PANE, title: 'Tasks' },
-}
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -111,11 +100,13 @@ export const register: Register = on => {
 
     await refreshEverything($).catch(ignore)
 
-    for (const tab of Object.values(TABS)) await $.ui.open({ id: tab.id, title: tab.title })
+    const titles = await openingTitles($)
 
-    const opened = await $.ui.open({ id: shown.id, title: shown.title, focus: true })
+    for (const { id } of Object.values(TABS)) await $.ui.open({ id, title: titles[id] })
 
-    return { text: opened.isPlaced ? `Work sidebar opened on ${shown.title}.` : `Work sidebar not shown: ${opened.reason}` }
+    const opened = await $.ui.open({ id: shown.id, title: titles[shown.id], focus: true })
+
+    return { text: opened.isPlaced ? `Work sidebar opened on ${shown.name}.` : `Work sidebar not shown: ${opened.reason}` }
   }).catch(($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {

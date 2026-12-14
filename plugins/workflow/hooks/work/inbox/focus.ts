@@ -1,22 +1,22 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import { elementIds } from '../view/inbox'
+import { INBOX_PANE } from '../panes'
+import { cardKeys, elementIds } from '../view/inbox'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
 import { readQuestions } from './questions'
-import { INBOX_PANE } from './register'
 
 export const NO_FOCUS: string | null = null
 export const EMPTY_SOURCE: string[] = []
 
 /** The element keys of an item: the prefix of each, and whether a number follows the item's id. */
-const ELEMENTS: Readonly<Record<string, boolean>> = { short: true, answer: false, more: false, undo: false, seen: false, back: false, next: false }
+const ELEMENTS: Readonly<Record<string, boolean>> = { open: false, choice: true, answer: false, more: false, undo: false, seen: false, back: false, next: false }
 
 const focus = atom({ plugin: 'workflow', key: 'focus' } as const, NO_FOCUS)
 const source = atom({ plugin: 'workflow', key: 'source' } as const, EMPTY_SOURCE)
 
-/** The key of the item that has focus: the one stored while it is still among `keys`, else the first. */
+/** The key of the card that has focus: the one stored while it is still among `keys`, else the first. */
 export async function readFocus($: EngineInterface, keys: readonly string[]): Promise<string | null> {
   return focusAmong(await read($, focus), keys)
 }
@@ -26,7 +26,7 @@ export function focusAmong(held: unknown, keys: readonly string[]): string | nul
   return typeof held === 'string' && keys.includes(held) ? held : (keys[0] ?? null)
 }
 
-/** Moves the focus to an item; nothing is written, and so nothing redrawn, when it is there already. */
+/** Moves the focus to the card with this key; nothing is written, and so nothing redrawn, when it is there already. */
 export async function focusOn($: EngineInterface, key: string) {
   if ((await read($, focus)) === key) return
 
@@ -64,16 +64,16 @@ export function itemOfElement(element: string, ids: readonly string[]): string |
   return ids.find(id => (isIndexed ? isNumbered(body, id) : body === id)) ?? null
 }
 
-/** Follows the focus ring of the Needs you pane: the item an element belongs to gets the focus, by its key. */
+/** Follows the focus ring of the Needs you pane: the item an element belongs to gets the focus, by the key of its card. */
 export function registerFocusHooks(on: On) {
   on('ui.focus', { requestId: INBOX_PANE }, async ($, e, next) => {
     if (e.element !== undefined) {
       const items = collectInbox(await readQuestions($))
       const ids = elementIds(items)
       const id = itemOfElement(e.element, ids)
-      const item = id === null ? undefined : items[ids.indexOf(id)]
+      const card = id === null ? undefined : cardKeys(items)[ids.indexOf(id)]
 
-      if (item !== undefined) await focusOn($, item.key)
+      if (card !== undefined) await focusOn($, card)
     }
 
     return next(e)

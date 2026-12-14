@@ -1,33 +1,42 @@
-import type { RenderChildren } from 'claude-code'
+import type { RenderChildren, RenderElement } from 'claude-code'
 
 import type { Option } from '../../../types'
+import { locationOf } from '../gate/model'
+import { isInside } from '../state'
+import { collapsePath } from '../tasks/plan-path'
+import { isWebAddress } from '../watch/clean'
 import { cellsOf } from './cells'
 import { revealed } from './plan-text'
-import { type Elements, type Tone } from './shared'
+import { type Elements, type Tone, baseName } from './shared'
 
 const RULE = '─'
 const BAR = '━'
 const MAX_HREF = 2048
 const MAX_START_LINE = 1_000_000_000
 const BUTTON_CHROME = '[  ]'.length
-const URL_START = /^https?:\/\//i
 const BLANK_LABEL = '–'
 const BAR_TONES = ['success', 'error', 'warning'] as const
 
-/** The facts a card is drawn from: the element id its key comes from, the colour of its state, and whether it holds the focus. */
-export type CardLook = { id: string; tone: Tone; isFocused: boolean }
+/** The colours of cards and chips: those of states, and one that only a plan waiting for approval has. */
+export type CardTone = Tone | 'planMode'
 
-/** The options of one choice as they are drawn: the element id its keys come from, the labels picked so far, whether its item holds the focus, which is when the digits press it, and the columns a row of buttons has. */
-export type Choices = { id: string; options: readonly Option[]; picked: readonly string[]; isFocused: boolean; columns: number }
+/** The facts a card is drawn from: the element id its key comes from, the colour of its state, and whether it holds the focus. */
+export type CardLook = { id: string; tone: CardTone; isFocused: boolean }
+
+/** The options of one choice as they are drawn: the element id its keys come from, the labels picked so far, whether its item holds the focus, which is when the digits press it, the columns a row of buttons has, and the drawn detail of each option that has one, by its index. */
+export type Choices = { id: string; options: readonly Option[]; picked: readonly string[]; isFocused: boolean; columns: number; details: ReadonlyMap<number, RenderElement> }
 
 /** What a link draws and where it goes: the text, and a path or URL that is null when there is none. */
 export type LinkTarget = { label: string; target: string | null }
+
+/** A place in a file of a worktree, its path absolute or taken inside the worktree. */
+export type Place = { worktree: string; file: string; line: number | null }
 
 /** How many lines of a bar each state gets: `ok`, `error` and `warning`, in that order, drawn in success, error and warning. */
 export type Split = { ok: number; error: number; warning: number }
 
 /** The source of a code block, with the file it comes from. A diff is drawn as hunks; any other source is numbered from `startLine`. */
-export type CodeSource = { source: string; path: string; startLine: number; isDiff: boolean }
+export type CodeSource = { source: string; path: string } & ({ format: 'diff' } | { format: 'source'; startLine: number })
 
 /** A count or size as a whole number of at least `least`; `least` when it is not a finite number, so that no figure can break a drawing. */
 function whole(figure: number, least: number): number {
@@ -44,7 +53,7 @@ export function card({ Box }: Elements, { id, tone, isFocused }: CardLook, child
 }
 
 /** A short word on a coloured ground, such as the kind of an item. */
-export function chip({ Text }: Elements, label: string, tone: Tone) {
+export function chip({ Text }: Elements, label: string, tone: CardTone) {
   return (
     <Text color={tone} bold inverse>
       {` ${revealed(label)} `}
@@ -59,10 +68,19 @@ export function sectionRule({ Text }: Elements, heading: string, columns: number
   return <Text dimColor>{`${start}${RULE.repeat(Math.max(1, whole(columns, 1) - cellsOf(start)))}`}</Text>
 }
 
-/** One button per option, the digits `1` to `9` on them only while the item holds the focus. The recommended option is primary until another is picked; a picked one is primary. An option with a detail, or whose button is wider than `columns`, is listed under the buttons in full. */
-export function choiceButtons({ Box, Text, Button }: Elements, { id, options, picked, isFocused, columns }: Choices, press: (option: Option) => void) {
+/** An option's label as it is drawn, with a capital; the option itself keeps the words that are sent. */
+export function shownLabel({ label }: Option): string {
+  const shown = revealed(label)
+
+  return shown.charAt(0).toUpperCase() + shown.slice(1)
+}
+
+/** One button per option, the digits `1` to `9` on them only while the item holds the focus. The recommended option is primary until another is picked; a picked one is primary. An option with a detail, or whose button is wider than `columns`, is listed under the buttons with its whole label. */
+export function choiceButtons({ Box, Text, Button }: Elements, { id, options, picked, isFocused, columns, details }: Choices, press: (option: Option) => void) {
   const isPicking = picked.length > 0
   const variantOf = (option: Option) => (isPicking ? picked.includes(option.label) : option.isRecommended) ? 'primary' : undefined
+  const hasDigit = (index: number) => isFocused && index < 9
+  const labels = options.map((option, index) => (hasDigit(index) ? `${index + 1} ${shownLabel(option)}` : shownLabel(option)))
 
   return (
     <Box key={`choices-${id}`} flexDirection="column">
@@ -71,21 +89,26 @@ export function choiceButtons({ Box, Text, Button }: Elements, { id, options, pi
           <Box key={`choice-box-${id}-${index}`} flexShrink={0}>
             <Button
               key={`choice-${id}-${index}`}
-              label={revealed(option.label)}
+              label={labels[index]}
               variant={variantOf(option)}
-              hotkey={isFocused && index < 9 ? String(index + 1) : undefined}
+              hotkey={hasDigit(index) ? String(index + 1) : undefined}
               onPress={() => press(option)}
             />
           </Box>
         ))}
       </Box>
       {options.map((option, index) => {
-        const label = revealed(option.label)
-        const isCut = cellsOf(label) + BUTTON_CHROME > columns
+        const isCut = cellsOf(labels[index] ?? '') + BUTTON_CHROME > columns
+        const detail = details.get(index)
 
-        if (option.detail === '' && !isCut) return null
+        if (detail === undefined && !isCut) return null
 
-        return <Text key={`detail-${id}-${index}`} dimColor>{[`${index + 1} ${label}`, revealed(option.detail)].filter(part => part !== '').join(': ')}</Text>
+        return (
+          <Box key={`detail-${id}-${index}`} flexDirection="column">
+            <Text dimColor>{`${index + 1} ${shownLabel(option)}`}</Text>
+            {detail}
+          </Box>
+        )
       })}
     </Box>
   )
@@ -138,10 +161,15 @@ export function splitBar({ Box, Text }: Elements, split: Split, width: number) {
 }
 
 /** Code with its lines numbered, from the highest number the engine takes when `startLine` is past it, or a diff drawn as hunks. */
-export function codeBlock({ Code }: Elements, { source, path, startLine, isDiff }: CodeSource) {
-  const shown = { source: revealed(source), path: revealed(path) }
+export function codeBlock({ Code }: Elements, code: CodeSource) {
+  const shown = { source: revealed(code.source), path: revealed(code.path) }
 
-  return isDiff ? <Code {...shown} format="diff" /> : <Code {...shown} startLine={Math.min(MAX_START_LINE, whole(startLine, 1))} />
+  switch (code.format) {
+    case 'diff':
+      return <Code {...shown} format="diff" />
+    case 'source':
+      return <Code {...shown} startLine={Math.min(MAX_START_LINE, whole(code.startLine, 1))} />
+  }
 }
 
 /** A link to `href` with the label, or with its address when the label is blank; the label as plain text when `href` is null or longer than the engine takes. */
@@ -167,9 +195,17 @@ export function fileLink(elements: Elements, link: LinkTarget) {
   return linkTo(elements, link, fileHref(link.target))
 }
 
+/** A place in a worktree as a link named after its file. An agent wrote the path, so one that leads out of the worktree is no link: it is plain text, with the whole path it leads to. */
+export function placeLink(elements: Elements, { worktree, file, line }: Place) {
+  const path = collapsePath(file.startsWith('/') ? file : `${worktree}/${file}`)
+  const isLinked = isInside(path, collapsePath(worktree))
+
+  return fileLink(elements, { label: locationOf({ file: path, line }, isLinked ? baseName : undefined) ?? '', target: isLinked ? path : null })
+}
+
 /** The address of an `http` or `https` URL as the engine measures it, percent-encoded; null when there is none or it does not parse. */
 function hrefOf(target: string | null): string | null {
-  if (target === null || !URL_START.test(target)) return null
+  if (target === null || !isWebAddress(target)) return null
 
   try {
     return new URL(target).href
