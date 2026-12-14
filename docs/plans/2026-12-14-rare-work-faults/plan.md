@@ -188,7 +188,7 @@ None
   Rules: GENERAL-1, GENERAL-16, GENERAL-17; done when: `some-tests.sh workbench review- inbox reader`
   passes, with a test that opens the texts #81 measured (138,297 characters), counts under 100,000
   drawn and finds the send bar, the hints and the line that says where the text is whole
-- [ ] **T9 — Tidying** — tier: standard; depends on: T7, T8; files:
+- [x] **T9 — Tidying** — tier: standard; depends on: T7, T8; files:
   `plugins/workflow/tsconfig.json`, `items/registry.ts`, `tests/config-setup.test.tsx`,
   `tests/items-approval.test.tsx`, `tests/items-claims.test.tsx`, `tests/local.test.tsx`,
   `tests/reader.test.tsx`, `tests/scope-kit.ts`, `tests/tasks-tab.test.tsx`,
