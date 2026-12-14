@@ -183,7 +183,7 @@ again, on every tab.
 - [x] **T2 — The session's scope, and Needs you by scope** — depends on: T1; done when: the checks
   pass, and with two registered plans that both have items waiting, Needs you shows, counts, notifies
   and sends only those of the attached one
-  - [ ] **T2.1 — The scope: its type, what it resolves to, and which work owns a checkout, a branch or
+  - [x] **T2.1 — The scope: its type, what it resolves to, and which work owns a checkout, a branch or
     a question** — tier: standard; files: `scope/model.ts`, `scope/state.ts`, `types/index.d.ts`,
     `tests/scope.test.ts`; adds: `type Scope`, `type WorkRef = { repo: string; id: string }`,
     `readScope($): Promise<Scope>`, `attach($, scope: Scope): Promise<void>`,
@@ -201,16 +201,16 @@ again, on every tab.
     tests; done when: the tests for `inbox`, `band`, `gate` and `items` pass, Send and Let the agent
     decide leave the drafts and items of other work alone, and `draft`, `start` and `take-over` set the
     scope to auto, and a question, finding or gate row of work another session holds cannot be answered
-- [ ] **T3 — Attach, and the tabs by scope** — depends on: T2; done when: the checks pass, and a
+- [x] **T3 — Attach, and the tabs by scope** — depends on: T2; done when: the checks pass, and a
   session with three registered items shows one of them and a single folded line for the rest
-  - [ ] **T3.1 — Work: the attached item, and Other work as one folded line with its list to attach
+  - [x] **T3.1 — Work: the attached item, and Other work as one folded line with its list to attach
     to** — tier: standard; files: `view/work-plan.ts`, `view/work.tsx`, `view/work-item.tsx`,
     `items/pane.ts`, `tests/work-*.test.tsx`, `tests/work-tab-kit.ts`; done when: `some-tests.sh work-`
     passes, also with no attached work, when the list is open by itself
-  - [ ] **T3.2 — Tasks and Review by scope** — tier: standard; files: `view/tasks-plan.ts`,
+  - [x] **T3.2 — Tasks and Review by scope** — tier: standard; files: `view/tasks-plan.ts`,
     `view/tasks.tsx`, `tasks/pane.ts`, `findings/pane.ts`, `tests/tasks-tab.test.tsx`,
     `tests/review-tab.test.tsx`; done when: `some-tests.sh tasks-tab review-` passes
-  - [ ] **T3.3 — `/work attach`, the name of the attached work in the tab bar and the full views, and
+  - [x] **T3.3 — `/work attach`, the name of the attached work in the tab bar and the full views, and
     Take over on work whose session is gone** — tier: standard; depends on: T3.1, T3.2; files:
     `register.tsx`, `pane.ts`, `lead-message.ts`, `view/work-item.tsx`, `view/tab-bar.tsx`, `view/workbench.tsx`,
     `workbench/pane.ts`, `tests/tabs.test.tsx`, `tests/workbench*.test.tsx`, `README.md`; done when:
@@ -233,3 +233,30 @@ again, on every tab.
   already there.
 - **T2 alone hides items that belong to no work while work is attached.** T3's "Other work" line counts
   them too, so the two are merged together.
+- **T2: the order in which a question this session asked gets its work**: the work that holds its worktree
+  when that is this session's own, else the registered work its `Work:` line names, else this session's
+  newest unmerged work, else none. A question of another session about work in a repository that is not
+  open here cannot be answered here.
+- **T2: a pending reply or fix of the session's own watch is always announced**, whatever work its branch
+  belongs to.
+- **T2: the `Work:` line is the last one of a question**, since an older plugin reads a line it does not
+  know as part of the field above it. The file gets no version and no migration.
+- **T2: a failed read of the registry keeps the items last read.** While it was never read, what goes to a
+  lead cannot be answered, since nobody can tell whose it is.
+- **T2.1, T3.1 and T3.3 are ticked by hand**: `task_done` and `run_tasks` do not read a task whose title
+  wraps over two lines.
+- **T3: without attached work, the checkouts, agents and watched pull requests no work holds are drawn
+  directly**, and the other registered work stands open under them. With work attached they all sit in
+  the folded line.
+- **T3: the card of the attached work is always open**, so the folding of cards is gone, with the tests
+  that covered it.
+- **T3: a session once found gone stays gone** until the mod restarts; the sessions that still run are
+  asked again at each refresh of the board. New file: `items/gone.ts`.
+- **T3: `/work attach none` says so and opens nothing**; attaching to a name opens the Work tab.
+- **T3 also recounts what waits in Needs you when the attached work changes.** A live run showed the count
+  of the work before until the next refresh.
+- **The tidying the reviews of T1 and T2 deferred is done on T3's branch**, before its first review.
+- **T3: Take over and Clean up are offered only for work in the repository the session is in**, the one the
+  `work` tool acts on, so that neither can ask about other work of the same name.
+- **T3: the test of two plans whose branch keys join the same way is replaced**, since only one card is
+  drawn now. The new test covers the keys of the `Other work` rows.
