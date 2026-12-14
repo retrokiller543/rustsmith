@@ -342,7 +342,7 @@ does the worktree of a watched pull request. If no repository turns up, the side
 looked.
 
 The forge is picked from `origin`. For `github.com`, or any host `gh auth status --hostname` accepts,
-the sidebar reads through `gh pr list --author @me`. For a host matching a `tea logins list` entry,
+the sidebar reads through `gh pr list --author @me --head <branch>`, one read for each branch it needs. For a host matching a `tea logins list` entry,
 by web URL or SSH host, it reads through `tea api`. Pull requests refresh every two minutes, and
 right after a turn that pushed or ran a `gh pr`, `tea pulls` or `fj pr` command. Local state
 refreshes every 15 seconds. The sidebar writes nothing to the forge; only `open_pr` does, after you approve it or under your `open-pr` grant.
