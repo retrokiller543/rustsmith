@@ -40,6 +40,9 @@ const tab = atom({ plugin: 'workflow', key: 'tab' } as const, DEFAULT_TAB)
 
 let drawnAt: Placement = 'inline'
 
+/** Whether the pane was drawn at the full seat since its seat was last opened, which tells a full view that the engine ended from one that the classic layout draws inline. */
+let wasFull = false
+
 /** The seat a stored value names; the dock for one that is missing or that another version of the mod wrote. */
 function seatOf(held: unknown): Seat {
   return typeof held === 'string' && Object.hasOwn(SEATS, held) ? (held as Seat) : 'dock'
@@ -61,9 +64,9 @@ export async function keepPlace($: EngineInterface, place: Place) {
   await update($, seat, () => place.seat)
 }
 
-/** The place that is drawn where the engine put the pane. A full view is drawn at the full seat, and inline, which is where the engine puts it outside the fullscreen layout. Anywhere else the tab is drawn whatever seat is kept, since a dialog or Ctrl+C ends a full view too. */
+/** The place that is drawn where the engine put the pane. A full view is drawn at the full seat, and inline, which is where the engine puts it outside the fullscreen layout, unless it was drawn at the full seat since it was opened: then inline is where the pane returned to after the engine ended the view. Anywhere else the tab is drawn whatever seat is kept, since a dialog or Ctrl+C ends a full view too. */
 export function placeAt(placement: Placement, kept: Place): Place {
-  return placement === 'full' || placement === 'inline' ? kept : { ...kept, seat: 'dock' }
+  return placement === 'full' || (placement === 'inline' && !wasFull) ? kept : { ...kept, seat: 'dock' }
 }
 
 /** The view that is drawn at a place. */
@@ -74,6 +77,12 @@ export function viewOf({ seat: at, tab: on }: Place): View {
 /** Notes where the engine put the pane, for what happens to the pane between two drawings. */
 export function noteDrawn(placement: Placement) {
   drawnAt = placement
+  wasFull ||= placement === 'full'
+}
+
+/** Forgets that the pane was drawn at the full seat, as a seat that is opened starts afresh. */
+export function forgetDrawn() {
+  wasFull = false
 }
 
 /** The place that is drawn now, as the last drawing had it; before any, the one that is kept. */

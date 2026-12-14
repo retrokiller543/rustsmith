@@ -146,3 +146,51 @@ test('Needs you that cannot be read says why under the tab bar, so that the othe
   await ui.unmount()
   expect(await drawnView($, DOCK)).toBe('Tasks')
 })
+
+/** The pane where the engine puts it above the prompt of a terminal under 110 columns, as wide as the pane of a classic layout. */
+const INLINE: InboxSize = { columns: 130, isFocused: true, placement: 'inline' }
+
+/** The tabs of the tab bar that the pane draws at a size; none in a full view. */
+async function barAt($: TestEngine, size: InboxSize): Promise<string[]> {
+  const ui = await mountInbox($, size)
+  const labels = await tabLabels(ui)
+
+  await ui.unmount()
+
+  return labels
+}
+
+/** Opens a full view from the Needs you tab, as its key does. */
+async function openFull($: TestEngine, key: 'f' | 'w') {
+  await runWork($, 'inbox')
+  await press($, DOCK, `hint-${key}`)
+}
+
+for (const [key, view] of [['f', 'reader'], ['w', 'workbench']] as const) {
+  test(`the ${view} that the engine ended in the fullscreen layout is drawn as its tab, with the tab bar, where the pane returns inline`, async ($, on) => {
+    await workbenchSession($, on)
+    await openFull($, key)
+    expect(await barAt($, INLINE)).toEqual([])
+    expect(await barAt($, WINDOW)).toEqual([])
+    expect(await barAt($, INLINE)).toHaveLength(4)
+    expect(await barAt($, { ...INLINE, columns: 90 })).toHaveLength(4)
+  })
+
+  test(`the ${view} that was only ever drawn inline stays, since the classic layout has no full seat`, async ($, on) => {
+    await workbenchSession($, on)
+    await openFull($, key)
+    expect(await barAt($, INLINE)).toEqual([])
+    expect(await barAt($, INLINE)).toEqual([])
+  })
+
+  test(`the ${view} opens again after the engine ended it`, async ($, on) => {
+    await workbenchSession($, on)
+    await openFull($, key)
+    await barAt($, WINDOW)
+    expect(await barAt($, INLINE)).toHaveLength(4)
+    await press($, INLINE, 'tab-inbox')
+    await press($, DOCK, `hint-${key}`)
+    expect(await barAt($, INLINE)).toEqual([])
+    expect(await barAt($, WINDOW)).toEqual([])
+  })
+}
