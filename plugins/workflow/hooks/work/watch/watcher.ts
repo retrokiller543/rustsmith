@@ -171,6 +171,7 @@ function show(request: WatchRequest, ledger: Ledger, problems: string[]) {
       return {
         number: target.number,
         branch: cleanLine(target.branch),
+        worktree: target.worktree,
         state: pull?.state ?? 'open',
         ci: pull?.ci ?? null,
         openBotThreads: pull?.openBotThreads ?? null,

@@ -4,10 +4,11 @@ import { checkoutPathsOf, isStageRead, isUnmerged, itemStage } from '../items/fa
 import type { WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName, workName } from '../items/model'
 import { type Stage, stageName } from '../items/stages'
-import { attached, isSameWork, ownerOfBranch, refOf, type Scope, unheldCheckouts, type WorkRef } from '../scope/model'
+import { attached, isSameWork, refOf, type Scope, unheldCheckouts, type WorkRef } from '../scope/model'
 import type { Outside } from '../scope/inbox'
 import type { BoardItem, Checkout, ForgeStatus, ReviewState, Run } from '../state'
 import { board, checkoutsByRepo, currentRepo } from '../state'
+import { ownerOfPull } from '../scope/pulls'
 import type { PullView, WatchView } from '../watch/model'
 import { shownLine } from './plan-text'
 import { type Tone, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
@@ -221,7 +222,7 @@ function watchLines(ref: WorkRef | null): { watch: WatchLines | null; elsewhere:
 
   if (watch === null) return { watch: null, elsewhere: { lines: [], leftOut: 0 } }
 
-  const isShown = (pull: PullView) => (ref === null ? ownerOfBranch(pull.branch) === null : isSameWork(ownerOfBranch(pull.branch), ref))
+  const isShown = (pull: PullView) => (ref === null ? ownerOfPull(pull) === null : isSameWork(ownerOfPull(pull), ref))
   const shown = pullLines(watch.pulls.filter(isShown))
   const elsewhere = pullLines(watch.pulls.filter(pull => !isShown(pull)))
   const pending = pendingIn(watch, watch.pulls.filter(isShown), ref)

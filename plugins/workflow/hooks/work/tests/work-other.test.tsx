@@ -296,3 +296,19 @@ test('Clean up is not offered for merged work of this session in another reposit
   expect(await texts(ui)).toContain('1 worktree can be cleaned up')
   await ui.unmount()
 })
+
+test('a watched pull request stands with the work whose checkout it names, also when works of two repositories hold a branch of that name', () => {
+  const app = planIn('x', '/w/app-x', REPO_A)
+  const other = planIn('x', '/w/other-x', REPO_B)
+
+  setBoard([app, other], [checkoutAtPath('/w/app-x', REPO_A, 'feat/x'), checkoutAtPath('/w/other-x', REPO_B, 'feat/x')])
+  board.watch = { pulls: [watchedPull(1, { branch: 'feat/x', worktree: '/w/app-x' }), watchedPull(2, { branch: 'feat/x', worktree: '/w/other-x' })], pending: 0, items: [], done: [], problems: [] }
+
+  const first = planWork(toItem(app), NOTHING)
+  const second = planWork(toItem(other), NOTHING)
+
+  expect(first.watch?.pulls.map(pull => pull.number)).toEqual([1])
+  expect(first.pullsElsewhere.map(pull => pull.number)).toEqual([2])
+  expect(second.watch?.pulls.map(pull => pull.number)).toEqual([2])
+  expect(second.pullsElsewhere.map(pull => pull.number)).toEqual([1])
+})

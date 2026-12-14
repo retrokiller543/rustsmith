@@ -61,7 +61,7 @@ export function unreadableScope(on: TestOn, why: string) {
 
 /** A pull request the watch follows, on the branch `b<number>` unless `extra` says another, with no problem. */
 export function watchedPull(number: number, extra: Partial<PullView> = {}): PullView {
-  return { number, branch: `b${number}`, state: 'open', ci: null, openBotThreads: null, isConflicted: null, unhandled: 0, problem: null, ...extra }
+  return { number, branch: `b${number}`, worktree: '', state: 'open', ci: null, openBotThreads: null, isConflicted: null, unhandled: 0, problem: null, ...extra }
 }
 
 /** Makes the questions the session kept ones that cannot be read. */
