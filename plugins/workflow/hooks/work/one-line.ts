@@ -12,6 +12,11 @@ export function oneLine(text: string): string {
   return text.replace(SPACE_RUN, ' ').trim()
 }
 
+/** A text with its first character in upper case. */
+export function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 /** Whether a text breaks a line anywhere. */
 export function hasLineBreak(text: string): boolean {
   return LINE_BREAK.test(text)

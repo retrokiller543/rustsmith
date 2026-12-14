@@ -11,7 +11,7 @@ export type TestEngine = Parameters<TestBody>[0]
 /** A canned command result, keyed by the command line's leading words. */
 export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** Whether the engine dropped the output over its limit. */ isTruncated?: boolean }
 
-/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with, and `unplacedFull` the reason the engine places no pane that asks for a full seat: its open answers `isPlaced: false`, and the pane stays in the list, unplaced. */
+/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with, and `unplacedFull` the reason the engine places no pane that asks for a full seat: its open answers `isPlaced: false`, and the pane stays in the list, unplaced; `undocked` is the reason the engine places no docked tab: its open answers `isPlaced: false` for a pane that asks for no seat. */
 export type Host = {
   commands: Record<string, Reply>
   /** Asked for every command before the canned replies, so a test can keep a git or a forge that changes as commands run; undefined leaves it to them. */
@@ -99,7 +99,6 @@ export type Host = {
   store?: Record<string, unknown>
   brokenPanes?: string
   unplacedFull?: string
-  /** The reason the engine places no docked tab: its open answers `isPlaced: false` for a pane that asks for no seat. */
   undocked?: string
   /** A message every store read fails with. */
   brokenStore?: string
@@ -114,6 +113,9 @@ export type Trace = { files: Map<string, string>; toasts: string[]; prompts: str
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
+
+/** The folder of the review and gate records of the worktree `TREE`. */
+export const RECORDS = `${TREE}/.tasks/feat+42-tz`
 export const BRANCH = 'feat/42-tz'
 export const HOME = '/home/me'
 export const REQUEST = `${HOME}/.claude/workflow-watch/s1.json`

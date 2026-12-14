@@ -14,7 +14,7 @@ export async function planReader($: TestEngine, on: TestOn, text: string, size: 
 }
 
 /** Changes the stored text of the plan that waits, and its draft with it, and leaves the digest an approval of it is kept under. */
-function tamper({ files, store }: Pick<Trace, 'files' | 'store'>, text: string) {
+export function tamper({ files, store }: Pick<Trace, 'files' | 'store'>, text: string) {
   const { reviews } = store.get(reviewsKey(ROOT)) as { reviews: object[] }
 
   files.set(DRAFT, text)

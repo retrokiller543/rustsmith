@@ -2,6 +2,7 @@ import type { RenderChildren, RenderElement } from 'claude-code'
 
 import type { Option } from '../../../types'
 import { locationOf } from '../gate/model'
+import { capitalised } from '../one-line'
 import { isInside } from '../state'
 import { collapsePath } from '../tasks/plan-path'
 import { isWebAddress } from '../watch/clean'
@@ -73,9 +74,7 @@ export function sectionRule({ Text }: Elements, heading: string, columns: number
 
 /** An option's label as it is drawn, with a capital; the option itself keeps the words that are sent. */
 export function shownLabel({ label }: Option): string {
-  const shown = revealed(label)
-
-  return shown.charAt(0).toUpperCase() + shown.slice(1)
+  return capitalised(revealed(label))
 }
 
 /** One button per option, the digits `1` to `9` on them only while the item holds the focus. The recommended option is primary until another is picked; a picked one is primary. An option with a detail, or whose button is wider than `columns`, is listed under the buttons with its whole label. */

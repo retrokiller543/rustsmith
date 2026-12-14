@@ -1,8 +1,7 @@
 import type { Host, TestOn } from './fixtures'
 import { manualKey } from './inbox-kit'
-import { EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS } from './fixtures'
+import { EXCLUDE, fakeHost, RECORDS, WORKTREE_COMMANDS } from './fixtures'
 
-export const RECORDS = `${TREE}/.tasks/feat+42-tz`
 export const DECISIONS = `${RECORDS}/decisions.json`
 export const QUESTION = 'new retry path has no test — decide whether it needs one'
 export const MANUAL = manualKey('GENERAL-18', 'src/tz.rs', QUESTION)

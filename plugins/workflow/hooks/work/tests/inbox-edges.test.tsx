@@ -5,18 +5,23 @@ import { slug } from '../view/inbox'
 import { seededGate, WAITING } from './gate-kit'
 import { NO_FORGE, ROOT, type TestEngine, type TestOn } from './fixtures'
 import { everyKind, stateHolds } from './inbox-cards-kit'
-import { askedTab, fields, listed, markdown, openCard, openItem, requestHost, shownPart, shownText, THREE_PARTS, titles } from './inbox-kit'
+import { askedTab, fields, listed, markdown, mountInbox, openCard, openItem, requestHost, shownPart, shownText, THREE_PARTS, titles } from './inbox-kit'
 
 /** Characters a pane is refused over, or that draw as nothing: an escape, a turn of the text and an image cell. */
 const ODD = '\u001B[8m\u202E\u{10EEEE}'
 const Q1 = `q:${ROOT}:Q1`
 
-test('a tab with nothing on it says so, and has no buttons', async ($, on) => {
+test('a tab with nothing on it says so, and has no button but the one that opens the Workbench while it has the keyboard', async ($, on) => {
   const { ui } = await askedTab($, on, [], { isFocused: true })
 
   expect(await shownText(ui)).toBe('Nothing needs you right now.')
-  expect(await ui.findAll({ type: 'Button' })).toEqual([])
+  expect((await ui.findAll({ type: 'Button' })).map(({ key }) => key)).toEqual(['hint-wide'])
   await ui.unmount()
+
+  const idle = await mountInbox($)
+
+  expect(await idle.findAll({ type: 'Button' })).toEqual([])
+  await idle.unmount()
 })
 
 test('a question with no context and no options is its title and the answer field', async ($, on) => {

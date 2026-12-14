@@ -1,3 +1,4 @@
+import { capitalised } from '../one-line'
 import type { CiState, ReviewState } from '../state'
 
 /** The stages of work, in order. */
@@ -37,9 +38,19 @@ export function isPullRead(pull: PullFacts | null): boolean {
   return pull !== null && pull.openBotThreads !== null
 }
 
+/** A stage as a word with a capital. */
+export function stageName(stage: Stage): string {
+  return capitalised(stage)
+}
+
+/** Whether a pull request in this state is open or a draft, the only states in which it still stands for its branch. */
+export function isOpenState(state: ReviewState): boolean {
+  return state === 'open' || state === 'draft'
+}
+
 /** Whether a pull request is open or a draft, the only states in which it still stands for its branch. */
 export function isOpen(pull: PullFacts | null): pull is PullFacts {
-  return pull !== null && (pull.state === 'open' || pull.state === 'draft')
+  return pull !== null && isOpenState(pull.state)
 }
 
 /** Whether a branch is built: all its tasks are ticked, or, for work without tasks, its gate passed or its pull request is open. */

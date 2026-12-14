@@ -13,7 +13,7 @@ declare module 'claude-code' {
 type Drawer = Pick<EngineInterface, 'prismantis'>
 
 /** The surface and element table a drawing is made for. */
-type Drawing = { surface: RenderSurface; elements: Elements }
+export type Drawing = { surface: RenderSurface; elements: Elements }
 
 /** A text to draw: the id its drawing is kept under, the text and the columns it is drawn in. */
 export type DrawnText = { id: string; text: string; columns: number }

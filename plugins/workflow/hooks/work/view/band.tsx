@@ -1,9 +1,9 @@
-import { checkoutOfBranch, forgeOf, isStageRead, itemStage, openPulls } from '../items/facts'
+import { checkoutPathsOf, forgeOf, isStageRead, itemStage, newestUnmerged, openPulls } from '../items/facts'
 import { branchesIn, itemName } from '../items/model'
-import { type Stage, redReasons } from '../items/stages'
+import { type Stage, isOpenState, redReasons, stageName } from '../items/stages'
 import { plain } from '../one-line'
 import { type WaitingCount, waitingCount } from '../pane-titles'
-import { type BoardItem, type ForgeStatus, board, checkoutsByRepo } from '../state'
+import { type BoardItem, board, checkoutsByRepo } from '../state'
 import type { PullView } from '../watch/model'
 import { cellsOf, fitted } from './cells'
 import { shownLine } from './plan-text'
@@ -62,7 +62,7 @@ function watchSummary(): string[] {
 }
 
 function bandTone(): Tone {
-  const ci = [...board.pullRequests.values()].filter(pr => pr.state === 'open' || pr.state === 'draft').map(pr => pr.ci)
+  const ci = [...board.pullRequests.values()].filter(pr => isOpenState(pr.state)).map(pr => pr.ci)
   const isForgeDown = [...board.forge.values()].some(status => status.kind === 'error')
   const reviews = reviewTones()
 
@@ -89,11 +89,6 @@ function reviewCounts(): string[] {
   return [failing > 0 ? `${failing} review failing` : null, open > 0 ? `${open} review open` : null].filter(part => part !== null)
 }
 
-/** The newest work this session registered that is not merged; null without any. */
-function newestItem(): BoardItem | null {
-  return board.items.filter(entry => entry.isMine && itemStage(entry) !== 'merged').at(-1) ?? null
-}
-
 /** A text from the registry or the forge as one safe, plain line of at most `cells` cells. */
 function line(text: string, cells: number): string {
   return fitted(shownLine(plain(text)), cells)
@@ -104,10 +99,6 @@ function nameOf({ item }: BoardItem): string {
   const issue = item.issues[0]
 
   return line(issue === undefined || issue.trim() === '' ? itemName(item) : issue, NAME_CELLS)
-}
-
-function stageName(stage: Stage): string {
-  return stage.charAt(0).toUpperCase() + stage.slice(1)
 }
 
 /** What is red for the item, in words: a failed CI, a conflict, a forge that cannot be read, and what the watch could not do. */
@@ -136,8 +127,7 @@ function rowOf(entry: BoardItem, waiting: WaitingCount): Part[] {
   const isSure = isStageRead(entry, stage)
   const pulls = openPulls(entry)
   const green = pulls.filter(pull => redReasons(pull).length === 0).length
-  const paths = new Set(branches.flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
-  const agents = [...paths].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length
+  const agents = [...checkoutPathsOf(entry.item)].flatMap(path => runsIn(path)).filter(run => run.status === 'running').length
   const tasks = taskCount(entry.progress)
   const isReady = stage === 'review' && isSure
   const awaiting = typeof waiting === 'number' ? 0 : (board.watch?.pending ?? 0)
@@ -221,11 +211,11 @@ function itemBand({ Box, Text }: Elements, entry: BoardItem, columns: number) {
 /** The band: one row for the newest unmerged work of this session, and without any the facts of the checkouts, pull requests, agents, reviews and the watch. */
 export function drawBand(elements: Elements, columns = Infinity) {
   const { Box, Text } = elements
-  const entry = newestItem()
+  const entry = newestUnmerged()
 
   if (entry !== null) return itemBand(elements, entry, columns)
 
-  const open = [...board.pullRequests.values()].filter(pr => pr.state === 'open' || pr.state === 'draft').length
+  const open = [...board.pullRequests.values()].filter(pr => isOpenState(pr.state)).length
   const active = activeRuns()
   const repos = checkoutsByRepo().size
   const parts = [
@@ -249,5 +239,5 @@ export function drawBand(elements: Elements, columns = Infinity) {
 export function isBandWanted(): boolean {
   const hasReview = reviewTones().length > 0
 
-  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null || hasReview || newestItem() !== null
+  return board.checkouts.length > 1 || board.pullRequests.size > 0 || activeRuns() > 0 || board.watch !== null || hasReview || newestUnmerged() !== null
 }

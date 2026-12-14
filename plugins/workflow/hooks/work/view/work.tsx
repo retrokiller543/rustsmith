@@ -1,9 +1,9 @@
 import type { WaitingCount } from '../pane-titles'
 import { sectionRule } from './card'
-import { cellsOf } from './cells'
+import { cellsOf, fit, LONG_CELLS } from './cells'
 import { type Elements, OTHER_SESSIONS, plural } from './shared'
 import { type ItemActions, drawItem } from './work-item'
-import { fit, labelRow, LONG_CELLS, runLine } from './work-lines'
+import { labelRow, runLine } from './work-lines'
 import type { CheckoutLine, ForgeLine, PullLine, WatchLines, WorkPlan } from './work-plan'
 
 /** What the tab is drawn from: what it holds, the keys that are unfolded, how many things wait in Needs you as the titles last counted, and the columns of the pane. */

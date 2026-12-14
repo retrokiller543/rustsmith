@@ -107,6 +107,20 @@ export function progressLine({ Box, Text }: Elements, done: number, total: numbe
   )
 }
 
+/** The bar and the count of what is done, under `key`. `long` is the count in words, `short` what stands when `long` leaves no room for the bar; a pane too narrow for the bar drops it and the count loses its space. */
+export function countBar(elements: Elements, key: string, { done, total }: { done: number; total: number }, columns: number, words: { long: string; short?: string }, isDim: boolean) {
+  const { Box, Text } = elements
+  const label = barWidth(columns, words.long) > 0 ? words.long : (words.short ?? words.long)
+  const width = barWidth(columns, label)
+
+  return (
+    <Box key={key}>
+      {width > 0 && progressLine(elements, done, total, width, isDim)}
+      <Text dimColor>{width > 0 ? label : label.trim()}</Text>
+    </Box>
+  )
+}
+
 /** The width of a progress bar beside `label`: at most 24 cells, and 0 when fewer than 4 are left. */
 export function barWidth(columns: number, label: string): number {
   const room = Math.min(MAX_BAR, columns - cellsOf(label))

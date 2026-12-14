@@ -12,20 +12,52 @@ import { focusHooks, focusSession, idOf, keyOf, open as question, READY, settled
 import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, FULL, hotkeys, listed, markdown, mountInbox, mountReader, moveRing, shownText } from './inbox-kit'
 import { openRows } from './reader-kit'
+import { runWork } from './session-kit'
 
 const READER = 'workflow-reader'
 const INBOX = 'workflow-inbox'
 const START = { in: READER, to: 'start' }
 
 /** The controls of a pane on a question that is open and on a plan, over an engine that refuses what `refusals` says. */
-function controls(pane: NeedsYouPane, refusals: EngineSetup = {}) {
-  const session = focusSession(['Q1', 'Q2'], { focus: keyOf('Q1') }, refusals)
+function controls(pane: NeedsYouPane, refusals: EngineSetup = {}, stored: Record<string, unknown> = {}) {
+  const session = focusSession(['Q1', 'Q2'], { focus: keyOf('Q1'), ...stored }, refusals)
   const [first, second] = collectInbox({ next: 3, open: [question('Q1'), question('Q2')] })
   const shown = shownItems([first, { ...second, approves: READY, body: READY.text }] as Parameters<typeof shownItems>[0], [])
   const [asked, plan] = shown as [Shown, Shown]
 
   return { ...session, actions: actionsOn(session.$, pane, shown, asked), asked, plan }
 }
+
+/** The docked tab a full seat opened by a control of `pane` goes back to, when the person came from Review. */
+async function wentBackTo(pane: NeedsYouPane, press: (actions: ReturnType<typeof controls>) => void): Promise<unknown> {
+  const control = controls(pane, {}, { seat: 'reader', seatFrom: 'workflow-review' })
+
+  press(control)
+  await settled()
+
+  return control.writes.find(({ key }) => key === 'seatFrom')?.value
+}
+
+test('the Workbench opened from the Reader, and the Reader opened from the Workbench, go back to the tab the first came from, and from the docked tab to Needs you', async () => {
+  expect(await wentBackTo(READER, ({ actions }) => actions.wide())).toBe('workflow-review')
+  expect(await wentBackTo('workflow-workbench', ({ actions, asked }) => actions.read(asked))).toBe('workflow-review')
+  expect(await wentBackTo(INBOX, ({ actions }) => actions.wide())).toBe(INBOX)
+  expect(await wentBackTo(INBOX, ({ actions, asked }) => actions.read(asked))).toBe(INBOX)
+})
+
+test('w in the Reader opens the Workbench and closes the Reader', async ($, on) => {
+  const { trace } = await askedFlags($, on, 2)
+
+  await runWork($, 'inbox full')
+
+  const reader = await mountReader($)
+
+  trace.opens.length = 0
+  await reader.press({ key: 'hint-wide' })
+  expect(trace.opens.map(({ id }) => id)).toEqual(['workflow-workbench'])
+  expect(trace.panes.has(READER)).toBe(false)
+  await reader.unmount()
+})
 
 test('Read opens the Reader as a full seat on the item, at its start', async () => {
   const { actions, held, opens, plan, scrolls, toasts } = controls(INBOX)
@@ -136,6 +168,14 @@ test('the ring opens the item it moves to in the Reader too, which starts at the
   expect(scrolls).toEqual([START])
 })
 
+test('Read pressed where the kept state cannot be read tells the person, and no rejection is left', async () => {
+  const { actions, plan, toasts } = controls('workflow-workbench', { brokenState: 'state is locked' })
+
+  actions.read(plan)
+  await settled()
+  expect(toasts).toContain('The Reader was not opened: state is locked')
+})
+
 test('a ring that cannot be followed is told to the person, and moves all the same', async () => {
   const { handed, moveTo, toasts } = focusSession(['Q1'], {}, { brokenState: 'state is locked' })
 
@@ -192,7 +232,7 @@ test('f opens the Reader from the docked tab, and where it does not open the per
 test('j and k work in the Reader, whose hints are its own', async ($, on) => {
   const { ui: reader } = await askedFlags($, on, 2, FULL)
 
-  expect((await hotkeys(reader)).slice(-4)).toEqual(['j: next', 'k: previous', 'n: note', 'v: source'])
+  expect((await hotkeys(reader)).slice(-5)).toEqual(['j: next', 'k: previous', 'n: note', 'v: source', 'w: workbench'])
   expect(await shownText(reader)).toContain('esc: leave')
   await reader.press({ key: 'hint-next' })
   expect(await openRows(reader)).toEqual(['▸ ? Q2 Name flag 2?'])

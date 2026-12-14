@@ -1,6 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
+import { isOpenState } from '../items/stages'
 import type { Freshness, Records, ReviewResult } from '../records'
+import { countOf } from '../records'
 import type { ForgeKind, ForgeStatus, Run } from '../state'
 import type { PullView } from '../watch/model'
 import { board } from '../state'
@@ -77,12 +79,16 @@ export function uniqueKeys(keys: readonly string[]): string[] {
   })
 }
 
+/** A text with every run of whitespace made one space and the ends trimmed. */
+export function collapsed(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
 /** A finding in one line: its summary, or else the first sentence of its text, whitespace collapsed. */
 export function briefOf(result: Pick<ReviewResult, 'text' | 'summary'>): string {
-  const collapse = (value: string) => value.replace(/\s+/g, ' ').trim()
-  const text = collapse(result.text)
+  const text = collapsed(result.text)
 
-  return collapse(result.summary) || (text.match(/^.*?[.?!](?=\s+[A-Z]|$)/s)?.[0] ?? text)
+  return collapsed(result.summary) || (text.match(/^.*?[.?!](?=\s+[A-Z]|$)/s)?.[0] ?? text)
 }
 
 export function forgeLine(status: ForgeStatus = { kind: 'waiting' }): string {
@@ -102,7 +108,7 @@ export function forgeLine(status: ForgeStatus = { kind: 'waiting' }): string {
 
 export function pullParts(pull: PullView): string[] {
   return [
-    pull.state === 'open' || pull.state === 'draft' ? null : pull.state,
+    isOpenState(pull.state) ? null : pull.state,
     pull.ci === null ? null : `CI ${pull.ci}`,
     pull.unhandled > 0 ? `${pull.unhandled} new` : null,
   ].filter(part => part !== null)
@@ -129,12 +135,12 @@ export function watchTone(): Tone {
 
 /** A checkout's review and gate in a few words, with the tone that marks it; null when it has neither record. */
 export function reviewSummary({ review, gate }: Records): { text: string; tone: Tone } | null {
-  const count = (status: ReviewResult['status']) => review?.results.filter(result => result.status === status).length ?? 0
+  const results = review?.results ?? []
   const undecided = gate?.rows.filter(row => row.disposition === 'needs-decision').length ?? 0
   const reviewParts = [
-    count('fail') > 0 ? `${count('fail')} fail` : null,
-    count('manual') > 0 ? `${count('manual')} manual` : null,
-    count('not-checked') > 0 ? `${count('not-checked')} not checked` : null,
+    countOf(results, 'fail') > 0 ? `${countOf(results, 'fail')} fail` : null,
+    countOf(results, 'manual') > 0 ? `${countOf(results, 'manual')} manual` : null,
+    countOf(results, 'not-checked') > 0 ? `${countOf(results, 'not-checked')} not checked` : null,
   ].filter(part => part !== null)
   const parts = [
     review === null ? null : `review ${review.verdict}${reviewParts.length > 0 ? ` (${reviewParts.join(', ')})` : ''}${staleMark(review.freshness)}`,
@@ -145,7 +151,7 @@ export function reviewSummary({ review, gate }: Records): { text: string; tone: 
 
   if (parts.length === 0) return null
 
-  if (count('fail') > 0 || gate?.state === 'blocked') tone = 'error'
+  if (countOf(results, 'fail') > 0 || gate?.state === 'blocked') tone = 'error'
   else if (review?.verdict !== 'clear' || (gate !== null && gate.state !== 'pass') || isStale) tone = 'warning'
 
   return { text: parts.join(' · '), tone }

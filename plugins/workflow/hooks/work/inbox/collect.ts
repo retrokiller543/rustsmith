@@ -3,8 +3,8 @@ import type { AnswerHome, DecisionKind } from '../decisions'
 import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
-import { isDecided } from '../findings/model'
-import { findingText, isOpenGate, sameFinding, where } from '../gate/model'
+import { isDecided, manualFinding } from '../findings/model'
+import { isOpenGate, sameFinding, where } from '../gate/model'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
@@ -86,7 +86,7 @@ function manualItems(checkout: Checkout, branch: string): InboxItem[] {
   const { review, decisions } = checkout.records
   const gate = writtenGate(checkout)
   const gateRows = gate !== null && isOpenGate(gate.state) ? gate.rows : []
-  const lines = (review?.results ?? []).map(result => ({ result, finding: findingText({ rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }) }))
+  const lines = (review?.results ?? []).map(result => ({ result, finding: manualFinding(result) }))
   const waiting = lines.filter(one => one.result.status === 'manual' && !isDecided(one.result, decisions) && !gateRows.some(row => sameFinding(row, one.result.id, one.result.file)))
 
   return waiting.map(({ result, finding }) => {

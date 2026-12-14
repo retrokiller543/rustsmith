@@ -3,16 +3,16 @@ import { expect, test } from 'claude-code/testing'
 import { actionsOn } from '../tasks/pane'
 import { cellsOf } from '../view/cells'
 import { LOOK, STATUSES, rowTexts, type Row } from '../view/task-row'
-import { BOTTOM, FOLDER, SLUG } from './items-kit'
+import { allMerged, BOTTOM, FOLDER, SLUG } from './items-kit'
 import { gate, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
 import { ROOT } from './fixtures'
 import { gateRow } from './status-kit'
-import { texts } from './session-kit'
-import { openAt, row } from './tasks-tab-kit'
+import { keysOf, openTab, texts } from './session-kit'
+import { row } from './tasks-tab-kit'
 import { keptItems } from './items-kit'
 
 const HEAD = REGISTERED.split('## Tasks')[0] ?? ''
-const FOLD_KEY = `fold-plan-${SLUG}-${BOTTOM}`
+const FOLD_KEY = `fold-plan-${SLUG}:${BOTTOM}`
 const ALL = ['T1', 'T2', 'T3', 'T4', 'T5']
 
 /** The text of a plan with these task lines under the stacks of `REGISTERED`. */
@@ -33,7 +33,7 @@ function rowOf(title: string, status: Row['status'] = 'working', waits: string[]
 test('the six marks differ without colour, and the legend draws each with its word', async ($, on) => {
   await start($, on, registeredPlan())
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
 
   expect(new Set(STATUSES.map(status => LOOK[status].mark)).size).toBe(6)
   expect((await texts(ui)).slice(0, 6)).toEqual(['○ not started', '● working', '◑ built', '◎ reviewing', '↻ fixing', '✓ complete'])
@@ -44,7 +44,7 @@ test('the six marks differ without colour, and the legend draws each with its wo
 test('a branch whose tasks are all complete is one line with its count, and a press unfolds it and folds it again', async ($, on) => {
   await start($, on, registeredPlan(), { gates: [gate(FOLDER, BOTTOM, 'pass')] }, { bottom: tick(REGISTERED, 'T1', 'T3') })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
 
   expect(await texts(ui)).toEqual(expect.arrayContaining(['▸ ', BOTTOM, '✓ 2/2']))
   expect(await texts(ui)).not.toContain('T1 Writer')
@@ -58,7 +58,7 @@ test('a branch whose tasks are all complete is one line with its count, and a pr
 test('a branch with a task that is not complete is never folded', async ($, on) => {
   await start($, on, registeredPlan(), { gates: [gate(FOLDER, BOTTOM, 'pass')] }, { bottom: tick(REGISTERED, 'T1') })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
 
   expect(await row(ui, 'T1')).toBe('✓ T1 Writer complete')
   expect(await ui.find({ key: FOLD_KEY })).toBeUndefined()
@@ -76,7 +76,7 @@ test('a fixing row names the open gate rows in its files, not settled rows, rows
 
   await start($, on, registeredPlan(), { gates: [gate(FOLDER, BOTTOM, 'fixing', { rows })] }, { bottom: tick(REGISTERED, 'T1') })
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
   const drawn = await texts(ui)
 
   expect(await row(ui, 'T1')).toBe('↻ T1 Writer fixing')
@@ -88,7 +88,7 @@ test('a fixing row names the open gate rows in its files, not settled rows, rows
 test('a fixing row names no gate row when none is open in its files', async ($, on) => {
   await start($, on, registeredPlan(), { gates: [gate(FOLDER, BOTTOM, 'fixing', { rows: [gateRow('F4', 'zzz.ts', 'open')] })] }, { bottom: tick(REGISTERED, 'T1') })
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
 
   expect((await texts(ui)).some(text => text.includes('gate:'))).toBe(false)
   await ui.unmount()
@@ -97,7 +97,7 @@ test('a fixing row names no gate row when none is open in its files', async ($, 
 test('the waves follow the tasks with what is complete in each, and say nothing of what starts next', async ($, on) => {
   await start($, on, registeredPlan(), { gates: [gate(FOLDER, BOTTOM, 'pass')] }, { bottom: tick(REGISTERED, 'T1', 'T3') })
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
   const drawn = await texts(ui)
   const at = drawn.findIndex(text => text.startsWith('WAVES'))
 
@@ -112,7 +112,7 @@ test('a plan whose tasks are all complete folds every branch and says all comple
 
   await start($, on, registeredPlan(UPPER_FOLDER), { merged: all }, { bottom: all, upper: all, draft: all })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(drawn).toContain(' 5/5 complete')
@@ -124,7 +124,7 @@ test('a plan whose tasks are all complete folds every branch and says all comple
 test('a plan without tasks says so and counts none', async ($, on) => {
   await start($, on, registeredPlan(), {}, { bottom: planWith(), draft: planWith() })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(drawn).toEqual(expect.arrayContaining([' 0/0 complete', 'This plan has no tasks.']))
@@ -135,7 +135,7 @@ test('a plan without tasks says so and counts none', async ($, on) => {
 test('a plan without stacks draws its tasks with no branch line and no No branch heading', async ($, on) => {
   await start($, on, { ...registeredPlan(), stacks: [] })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(await row(ui, 'T1')).toBe('○ T1 Writer not started')
@@ -148,7 +148,7 @@ test('a plan without stacks draws its tasks with no branch line and no No branch
 test('a task no branch holds is drawn under No branch', async ($, on) => {
   await start($, on, registeredPlan())
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(drawn).toContain('No branch')
@@ -161,7 +161,7 @@ test('tasks that wait on each other in a circle are drawn, in a last wave togeth
 
   await start($, on, { ...registeredPlan(), stacks: [] }, {}, { bottom: text, draft: text })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(drawn.slice(drawn.findIndex(text => text.startsWith('WAVES')), drawn.findIndex(text => text.startsWith('REVIEW')))).toEqual(expect.arrayContaining(['T3', 'T1 T2']))
@@ -184,7 +184,7 @@ test('plans over the limit are counted, and the newest are the ones drawn', asyn
 
   await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(namesDrawn(drawn)).toEqual(['p9', 'p8', 'p7', 'p6', 'p5', 'p4', 'p3', 'p2'])
@@ -193,13 +193,12 @@ test('plans over the limit are counted, and the newest are the ones drawn', asyn
 })
 
 test('the newest plan that is not merged comes first, then the rest newest first', async ($, on) => {
-  const merged = (plan: ReturnType<typeof planNamed>) => ({ ...plan, stacks: plan.stacks.map(stack => ({ ...stack, branches: stack.branches.map(branch => ({ ...branch, merged: 'abc' })) })) })
-  const plans = [planNamed('p0'), planNamed('p1'), merged(planNamed('p2'))]
+  const plans = [planNamed('p0'), planNamed('p1'), allMerged(planNamed('p2'))]
   const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
 
   await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
 
   expect(namesDrawn(await texts(ui))).toEqual(['p1', 'p2', 'p0'])
   await ui.unmount()
@@ -211,7 +210,7 @@ test('the plans of other sessions are drawn after this session\'s, under their o
 
   await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
 
-  const ui = await openAt($, 48)
+  const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
   expect(namesDrawn(drawn)).toEqual(['p1', 'p0', 'theirs'])
@@ -235,7 +234,7 @@ async function startFolded($: Parameters<typeof start>[0], on: Parameters<typeof
 test('rows of a finished branch that is folded are not charged to the rows the tab draws', async ($, on) => {
   await startFolded($, on)
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
   const drawn = await texts(ui)
 
   expect(drawn.filter(one => /^T\d+ A task/.test(one))).toHaveLength(80)
@@ -246,7 +245,7 @@ test('rows of a finished branch that is folded are not charged to the rows the t
 test('rows of a finished branch that is unfolded are charged like any other', async ($, on) => {
   await startFolded($, on)
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
 
   await ui.press({ key: FOLD_KEY })
 
@@ -263,7 +262,7 @@ test('one wave left out is counted in the singular', async ($, on) => {
 
   await start($, on, { ...registeredPlan(), stacks: [] }, {}, { bottom: text, draft: text })
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
 
   expect(await texts(ui)).toContain('1 more wave not shown')
   await ui.unmount()
@@ -275,7 +274,7 @@ test('a plan of 400 tasks in a chain draws a limited number of rows and waves, c
 
   await start($, on, registeredPlan(), {}, { bottom: text, draft: text })
 
-  const ui = await openAt($, 130)
+  const ui = await openTab($, 'tasks', 130)
   const drawn = await texts(ui)
 
   expect(drawn.join('').length).toBeLessThan(40_000)
@@ -292,7 +291,7 @@ for (const columns of [24, 48, 130]) {
 
     await start($, on, registeredPlan(), { gates: [gate(FOLDER, BOTTOM, 'fixing', { rows: [gateRow('F1', 'a.ts', 'open')] })] }, { bottom: text, draft: text })
 
-    const ui = await openAt($, columns)
+    const ui = await openTab($, 'tasks', columns)
     const drawn = await texts(ui)
 
     expect(drawn.filter(one => cellsOf(one) > columns)).toEqual([])
@@ -331,8 +330,8 @@ test('two stacks of a plan with the same name leave every element key of the tab
 
   await start($, on, twins)
 
-  const ui = await openAt($, 48)
-  const keys = (await ui.findAll({})).flatMap(element => (element.key === undefined ? [] : [element.key]))
+  const ui = await openTab($, 'tasks', 48)
+  const keys = await keysOf(ui)
 
   expect(keys.length).toBeGreaterThan(0)
   expect(new Set(keys).size).toBe(keys.length)

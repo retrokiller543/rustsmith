@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fakeHost, NO_FORGE } from './fixtures'
+import { fakeHost, NO_FORGE, RECORDS } from './fixtures'
 import { seededGate, WAITING } from './gate-kit'
 import { mountReader, openInbox } from './inbox-kit'
-import { manualReview, RECORDS, reviewHost } from './remembered-kit'
+import { manualReview, reviewHost } from './remembered-kit'
 import { startSession } from './session-kit'
 import { TREE, type TestEngine, type TestOn } from './fixtures'
 
@@ -37,12 +37,14 @@ test('the open card of a review line with a fix shows the fix as a diff and read
   const ui = await cardWith($, on, { finding: { fix: HUNK }, files: {} })
 
   expect(await codes(ui)).toEqual([{ source: HUNK, path: 'src/tz.rs', format: 'diff' }])
+  await ui.unmount()
 })
 
 test('the open card of a review line without a fix shows the lines around its place, numbered from the first', async ($, on) => {
   const ui = await cardWith($, on)
 
   expect(await codes(ui)).toEqual([{ source: SOURCE.split('\n').slice(1, 8).join('\n'), path: 'src/tz.rs', startLine: 2 }])
+  await ui.unmount()
 })
 
 test('the open card says why there is no code when the file leads out of the worktree', async ($, on) => {
@@ -51,12 +53,14 @@ test('the open card says why there is no code when the file leads out of the wor
 
   expect(await codes(ui)).toEqual([])
   expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('No code shown: src/key is a link that leads out of the worktree')
+  await ui.unmount()
 })
 
 test('the code of a finding of a stale review says that the lines may have moved', async ($, on) => {
   const ui = await cardWith($, on, { heads: { [TREE]: 'moved-on' } })
 
   expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain(`src/tz.rs:5 (the review is stale: the lines may have moved)`)
+  await ui.unmount()
 })
 
 test('the code of a finding of a review that is not stale carries no such note', async ($, on) => {
@@ -64,6 +68,7 @@ test('the code of a finding of a review that is not stale carries no such note',
 
   expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('src/tz.rs:5')
   expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).not.toContain('may have moved')
+  await ui.unmount()
 })
 
 test('the open card of a gate row shows the fix the review gave for the same rule and file', async ($, on) => {
@@ -74,7 +79,10 @@ test('the open card of a gate row shows the fix the review gave for the same rul
   fakeHost(on, { commands: NO_FORGE, files: { ...files, [`${RECORDS}/review.json`]: JSON.stringify(review), [`${TREE}/src/tz.rs`]: SOURCE }, store })
   await startSession($)
 
-  expect(await codes(await openInbox($))).toEqual([{ source: HUNK, path: 'src/tz.rs', format: 'diff' }])
+  const ui = await openInbox($)
+
+  expect(await codes(ui)).toEqual([{ source: HUNK, path: 'src/tz.rs', format: 'diff' }])
+  await ui.unmount()
 })
 
 test('lines too long to show are left out with the reason, and the pane is still drawn', async ($, on) => {
@@ -85,6 +93,7 @@ test('lines too long to show are left out with the reason, and the pane is still
   expect(await codes(ui)).toEqual([])
   expect(drawn).toContain('No code shown: the lines around line 5 of src/tz.rs are too long to show')
   expect(drawn).toContain('decide it')
+  await ui.unmount()
 })
 
 test('a fix at the limit and a path at the limit are drawn whole in a pane that is still drawn', async ($, on) => {
@@ -93,13 +102,26 @@ test('a fix at the limit and a path at the limit are drawn whole in a pane that 
   const ui = await cardWith($, on, { finding: { fix, file }, files: {} })
 
   expect(await codes(ui)).toEqual([{ source: fix, path: file, format: 'diff' }])
+  await ui.unmount()
 })
 
-test('a path over the limit is not drawn as code, and the card says the finding instead', async ($, on) => {
+test('the fix of a finding whose path is over the limit is drawn as a diff named fix, not by the path', async ($, on) => {
   const file = `${'d/'.repeat(300)}f.rs`
   const ui = await cardWith($, on, { finding: { fix: HUNK, file }, files: {} })
 
   expect(await codes(ui)).toEqual([{ source: HUNK, path: 'fix', format: 'diff' }])
+  await ui.unmount()
+})
+
+test('a path over the limit and no fix draw no code, and the card is captioned the finding with the reason', async ($, on) => {
+  const file = `${'d/'.repeat(300)}f.rs`
+  const ui = await cardWith($, on, { finding: { file }, files: {} })
+  const drawn = JSON.stringify(await ui.findAll({ type: 'Text' }))
+
+  expect(await codes(ui)).toEqual([])
+  expect(drawn).toContain('the finding')
+  expect(drawn).toContain('No code shown: the path of the finding is over 500 characters')
+  await ui.unmount()
 })
 
 test('the Reader shows the code of the open finding rendered and as Source', async ($, on) => {
@@ -125,4 +147,5 @@ test('the open card of a review line whose fix is over the limits shows the line
 
   expect(await codes(ui)).toEqual([{ source: SOURCE.split('\n').slice(1, 8).join('\n'), path: 'src/tz.rs', startLine: 2 }])
   expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('The fix of the review was too long to show.')
+  await ui.unmount()
 })

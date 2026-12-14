@@ -1,12 +1,12 @@
 import type { InboxKind } from '../inbox/collect'
 import { sectioned } from '../inbox/sections'
 import { fitted } from './cells'
-import { type InboxActions, type InboxView, hintLine, sendBar } from './inbox'
+import { type InboxActions, type InboxView, hintLine, leaveHint, sendBar, wideHint } from './inbox'
 import { TONE, type HeadLook, type Opened, type Shown, bodyBlock, itemAnswer, itemHead, partOf, titleOf } from './inbox-card'
 import { codeId } from './finding-code'
 import type { Goal, Reading } from './reading'
 import type { Elements } from './shared'
-import { type SourceActions, viewHint, viewSwitch } from './source'
+import { type SourceActions, viewHint, viewRow } from './source'
 
 /** The columns from which the list stands beside the open item; under them a line says which item it is. */
 const LIST_FROM = 100
@@ -142,10 +142,7 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
   return (
     <Box key="item" flexDirection="column" width={look.columns} flexShrink={0}>
       {itemHead(elements, opened, head, actions)}
-      <Box flexWrap="wrap" columnGap={2} marginTop={1}>
-        {viewSwitch(elements, opened, isSource, actions)}
-        {stored !== null && <Text dimColor={stored.isApproved} color={stored.isApproved ? undefined : 'error'}>{stored.line}</Text>}
-      </Box>
+      {viewRow(elements, opened, { isSource, stored }, actions)}
       {outlineOf(elements, opened, reading, actions)}
       {part !== null && bodyBlock(elements, opened, part, text, look.isExact)}
       {isSource && hasNoText && <Text dimColor>There is no text besides the title.</Text>}
@@ -160,7 +157,7 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
  * list keeps its place. What sends the answers and the hints stay below, as on the tab.
  */
 export function drawReader(elements: Elements, { shown, opened, unfolded, texts, columns, hasKeyboard, reading, scroll }: ReaderView, actions: ReaderActions) {
-  const { Box, Text } = elements
+  const { Box } = elements
   const hasList = columns >= LIST_FROM
   const at = shown.indexOf(opened)
   const look = { unfolded, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }
@@ -182,7 +179,8 @@ export function drawReader(elements: Elements, { shown, opened, unfolded, texts,
           actions,
           <>
             {viewHint(elements, opened, reading.isSource, actions)}
-            <Text dimColor>esc: leave</Text>
+            {wideHint(elements, actions)}
+            {leaveHint(elements)}
           </>,
         )}
     </Box>

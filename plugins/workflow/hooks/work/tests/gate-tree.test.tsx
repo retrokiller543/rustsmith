@@ -4,10 +4,9 @@ import { expect, test } from 'claude-code/testing'
 import { gateFreshness, parseGate, readRecords } from '../records'
 import { gate as callGate, review } from './gate-flow-kit'
 import { gateFile, reviewFile } from './open-pr-kit'
-import { BRANCH, EXCLUDE, fakeHost, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, EXCLUDE, fakeHost, RECORDS, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 import { sha256, startSession } from './session-kit'
 
-const RECORDS = `${TREE}/.tasks/feat+42-tz`
 const REVIEW = `${RECORDS}/review.json`
 const GATE = `${RECORDS}/gate.json`
 const INDEX = '/work/app/.git/worktrees/feat+42-tz/workflow-gate.index'

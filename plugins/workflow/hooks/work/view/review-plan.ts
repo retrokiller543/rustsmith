@@ -1,8 +1,8 @@
 import type { GateRow, ResultStatus, ReviewResult } from '../records'
 import type { Checkout } from '../state'
-import { fitted, cellsOf } from './cells'
+import { cellsOf, fit } from './cells'
 import { partsOf, shownLine } from './plan-text'
-import { briefOf, uniqueKeys } from './shared'
+import { briefOf, collapsed, uniqueKeys } from './shared'
 
 /** What a finding is drawn from: a line of the review that did not pass, or a tool that failed to run. */
 export type Subject = { kind: 'result'; result: ReviewResult } | { kind: 'tool'; name: string }
@@ -58,6 +58,7 @@ export function idOf(subject: Subject): string {
 /** The subjects of a checkout's findings in the order they are drawn: failures, manual lines, lines not checked, tools that failed to run. */
 function subjectsOf({ records: { review } }: Checkout): Subject[] {
   const results = SHOWN.flatMap(status => review?.results.filter(result => result.status === status) ?? [])
+
   return [...results.map((result): Subject => ({ kind: 'result', result })), ...(review?.failedTools ?? []).map((name): Subject => ({ kind: 'tool', name }))]
 }
 
@@ -107,12 +108,11 @@ export function openKey(plan: ReviewPlan, unfolded: readonly string[]): string |
 
 /** The line of an open finding as it is drawn: on at most `LINE_ROWS` rows of `columns` cells. */
 export function openLineOf(subject: Subject, columns: number): string {
-  return fitted(shownLine(lineOf(subject)), columns * LINE_ROWS)
+  return fit(lineOf(subject), columns * LINE_ROWS)
 }
 
 /** The part of a finding's text that is drawn, `at` clamped into the parts there are; null when the text says no more than its line does and that line is drawn uncut at `columns`, the columns inside the card. */
 export function bodyOf(result: ReviewResult, part: number, columns: number): Body | null {
-  const collapsed = (text: string) => text.replace(/\s+/g, ' ').trim()
   const isCut = cellsOf(shownLine(briefOf(result))) > columns * LINE_ROWS
 
   if (result.text === '' || (collapsed(result.text) === briefOf(result) && !isCut)) return null

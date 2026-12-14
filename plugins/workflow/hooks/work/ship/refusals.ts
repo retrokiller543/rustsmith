@@ -1,4 +1,5 @@
 import type { BranchPullRequest } from '../cli'
+import { isOpenState } from '../items/stages'
 import type { PullRequest } from '../state'
 import { folded } from '../one-line'
 import { originName } from '../origin'
@@ -38,7 +39,7 @@ export function isProtected(branch: string, defaultBranch: string | null): boole
 
 export function openPullFor(pulls: readonly BranchPullRequest[], branch: string): PullRequest | null {
   const open = pulls
-    .filter(({ branch: pullBranch, pullRequest }) => pullBranch === branch && (pullRequest.state === 'open' || pullRequest.state === 'draft'))
+    .filter(({ branch: pullBranch, pullRequest }) => pullBranch === branch && isOpenState(pullRequest.state))
     .map(({ pullRequest }) => pullRequest)
 
   return open.reduce<PullRequest | null>((best, pull) => (best === null || pull.number > best.number ? pull : best), null)

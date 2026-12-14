@@ -1,8 +1,7 @@
 import type { Option, Question } from '../../../types'
 import { readEntries } from '../inbox/store'
 import { ask, askedTab, type Asked, openInbox, pick } from './inbox-kit'
-import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
-import { RECORDS } from './remembered-kit'
+import { COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type TestEngine, type TestOn, RECORDS } from './fixtures'
 import { startSession } from './session-kit'
 
 export const QUESTIONS = `${RECORDS}/questions.md`

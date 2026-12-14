@@ -43,7 +43,7 @@ test('a current passing gate without a pull request offers nothing', async ($, o
   const shown = await inboxOf($)
 
   expect(shown.titles).toEqual([])
-  expect(shown.buttons).not.toContain('Commit, push and open the PR')
+  expect(shown.buttons).toEqual([])
 })
 
 test('a committed reviewed tree offers nothing either', async ($, on) => {

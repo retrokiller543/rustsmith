@@ -1,12 +1,12 @@
 import { expect, test as run } from 'claude-code/testing'
 
-import type { ActItem } from '../items/model'
+import type { ActItem, PlanItem, WorkItem } from '../items/model'
 import type { BoardItem, Checkout, Run } from '../state'
 import { board } from '../state'
 import { planTasks } from '../view/tasks-plan'
 import { planWork, someRuns } from '../view/work-plan'
 import type { PullView } from '../watch/model'
-import { planItem } from './items-kit'
+import { bareBranch, bareBranches, MERGED, planItem, planOf } from './items-kit'
 
 const NONE = new Set<string>()
 
@@ -31,11 +31,21 @@ function checkoutOf(branch: string, repo = '/w/app', isCurrent = false): Checkou
   return { path: `${repo}-${branch}`, repo, branch, head: 'abc', isCurrent, changed: 0, unpushed: 0, plan: null, records: { review: null, gate: null, decisions: [] } }
 }
 
+/** An item as the board holds it, this session's unless told otherwise, with nothing read of its tasks. */
+function entryOf(item: WorkItem, isMine = true): BoardItem {
+  return { item, progress: null, refusals: [], isMine }
+}
+
 /** An act of this session on this branch, merged or not. */
 function actOf(goal: string, isMerged: boolean): BoardItem {
-  const item: ActItem = { kind: 'act', session: 's1', goal, issues: [], base: 'main', branch: { name: `fix/${goal}`, tasks: [], worktree: null, pull: null, ...(isMerged ? { merged: 'abc' } : {}) }, handedOffAt: null }
+  const item: ActItem = { kind: 'act', session: 's1', goal, issues: [], base: 'main', branch: bareBranch(`fix/${goal}`, isMerged ? { merged: MERGED } : {}), handedOffAt: null }
 
-  return { item, progress: null, refusals: [], isMine: true }
+  return entryOf(item)
+}
+
+/** A plan of this session whose one branch is merged. */
+function mergedPlanOf(at: number): PlanItem {
+  return planOf(`done-${at}`, [bareBranch(`feat/done-${at}`, { merged: MERGED })])
 }
 
 /** A pull request the watch follows, which is red when it has a problem. */
@@ -102,10 +112,9 @@ test('an item that is not merged is not left out for items that are', () => {
 })
 
 test('the branches of a long stack that are not merged are drawn before the ones that are', () => {
-  const names = Array.from({ length: 70 }, (_, at) => `feat/${at}`)
-  const stack = { name: 'Stack 1', base: 'main', branches: names.map((name, at) => ({ name, tasks: [], worktree: null, pull: null, ...(at < 65 ? { merged: 'abc' } : {}) })) }
+  const branches = bareBranches(70, 'feat').map((branch, at) => (at < 65 ? { ...branch, merged: MERGED } : branch))
 
-  board.items = [{ item: planItem({ slug: 'long', stacks: [stack] }), progress: null, refusals: [], isMine: true }]
+  board.items = [entryOf(planOf('long', branches))]
 
   const [card] = planWork(NONE).own
   const drawn = card?.sections.flatMap(section => section.groups.flatMap(group => (group.kind === 'one' ? [group.branch] : group.branches))).map(branch => branch.name)
@@ -116,10 +125,7 @@ test('the branches of a long stack that are not merged are drawn before the ones
 })
 
 test('a plan that is not merged is not left out of the Tasks tab for plans that are', () => {
-  const merged = (at: number) => planItem({ slug: `done-${at}`, stacks: [{ name: 'Stack 1', base: 'main', branches: [{ name: `feat/done-${at}`, tasks: [], worktree: null, pull: null, merged: 'abc' }] }] })
-  const entry = (item: ReturnType<typeof planItem>): BoardItem => ({ item, progress: null, refusals: [], isMine: true })
-
-  board.items = [entry(planItem({ slug: 'older' })), entry(planItem({ slug: 'old' })), ...Array.from({ length: 8 }, (_, at) => entry(merged(at)))]
+  board.items = [entryOf(planItem({ slug: 'older' })), entryOf(planItem({ slug: 'old' })), ...Array.from({ length: 8 }, (_, at) => entryOf(mergedPlanOf(at)))]
 
   const { own, leftOut } = planTasks(NONE)
 
@@ -129,10 +135,7 @@ test('a plan that is not merged is not left out of the Tasks tab for plans that 
 })
 
 test('a plan of another session that is not merged is not left out of the Tasks tab for plans of this session that are', () => {
-  const merged = (at: number) => planItem({ slug: `done-${at}`, stacks: [{ name: 'Stack 1', base: 'main', branches: [{ name: `feat/done-${at}`, tasks: [], worktree: null, pull: null, merged: 'abc' }] }] })
-  const entry = (item: ReturnType<typeof planItem>, isMine: boolean): BoardItem => ({ item, progress: null, refusals: [], isMine })
-
-  board.items = [...Array.from({ length: 8 }, (_, at) => entry(merged(at), true)), entry(planItem({ slug: 'live', session: 's2' }), false)]
+  board.items = [...Array.from({ length: 8 }, (_, at) => entryOf(mergedPlanOf(at))), entryOf(planItem({ slug: 'live', session: 's2' }), false)]
 
   const { own, others, leftOut } = planTasks(NONE)
 

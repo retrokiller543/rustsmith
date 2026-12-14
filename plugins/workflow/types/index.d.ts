@@ -42,8 +42,8 @@ export type SeenNotices = { version: 1; keys: string[] }
 /** The setup flow: closed, opened by `/work setup`, opened by the skill and waiting for the wake-up after its turn, or opened by the skill and woken. */
 export type SetupFlow = 'closed' | 'command' | 'skill' | 'woken'
 
-/** Where the person reads Needs you: in the docked pane, or in the Reader, a full seat. */
-export type Seat = 'dock' | 'reader'
+/** Where the person is: in the docked panes, or in a full seat, the Reader or the Workbench. */
+export type Seat = 'dock' | 'reader' | 'workbench'
 
 /** A pane of the sidebar, docked as a tab: what a full seat is opened from and goes back to. */
 export type DockedPane = 'workflow-inbox' | 'workflow-work' | 'workflow-review' | 'workflow-tasks'

@@ -4,27 +4,25 @@ import type { ActItem, WorkItem } from '../items/model'
 import { cellsOf } from '../view/cells'
 import { NO_FORGE, REQUEST, type Host, type TestEngine, type TestOn } from './fixtures'
 import { ask } from './inbox-kit'
-import { BOTTOM, FOLDER, keptItems, planItem, UPPER } from './items-kit'
-import { gate, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
-import { mountBand, openSidebar, spawnImplementer } from './session-kit'
-import { READ_THREADS, watching } from './work-tab-kit'
+import { bareBranch, BOTTOM, FOLDER, planOf, SLUG, UPPER } from './items-kit'
+import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
+import { bandRow, mountBand, openSidebar, spawnImplementer } from './session-kit'
+import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
 
-const FORGE = { 'git remote get-url origin': { stdout: 'git@github.com:acme/app.git\n' }, 'gh auth status': {} }
-const PULL = { number: 12, state: 'OPEN', isDraft: false, url: 'https://github.com/acme/app/pull/12', branch: BOTTOM, commit: 'abc', comments: 0, checks: ['FAILURE'] }
-const GREEN = { ...PULL, checks: ['SUCCESS'] }
-const HANDED: ActItem = { kind: 'act', session: 's1', goal: 'fix the typo', issues: [], base: 'main', branch: { name: BOTTOM, tasks: [], worktree: FOLDER, pull: null }, handedOffAt: '2026-12-12T10:00:00Z' }
+const PULL = pull({ checks: ['FAILURE'] })
+const GREEN = pull()
+const HANDED: ActItem = { ...BUILT_ACT, goal: 'fix the typo', handedOffAt: '2026-12-12T10:00:00Z' }
+const PENDING = JSON.stringify({ number: 12, branch: BOTTOM, handledThrough: 0, pending: [{ number: 12, kind: 'reply', summary: 'yes' }] })
 
 /** What a test changes: the work the registry holds, the pull requests the forge lists, the commands the host answers, the width of the band and the host itself. */
 type Setup = { items?: WorkItem[]; pulls?: object[]; commands?: Host['commands']; columns?: number; files?: Record<string, string>; ticked?: string[] }
 
 /** A session that registered `items`, whose plan's first branch has these pull requests on the forge, and the band drawn in `columns`. */
 async function banded($: TestEngine, on: TestOn, { items = [registeredPlan(UPPER_FOLDER)], pulls = [], commands = {}, columns = 120, files = {}, ticked = ['T1', 'T3'] }: Setup = {}) {
-  const forge = { ...FORGE, 'gh pr list': { stdout: JSON.stringify(pulls) }, ...commands }
-
-  await start($, on, registeredPlan(UPPER_FOLDER), { gates: [gate(FOLDER, BOTTOM, 'pass')], store: keptItems(items, REGISTERED), commands: forge, files }, { bottom: tick(REGISTERED, ...ticked) })
+  await startWork($, on, items, pulls, { commands: { ...forgeOf(pulls), ...commands }, files }, { bottom: tick(REGISTERED, ...ticked) })
   await (await openSidebar($)).unmount()
 
-  return Object.assign((width = columns) => rowOf($, width), { dot: (width = columns) => dotOf($, width) })
+  return Object.assign((width = columns) => bandRow($, width), { dot: (width = columns) => dotOf($, width) })
 }
 
 /** The colour of the dot of the band drawn in `columns`; the band is mounted again for each look. */
@@ -35,16 +33,6 @@ async function dotOf($: TestEngine, columns: number): Promise<unknown> {
   await band.unmount()
 
   return dot
-}
-
-/** What the band drew in `columns` as one row; the band is mounted again for each look, as the engine draws it on every prompt. */
-async function rowOf($: TestEngine, columns: number): Promise<string> {
-  const band = await mountBand($, columns)
-  const row = (await band.findAll({ type: 'Text' })).map(text => text.text ?? '').join('')
-
-  await band.unmount()
-
-  return row
 }
 
 test('the band is one row for the newest unmerged item: its name, its stage and its tasks', async ($, on) => {
@@ -87,7 +75,7 @@ test('a character the engine refuses in a name does not take the band down', asy
 })
 
 test('a forge with no login for its host leaves the stage unclaimed', async ($, on) => {
-  const look = await banded($, on, { items: [HANDED], commands: { ...NO_FORGE, 'git remote get-url origin': { stdout: 'git@code.example.org:acme/app.git\n' } } })
+  const look = await banded($, on, { items: [HANDED], commands: UNREADABLE })
 
   expect(await look()).toContain('Ship?')
 })
@@ -101,7 +89,7 @@ test('a repository without an origin has no pull requests, which is a fact and n
 })
 
 test('agents without a worktree are not counted for an item whose branches have no checkout', async ($, on) => {
-  const bare = planItem({ stacks: [{ name: 'Stack 1', base: 'main', branches: [BOTTOM, UPPER].map(name => ({ name, tasks: [], worktree: null, pull: null })) }] })
+  const bare = planOf(SLUG, [BOTTOM, UPPER].map(name => bareBranch(name)))
   const look = await banded($, on, { items: [bare] })
 
   await spawnImplementer($, 'Build T2 of the plan', 'format offsets', null)
@@ -254,8 +242,6 @@ test('the dot stays warning when the part that waits on you was dropped for lack
   expect(await look(24)).not.toContain('need you')
   expect(await look.dot(24)).toBe('warning')
 })
-
-const PENDING = JSON.stringify({ number: 12, branch: BOTTOM, handledThrough: 0, pending: [{ number: 12, kind: 'reply', summary: 'yes' }] })
 
 test('the watch awaiting count is left out while Needs you has its count', async ($, on) => {
   const look = await banded($, on, { files: { [REQUEST]: PENDING } })

@@ -3,12 +3,12 @@ import type { RenderElement } from 'claude-code'
 import { isOpenGate, locationOf } from '../gate/model'
 import { MAX_PATH_CHARACTERS } from '../findings/excerpt'
 import type { LeadMessage } from '../lead-message'
-import type { GateRow, GateState, ResultStatus, ReviewRecord } from '../records'
+import type { GateState, ResultStatus, ReviewRecord } from '../records'
+import { countOf } from '../records'
 import { type CardTone, card, chip, placeLink, sectionRule, splitBar } from './card'
-import { fitted } from './cells'
+import { fit } from './cells'
 import { codeId } from './finding-code'
 import { innerColumns } from './inbox-card'
-import { shownLine } from './plan-text'
 import { type Block, type Finding, type ReviewPlan, type Row, type Subject, LIMITS, LINE_ROWS, bodyOf, bodyOfRow, idOf, lineOf, nameOf, openLineOf } from './review-plan'
 import { type Elements, ageOf, baseName, plural, reviewSummary } from './shared'
 
@@ -46,11 +46,6 @@ const VERDICTS = { clear: { word: 'CLEAR', tone: 'success' }, failing: { word: '
 const GATE_TONES: Record<GateState, CardTone> = { ledger: 'warning', fixing: 'warning', verifying: 'warning', pass: 'success', blocked: 'error' }
 const SEPARATOR = ' · '
 const EMPTY = 'No worktree has a review yet. Run workflow:review or workflow:review-gate.'
-
-/** A text as one drawn line of at most `columns` cells. */
-function fit(text: string, columns: number): string {
-  return fitted(shownLine(text), columns)
-}
 
 /** How long ago a time was, in words; empty when it cannot be read. */
 function ago(iso: string): string {
@@ -176,8 +171,8 @@ function foldedRow(elements: Elements, gate: Row, view: ReviewView, actions: Rev
       <Button key={key} plain label={fit(`${row.id} ${row.finding || row.reason}`, columns)} onPress={() => actions.open(key)}>
         <Box flexDirection="column">
           {gateHead(elements, gate, tone, columns)}
-          {row.finding !== '' && <Text>{fitted(shownLine(row.finding), columns * LINE_ROWS)}</Text>}
-          {row.reason !== '' && <Text dimColor>{fitted(shownLine(row.reason), columns * LINE_ROWS)}</Text>}
+          {row.finding !== '' && <Text>{fit(row.finding, columns * LINE_ROWS)}</Text>}
+          {row.reason !== '' && <Text dimColor>{fit(row.reason, columns * LINE_ROWS)}</Text>}
         </Box>
       </Button>
       {answering(elements, key, view, actions)}
@@ -211,7 +206,7 @@ function openRow(elements: Elements, gate: Row, view: ReviewView, actions: Revie
 
 /** What a review that has no line passed, failed, left to a person or left unchecked says of itself: the lines that did not apply, the tools that failed to run, or that no rule applied. */
 function nothingOpen({ results, failedTools }: Pick<ReviewRecord, 'results' | 'failedTools'>): string {
-  const notApplicable = results.filter(result => result.status === 'not-applicable').length
+  const notApplicable = countOf(results, 'not-applicable')
   const said = [notApplicable > 0 ? `${notApplicable} not applicable` : '', failedTools.length > 0 ? `${plural(failedTools.length, 'tool')} failed to run` : '']
 
   return said.filter(part => part !== '').join(SEPARATOR) || 'no rule applied'
@@ -221,8 +216,8 @@ function nothingOpen({ results, failedTools }: Pick<ReviewRecord, 'results' | 'f
 function verdictCard(elements: Elements, { checkout }: Block, columns: number, actions: ReviewActions) {
   const { Box, Text, Button } = elements
   const { review, gate } = checkout.records
-  const count = (status: ResultStatus) => review?.results.filter(result => result.status === status).length ?? 0
-  const [pass = 0, fail = 0, manual = 0, unchecked = 0] = (['pass', 'fail', 'manual', 'not-checked'] as const).map(count)
+  const results = review?.results ?? []
+  const [pass = 0, fail = 0, manual = 0, unchecked = 0] = (['pass', 'fail', 'manual', 'not-checked'] as const).map(status => countOf(results, status))
   const counts = [`${pass} pass`, `${fail} fail`, `${manual} manual`, `${unchecked} not checked`].filter((_, index) => [pass, fail, manual, unchecked][index] !== 0)
   const total = pass + fail + manual + unchecked
   const inner = innerColumns(columns)
@@ -260,7 +255,7 @@ function reviewBlock(elements: Elements, block: Block, view: ReviewView, actions
   const { Box, Text } = elements
   const { checkout, findings, rows, leftOut } = block
   const { review, gate } = checkout.records
-  const passed = review?.results.filter(result => result.status === 'pass').length ?? 0
+  const passed = countOf(review?.results ?? [], 'pass')
   const isStale = review?.freshness === 'stale' || gate?.freshness === 'stale'
 
   return (

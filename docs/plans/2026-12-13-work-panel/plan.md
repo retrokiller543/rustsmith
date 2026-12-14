@@ -302,13 +302,13 @@ pins the old look changes with the look; what it checks about behaviour stays.
   comes before counts (failed CI, conflict, a forge that cannot be read, watch problems), and a stack
   that was handed over says it is ready for you. Parts drop from the end until the row fits; what
   needs the person and what is red go last. Without an item it keeps today's facts.
-- [ ] **T11 — The Workbench** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T5, T7, T8, T9, T10;
+- [x] **T11 — The Workbench** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T5, T7, T8, T9, T10;
   files: `view/workbench.tsx`, `seats.ts`, `register.tsx`, `tests/workbench.test.tsx`; done when: the
   checks pass and the mounted pane matches `After-Workbench.dc.html` without "Next up".
   Three columns made of the tabs' own functions at their column's width, nothing drawn twice in code;
   from 100 to 129 columns two, and under 100 it says it needs more room and offers the dock. `w` and
   `/work wide` open it, `f` goes to the Reader, Escape back. `Seat` gets `'workbench'`.
-- [ ] **T12 — README says how the panel works now** — tier: junior; depends on: T11;
+- [x] **T12 — README says how the panel works now** — tier: junior; depends on: T11;
   files: `README.md`; copy: the section "The `/work` sidebar"; done when: that section names the
   seats (`f`, `w`, `/work inbox full`, `/work wide`), the keys `j k 1-9 n a c v 0`, that prismantis is
   used when installed and not needed, the marks `○ ● ◑ ◎ ↻ ✓` with their meaning, and the three buttons
@@ -432,3 +432,15 @@ pins the old look changes with the look; what it checks about behaviour stays.
 - T8 and T10, after the review: a stage also counts as not read when the pull request of one of its
   branches cannot be looked up, because the worktree is gone or the forge was not read. This holds at
   build too for work without tasks.
+- T11, branch `feat/workflow/60-workbench`, after the review: Escape in the Reader goes back to the docked tab
+  also when it was opened from the Workbench, not to the Workbench as the task says. The engine gives a full
+  seat only to what the person asks for with a command, a prompt or a press, so a Workbench opened after an
+  Escape would land in the dock. The Reader has `w` for it instead. The tab to go back to is kept when one
+  full seat opens from the other, and a full seat that opens closes the other one.
+- T11: in two columns Work, Tasks and Review stand in the left one and Needs you in the right one. "N need
+  you ›" is left out of the Workbench, and "Answer in Needs you ›" of a review line moves the focus and the
+  ring to the card beside it, and opens no tab. An empty or unreadable column says so under its own heading.
+- T11: of the docked tabs only Needs you has the `w` hint, also when it is empty, as the others have no hint line. The column
+  of Needs you has the choice of Rendered or Source, and the choice is the one the Reader keeps.
+- T11: the keys of branches on the Work and Tasks tabs join plan and branch with `:`, which a branch name
+  cannot hold, so no two are equal. The data of the pane is in `workbench/pane.ts`.

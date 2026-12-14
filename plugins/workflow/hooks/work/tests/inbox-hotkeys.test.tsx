@@ -4,11 +4,11 @@ import { collectInbox, type InboxItem } from '../inbox/collect'
 import { actionsOn } from '../inbox/pane'
 import { shownItems, slug } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
-import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn } from './fixtures'
+import { NO_FORGE, ROOT, TREE, type TestEngine, type TestOn, RECORDS } from './fixtures'
 import { focusSession, open as question, READY, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, hotkeys, listed, markdown, mountInbox, moveRing, openCard, pick, requestHost, shownPart, shownText, THREE_PARTS } from './inbox-kit'
-import { manualReview, RECORDS } from './remembered-kit'
+import { manualReview } from './remembered-kit'
 
 /** The element id of the card of question `at`. */
 function idOf(at: number): string {
@@ -19,7 +19,7 @@ test('the hint line names the keys that work, and only while the pane has the ke
   const { ui } = await askedFlags($, on, 3, { isFocused: true })
   const hints = (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('hint-')).map(button => `${button.props.hotkey} ${button.props.label}`)
 
-  expect(hints).toEqual(['j next', 'k previous', 'n note', 'f read'])
+  expect(hints).toEqual(['j next', 'k previous', 'n note', 'f read', 'w workbench'])
   expect(await shownText(ui)).toContain('1-2: choose\n0: send')
   await ui.unmount()
 
@@ -34,9 +34,9 @@ test('the hint line leaves out the keys of an answer while a notice is open', as
   const { ui } = await askedTab($, on, [['Which port?']], { host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]), isFocused: true })
   const hints = async () => ({ keys: (await hotkeys(ui)).filter(hotkey => /^[a-z]/.test(hotkey)), sends: (await shownText(ui)).includes('0: send') })
 
-  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'n: note', 'f: read'], sends: true })
+  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'n: note', 'f: read', 'w: workbench'], sends: true })
   await ui.press({ key: 'hint-next' })
-  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'f: read'], sends: false })
+  expect(await hints()).toEqual({ keys: ['j: next', 'k: previous', 'f: read', 'w: workbench'], sends: false })
   await ui.unmount()
 })
 

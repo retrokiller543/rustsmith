@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BRANCH, type TestEngine, type TestOn } from './fixtures'
+import { BRANCH, type TestEngine, type TestOn, RECORDS } from './fixtures'
 import { keptGate } from './gate-kit'
 import { sha256, startSession } from './session-kit'
-import { FAILING, GATE, host, gate, RECORDS, review, REVIEW, stored } from './gate-flow-kit'
+import { FAILING, GATE, host, gate, review, REVIEW, stored } from './gate-flow-kit'
 
 const LEDGER = `${RECORDS}/review-findings.md`
 const NOT_WRITTEN = `gate.json in ${RECORDS} was not written by the gate tool; call gate with action open to start the gate again.`

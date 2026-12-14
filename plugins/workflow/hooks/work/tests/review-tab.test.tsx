@@ -7,8 +7,8 @@ import { LIMITS, planReview } from '../view/review-plan'
 import { drawingPane } from './drawing-kit'
 import { row } from './gate-kit'
 import { type TestEngine, type TestOn } from './fixtures'
-import { checkoutOf, gated, noted, result, reviewed, viewOf } from './review-kit'
-import { labels, texts } from './session-kit'
+import { bordersOf, checkoutOf, chips, gated, noted, result, reviewed, viewOf } from './review-kit'
+import { labels, type Mounted, texts } from './session-kit'
 import { onPressOf } from './view-card-kit'
 
 const WIDTHS = [48, 24]
@@ -26,12 +26,11 @@ function at(id: string, file = 'io.rs', line = 41): string {
 /** What a test says of the drawing: its width, the view's other parts, and the texts of the open finding as Markdown by id. */
 type Drawing = { columns?: number; view?: Partial<ReviewView>; markdown?: Record<string, string> }
 
-/** A pane that draws the tab of the checkouts it is given, as many times as a test wants. */
+/** A pane that draws the tab of the checkouts it is given, as many times as a test wants. Its `draw` draws the tab of these checkouts and answers the mounted tab, what its controls were pressed for, and a press of the control with a key, which fails when none is drawn. */
 function scene($: TestEngine, on: TestOn) {
   const pane = drawingPane($, on)
 
   return {
-    /** Draws the tab of these checkouts; the mounted tab, what its controls were pressed for, and a press of the control with a key, which fails when none is drawn. */
     draw: async (checkouts: Parameters<typeof viewOf>[0], { columns = 48, view = {}, markdown = {} }: Drawing = {}) => {
       const { actions, pressed } = noted()
       let tree: unknown
@@ -47,14 +46,6 @@ function scene($: TestEngine, on: TestOn) {
       return { ui, pressed, press }
     },
   }
-}
-
-/** A mounted tab. */
-type Mounted = Awaited<ReturnType<ReturnType<typeof scene>['draw']>>['ui']
-
-/** The text of each chip drawn on the mounted tab, in order. */
-async function chips(ui: Mounted): Promise<string[]> {
-  return (await ui.findAll({ type: 'Text' })).filter(text => text.props.inverse === true).map(text => text.text.trim())
 }
 
 /** Whether the tab drew a text that starts with this one. */
@@ -159,8 +150,7 @@ test('the open finding shows its summary, its text as Markdown and its place as 
   const folded = result({ id: 'RUST-31', file: 'tasks.rs', line: 88, summary: 'Blocking call inside async fn', text: 'Never block.' })
   const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([opened, folded]) })], { markdown: { [`body-${at('GENERAL-12')}`]: opened.text } })
 
-  expect((await ui.find({ key: `card-${at('GENERAL-12')}` }))?.props.borderStyle).toBe('bold')
-  expect((await ui.find({ key: `card-${at('RUST-31', 'tasks.rs', 88)}` }))?.props.borderStyle).toBe('round')
+  expect(await bordersOf(ui, [at('GENERAL-12'), at('RUST-31', 'tasks.rs', 88)])).toEqual(['bold', 'round'])
   expect((await ui.find({ type: 'Text', text: 'Unwrap on a fallible read' }))?.props.bold).toBe(true)
   expect((await ui.find({ type: 'Link' }))?.props).toMatchObject({ label: 'io.rs:41', href: `file://${WORKTREE}/io.rs` })
   expect((await ui.findAll({ type: 'Markdown' })).map(markdown => markdown.props.text)).toEqual([opened.text])
@@ -301,8 +291,8 @@ test('a review whose results are all not applicable says how many, and one with 
   await failed.ui.unmount()
 })
 
-test('a review with results that none counts and no tool says that no rule applied', async ($, on) => {
-  const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([result({ status: 'not-applicable' })].slice(1), { verdict: 'clear' }) })])
+test('a review with no results and no tool says that no rule applied', async ($, on) => {
+  const { ui } = await scene($, on).draw([checkoutOf({ review: reviewed([], { verdict: 'clear' }) })])
 
   expect(await texts(ui)).toContain('no rule applied')
   await ui.unmount()

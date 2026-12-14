@@ -7,7 +7,7 @@ import type { BoardItem, Checkout, ForgeStatus, PlanTask } from '../state'
 import { board, checkoutAt } from '../state'
 import { overlaps, waitsFor } from '../tasks/waves'
 import { branchesOf } from './checks'
-import type { PlanItem, WorkBranch } from './model'
+import type { PlanItem, WorkBranch, WorkItem } from './model'
 import { branchesIn } from './model'
 import type { BranchFacts, PullFacts, Stage } from './stages'
 import { branchStage, isOpen, isPullRead, planStage } from './stages'
@@ -117,6 +117,21 @@ export function branchFacts(entry: BoardItem, branch: WorkBranch): BranchFacts {
 /** The stage of a whole item as the board knows it: the earliest of its branches. */
 export function itemStage(entry: BoardItem): Stage {
   return planStage(branchesIn(entry.item).map(branch => branchStage(branchFacts(entry, branch))))
+}
+
+/** Whether an item is not merged yet. */
+export function isUnmerged(entry: BoardItem): boolean {
+  return itemStage(entry) !== 'merged'
+}
+
+/** The newest work this session registered that is not merged; null without any. */
+export function newestUnmerged(): BoardItem | null {
+  return board.items.filter(entry => entry.isMine && isUnmerged(entry)).at(-1) ?? null
+}
+
+/** The paths of the checkouts that hold a branch of an item. */
+export function checkoutPathsOf(item: WorkItem): Set<string> {
+  return new Set(branchesIn(item).flatMap(branch => checkoutOfBranch(branch)?.path ?? []))
 }
 
 /** The last read of the forge of each repository the item has a worktree in, or of every repository when it has none; a repository not read yet is waiting. */
