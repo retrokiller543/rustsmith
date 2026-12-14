@@ -1,6 +1,6 @@
 import { STAGES, stageName } from '../items/stages'
 import { innerColumns } from './inbox-card'
-import { type CardTone, card, chip } from './card'
+import { BUTTON_CHROME, type CardTone, card, chip } from './card'
 import { cellsOf, fit, LONG_CELLS } from './cells'
 import { type Elements, plural } from './shared'
 import { countBar } from './task-row'
@@ -20,7 +20,6 @@ const BRANCH_SIDE = '│  '
 const BLANK_SIDE = '   '
 const CLEAN_UP = 'Clean up'
 const TAKE_OVER = 'Take over'
-const BUTTON_CHROME = '[  ]'.length
 
 /** The colour of an item's chip and card: a stage that rests on facts that were not all read is never green. */
 function toneOf({ stage, isSure }: Pick<ItemCard, 'stage' | 'isSure'>): CardTone {
@@ -75,8 +74,10 @@ function headLine(elements: Elements, item: ItemCard, view: ItemView) {
   )
 }
 
-/** The button an item offers: Clean up for merged work of this session whose worktrees remain, Take over for unmerged work whose session is gone. */
-function buttonOf({ cleanUp, takeOver, key }: ItemCard, actions: ItemActions): { key: string; label: string; press: () => void } | null {
+/** The button an item offers: Clean up for merged work of this session whose worktrees remain, Take over for unmerged work whose session is gone, both only for an item in the repository the work tool acts on. */
+function buttonOf({ cleanUp, takeOver, key, isInThisRepo }: ItemCard, actions: ItemActions): { key: string; label: string; press: () => void } | null {
+  if (!isInThisRepo) return null
+
   if (cleanUp !== null) return { key: `clean-${key}`, label: CLEAN_UP, press: () => actions.cleanUp(cleanUp.name) }
 
   return takeOver === null ? null : { key: `take-over-${key}`, label: TAKE_OVER, press: () => actions.takeOver(takeOver) }

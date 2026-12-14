@@ -56,10 +56,6 @@ export function activeRuns(): number {
   return [...board.runs.values()].filter(run => run.status === 'running').length
 }
 
-export function baseName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1) || path
-}
-
 /** Keys that repeat get a number, which skips any key that is taken, since the engine refuses a whole tree that repeats an element key. */
 export function uniqueKeys(keys: readonly string[]): string[] {
   const taken = new Set(keys)

@@ -3,21 +3,13 @@ import { expect, test } from 'claude-code/testing'
 import { consentsKey } from '../items/consent'
 import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
-import { act, bothBranches, consent, finishing, keptConsents, left, sessionFile, SESSIONS, TICKED, world, type World } from './finish-kit'
-import { lines, ROOT, type Reply, type TestEngine, type TestOn } from './fixtures'
+import { act, beside, bothBranches, consent, finishing, GONE, keptConsents, left, OTHER, sessionFile, SESSIONS, TICKED, world } from './finish-kit'
+import { lines, ROOT, type Reply } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { openInbox, shownText, shownTitles, titles } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, planItem, registered, SLUG, unset, UPPER, work } from './items-kit'
 import { UPPER_FOLDER } from './registered-kit'
 import { keptScope } from './scope-kit'
-
-const OTHER = bothBranches({ session: 's2' })
-const GONE: Reply = { exitCode: 1, stderr: '' }
-
-/** A session beside another one that holds the plan; `files` are the sessions Claude Code lists, and `ps` what it says of each process. */
-async function beside($: TestEngine, on: TestOn, files: Record<string, string>, ps: Reply = GONE, git: World = world()) {
-  return finishing($, on, git, OTHER, { files, commands: { 'ps -p': ps } })
-}
 
 test('giving up asks the person first, and only their approval ends the entry, with everything else left', async ($, on) => {
   const git = world()

@@ -154,9 +154,10 @@ function planBlock(elements: Elements, block: PlanBlock, view: TasksView, action
 /** The Tasks tab: the six marks, then the plan of the attached work, or a line saying that act-first work has none, and without attached work the plans of the worktrees no work holds, each with its branches, its waves and its Review line. A branch whose tasks are all complete is one line until it is unfolded. Drawn from `view` alone, at the width it gives. */
 export function drawTasks(elements: Elements, view: TasksView, actions: TasksActions) {
   const { Box, Text } = elements
-  const { blocks, act, leftOut } = view.plan
 
-  if (act !== null) return <Text dimColor>{fit(ACT_FIRST, view.columns)}</Text>
+  if (view.plan.kind === 'act') return <Text dimColor>{fit(ACT_FIRST, view.columns)}</Text>
+
+  const { blocks, leftOut } = view.plan
 
   if (blocks.length === 0) return <Text dimColor>{EMPTY}</Text>
 

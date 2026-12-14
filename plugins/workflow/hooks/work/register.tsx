@@ -60,12 +60,13 @@ async function refreshEverything($: EngineInterface) {
 
 /** What `/work attach <name>` answers: it reads the board anew, attaches the work the name picks and opens the Work tab on it; any other name, and `none`, says what happened and opens nothing. */
 async function attachNamed($: EngineInterface, name: string) {
-  await refreshEverything($).catch(ignore)
+  const failure = await refreshEverything($).then(() => '', (error: unknown) => ` The board could not be read anew: ${messageOf(error)}.`)
+
   await syncCounts($)
 
   const { scope, text } = await attachCommand($, name)
 
-  return { text: scope === null || name === DETACH ? text : `${text} ${await showSeat($, { seat: 'dock', tab: 'work' })}` }
+  return { text: `${scope === null || name === DETACH ? text : `${text} ${await showSeat($, { seat: 'dock', tab: 'work' })}`}${failure}` }
 }
 
 function startTimers($: EngineInterface) {

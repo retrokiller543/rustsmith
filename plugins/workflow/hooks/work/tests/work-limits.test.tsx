@@ -8,7 +8,7 @@ import { planTasks } from '../view/tasks-plan'
 import { planWork, someRuns } from '../view/work-plan'
 import type { PullView } from '../watch/model'
 import { bareBranch, bareBranches, MERGED, planItem, planOf } from './items-kit'
-import { boardTest, entryOf } from './scope-kit'
+import { boardTest, entryOf, watchedPull } from './scope-kit'
 
 const NONE = new Set<string>()
 const NO_WORK: Scope = { kind: 'none' }
@@ -43,7 +43,7 @@ function mergedPlanOf(at: number): PlanItem {
 
 /** A pull request the watch follows, which is red when it has a problem. */
 function pullOf(number: number, problem: string | null): PullView {
-  return { number, branch: `b${number}`, state: 'open', ci: null, openBotThreads: null, isConflicted: null, unhandled: 0, problem }
+  return watchedPull(number, { problem })
 }
 
 boardTest('an agent at work is never the one left out of its list, and the finished ones left are the newest', () => {
@@ -125,9 +125,8 @@ boardTest('plans of worktrees no work holds past the limit are counted in the Ta
 
   board.checkouts = Array.from({ length: 10 }, (_, at) => ({ ...checkoutOf(`b${at}`), plan: { ...plan, slug: `p${at}` } }))
 
-  const { blocks, leftOut, act } = planTasks(NONE, NO_WORK)
+  const tasks = planTasks(NONE, NO_WORK)
 
-  expect(blocks.map(block => block.detail)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'])
-  expect(leftOut).toBe(2)
-  expect(act).toBeNull()
+  expect(tasks).toMatchObject({ kind: 'plans', leftOut: 2 })
+  expect('blocks' in tasks ? tasks.blocks.map(block => block.detail) : []).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'])
 })

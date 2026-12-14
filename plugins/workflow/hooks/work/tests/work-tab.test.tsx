@@ -70,7 +70,7 @@ test("the other work is a line of its own for each item with Attach, this sessio
   await ui.unmount()
 })
 
-test("another session's plan that is attached is a dim card with no Clean up and no answer to give", async ($, on) => {
+test("another session's plan that is attached is a dim card with no Clean up", async ($, on) => {
   attachedTo(on, 'plan:their-plan')
   await startWork($, on, [OTHER, registeredPlan(UPPER_FOLDER)])
 

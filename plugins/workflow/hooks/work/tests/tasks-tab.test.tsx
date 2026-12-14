@@ -7,7 +7,7 @@ import { recordsDir } from '../record-files'
 import type { GateState } from '../records'
 import { COPY, DRAFT, FOLDER, BOTTOM, SLUG, UPPER, keptItems } from './items-kit'
 import { DOCS, gate as seed, withBottomWorktree, REGISTERED, registeredPlan, start, tick, UPPER_COPY, UPPER_FOLDER } from './registered-kit'
-import { ROOT } from './fixtures'
+import { ROOT, type TestEngine, type TestOn } from './fixtures'
 import { keptScope } from './scope-kit'
 import { openTab, spawnImplementer, texts } from './session-kit'
 import { row } from './tasks-tab-kit'
@@ -31,6 +31,7 @@ const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix it', issues: [], b
 const DOCS_DIRS = { [`${FOLDER}/docs/plans`]: [SLUG], [`${UPPER_FOLDER}/docs/plans`]: [SLUG] }
 const BASE_COPY = `${ROOT}/docs/plans/${SLUG}/plan.md`
 const GHOST = { ...registeredPlan(), slug: 'ghost', draft: `${ROOT}/.tasks/drafts/ghost/plan.md` }
+const FAR = { ...GHOST, session: 's2', slug: 'far', draft: `${ROOT}/.tasks/drafts/far/plan.md` }
 const STATUS_CASES: { status: TaskStatus; ticked: boolean; gate: GateState | null; isRunning: boolean; row: string }[] = [
   { status: 'not-started', ticked: false, gate: null, isRunning: false, row: '○ T1 Writer not started' },
   { status: 'working', ticked: false, gate: null, isRunning: true, row: '● T1 Writer working' },
@@ -129,11 +130,16 @@ test('the plan of another session that is attached is drawn alone, every line di
   await ui.unmount()
 })
 
-test('an attached plan is drawn once, and the plan of a worktree no work holds is drawn when no work is attached', async ($, on) => {
+/** A session whose registered plan has a worktree that holds a plan of its own, which no work holds, with an implementer building T2 in it. */
+async function startWithLoosePlan($: TestEngine, on: TestOn) {
   const own = REGISTERED.replace(`**Branch:** ${BOTTOM}`, `**Branch:** ${UPPER}`)
 
   await start($, on, registeredPlan(), { dirs: DOCS_DIRS }, { upper: own })
   await spawnImplementer($, 'Build T2 of the plan', 'Button', UPPER_FOLDER)
+}
+
+test('an attached plan is drawn once, and the plan of a worktree no work holds is not drawn beside it', async ($, on) => {
+  await startWithLoosePlan($, on)
 
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
@@ -144,11 +150,8 @@ test('an attached plan is drawn once, and the plan of a worktree no work holds i
 })
 
 test('without attached work the plan of a worktree no work holds is drawn from its checkout', async ($, on) => {
-  const own = REGISTERED.replace(`**Branch:** ${BOTTOM}`, `**Branch:** ${UPPER}`)
-
   keptScope(on, { kind: 'none' })
-  await start($, on, registeredPlan(), { dirs: DOCS_DIRS }, { upper: own })
-  await spawnImplementer($, 'Build T2 of the plan', 'Button', UPPER_FOLDER)
+  await startWithLoosePlan($, on)
 
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
@@ -209,11 +212,15 @@ test('a branch whose tasks are all merged counts as passed once its worktree is 
   await ui.unmount()
 })
 
-test('an attached plan with no copy shows its slug and says so, dimmed when it is another session\'s', async ($, on) => {
-  const other = { ...GHOST, session: 's2', slug: 'far', draft: `${ROOT}/.tasks/drafts/far/plan.md` }
+/** A session that registered the plan GHOST, with no copy of it, and beside it the plan FAR of another session. */
+async function startWithGhostAndFar($: TestEngine, on: TestOn) {
+  await start($, on, GHOST, { store: keptItems([GHOST, FAR], null) })
+}
+
+test('an attached plan with no copy shows its slug and says so', async ($, on) => {
   const line = 'No copy of its plan.md was found.'
 
-  await start($, on, GHOST, { store: keptItems([GHOST, other], null) })
+  await startWithGhostAndFar($, on)
 
   const mine = await openTab($, 'tasks')
 
@@ -223,10 +230,8 @@ test('an attached plan with no copy shows its slug and says so, dimmed when it i
 })
 
 test('an attached plan of another session with no copy is dimmed', async ($, on) => {
-  const other = { ...GHOST, session: 's2', slug: 'far', draft: `${ROOT}/.tasks/drafts/far/plan.md` }
-
   attachedTo(on, 'plan:far')
-  await start($, on, GHOST, { store: keptItems([GHOST, other], null) })
+  await startWithGhostAndFar($, on)
 
   const ui = await openTab($, 'tasks')
 

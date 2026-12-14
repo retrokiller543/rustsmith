@@ -1,6 +1,6 @@
 import type { WaitingCount } from '../pane-titles'
 import type { Scope } from '../scope/model'
-import { sectionRule } from './card'
+import { BUTTON_CHROME, sectionRule } from './card'
 import { cellsOf, fit, LONG_CELLS } from './cells'
 import { type Elements, plural } from './shared'
 import { type ItemActions, drawItem } from './work-item'
@@ -19,7 +19,6 @@ const OTHER_WORK = 'Other work'
 const OTHER_FOLD = `${FOLD_PREFIX}other`
 const ATTACH = 'Attach'
 const SHOW = 'Show'
-const BUTTON_CHROME = '[  ]'.length
 
 /** The way into Needs you: how many things wait there, which is the whole tab's count, since the board cannot tell which item each belongs to. A count that is not known yet or could not be read is drawn as unknown; nothing is drawn when nothing waits. */
 function needsYou({ Box, Text, Button }: Elements, waiting: WaitingCount, actions: WorkActions) {
@@ -145,26 +144,30 @@ function searchedLine({ Text }: Elements, searched: string | null) {
   return searched === null ? null : <Text key="searched" dimColor>{`No git repository in ${searched} or the folders right below it.`}</Text>
 }
 
-/** A piece of work the session can attach to: its name, stage and repository when there are several, and the button. */
-function attachRow({ Box, Text, Button }: Elements, item: OtherItem, columns: number, actions: WorkActions) {
-  const label = [item.name, item.stage, item.repo].filter(part => part !== null).join(' · ')
+/** A row with a text cut to what the button beside it leaves, and the button at the end. */
+function buttonRow({ Box, Text, Button }: Elements, row: { key: string; text: string; isDim: boolean; button: { key: string; label: string; press: () => void } }, columns: number) {
+  const { key, text, isDim, button } = row
 
   return (
-    <Box key={item.key} justifyContent="space-between">
-      <Text dimColor={!item.isMine}>{fit(label, Math.max(1, columns - cellsOf(ATTACH) - BUTTON_CHROME - 1))}</Text>
-      <Button key={`attach-${item.key}`} label={ATTACH} onPress={() => actions.attach({ kind: 'item', ...item.ref })} />
+    <Box key={key} justifyContent="space-between">
+      <Text dimColor={isDim}>{fit(text, Math.max(1, columns - cellsOf(button.label) - BUTTON_CHROME - 1))}</Text>
+      <Button key={button.key} label={button.label} onPress={button.press} />
     </Box>
   )
 }
 
+/** A piece of work the session can attach to: its name, stage and repository when there are several, and the button. */
+function attachRow(elements: Elements, item: OtherItem, columns: number, actions: WorkActions) {
+  const text = [item.name, item.stage, item.repo].filter(part => part !== null).join(' · ')
+
+  return buttonRow(elements, { key: item.key, text, isDim: !item.isMine, button: { key: `attach-${item.key}`, label: ATTACH, press: () => actions.attach({ kind: 'item', ...item.ref }) } }, columns)
+}
+
 /** The row for what waits in Needs you and belongs to no work, with the button that shows it by attaching to none. */
-function noWorkRow({ Box, Text, Button }: Elements, count: number, columns: number, actions: WorkActions) {
-  return (
-    <Box key="attach-none" justifyContent="space-between">
-      <Text dimColor>{fit(`${count} waiting ${count === 1 ? 'belongs' : 'belong'} to no work`, Math.max(1, columns - cellsOf(SHOW) - BUTTON_CHROME - 1))}</Text>
-      <Button key="attach-none-button" label={SHOW} onPress={() => actions.attach({ kind: 'none' })} />
-    </Box>
-  )
+function noWorkRow(elements: Elements, count: number, columns: number, actions: WorkActions) {
+  const text = `${count} waiting ${count === 1 ? 'belongs' : 'belong'} to no work`
+
+  return buttonRow(elements, { key: 'attach-none', text, isDim: true, button: { key: 'attach-none-button', label: SHOW, press: () => actions.attach({ kind: 'none' }) } }, columns)
 }
 
 /** The words of the line over the other work: its name, how many registered items it holds, and how many things wait in Needs you outside the shown work; a count that is zero is left out, and one that could not be read is a `?`. */
@@ -183,7 +186,7 @@ function otherRows(elements: Elements, plan: WorkPlan, columns: number, actions:
   return (
     <Box key="other-rows" flexDirection="column" paddingLeft={2}>
       {other.items.map(item => attachRow(elements, item, inside, actions))}
-      {other.itemsLeftOut > 0 && <Text dimColor>{`${other.itemsLeftOut} more ${other.itemsLeftOut === 1 ? 'item' : 'items'} not shown`}</Text>}
+      {other.itemsLeftOut > 0 && <Text dimColor>{`${plural(other.itemsLeftOut, 'more item')} not shown`}</Text>}
       {attached !== null && other.unowned > 0 && noWorkRow(elements, other.unowned, inside, actions)}
       {attached !== null && checkoutSection(elements, plan, inside)}
       {attached !== null && runSection(elements, plan, inside)}

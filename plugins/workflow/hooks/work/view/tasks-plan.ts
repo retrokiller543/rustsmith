@@ -1,7 +1,7 @@
 import { waitingInReview } from '../inbox/collect'
 import { branchesOf, REVIEW_TASK } from '../items/checks'
 import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
-import { itemName, type PlanItem, type WorkBranch } from '../items/model'
+import { type PlanItem, type WorkBranch } from '../items/model'
 import { type TaskStatus, taskStatus } from '../items/status'
 import type { GateRow } from '../records'
 import type { BoardItem, Checkout, PlanTask, Run } from '../state'
@@ -42,8 +42,8 @@ export type PlanBlock = {
   leftOut: number
 }
 
-/** What the tab draws: the plans, and how many were left out, and the name of the attached work when it is an act-first change, which has no plan. */
-export type TasksPlan = { blocks: PlanBlock[]; act: string | null; leftOut: number }
+/** What the tab draws: either that the attached work is an act-first change, which has no plan, or the plans and how many were left out. */
+export type TasksPlan = { kind: 'act' } | { kind: 'plans'; blocks: PlanBlock[]; leftOut: number }
 
 /** What a unit's row is made of: what is read from the board. */
 type Reading = Pick<Row, 'status' | 'waits' | 'run' | 'fixes'>
@@ -249,5 +249,7 @@ export function planTasks(unfolded: ReadonlySet<string>, scope: Scope): TasksPla
   const kept = every.slice(0, LIMITS.plans)
   const budget = { rows: LIMITS.rows }
 
-  return { blocks: kept.map(one => capped(one, budget, unfolded)), act: work !== null && block === null ? itemName(work.item) : null, leftOut: every.length - kept.length }
+  if (work !== null && block === null) return { kind: 'act' }
+
+  return { kind: 'plans', blocks: kept.map(one => capped(one, budget, unfolded)), leftOut: every.length - kept.length }
 }

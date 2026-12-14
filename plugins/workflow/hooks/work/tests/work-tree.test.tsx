@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 import { withBranch } from '../items/model'
-import { bareBranch, BOTTOM, FOLDER, MERGED, planOf, SLUG, UPPER } from './items-kit'
-import { NO_FORGE, ROOT } from './fixtures'
+import { BOTTOM, FOLDER, MERGED, SLUG, UPPER } from './items-kit'
+import { NO_FORGE } from './fixtures'
 import { DOCS, REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
-import { keysOf, openTab, texts } from './session-kit'
+import { openTab, texts } from './session-kit'
 import { attachedTo, BUILT_ACT, drawnAt, mergedPlan, pull, startWatched, startWork, UNREADABLE } from './work-tab-kit'
 
 test('a forge that was not read leaves the pull request of a branch unknown, and a branch with no worktree says so', async ($, on) => {
@@ -97,23 +97,6 @@ test('a run of green neighbours says CI passed only when it did on every one of 
 
   expect(some).toEqual(expect.arrayContaining(['└─ ▸ #12–#13 · 2 PRs', 'green']))
   expect(some).not.toContain('CI ✓')
-})
-
-test('two plans whose slug and branch names join the same way get keys of their own', async ($, on) => {
-  const named = (slug: string, branch: string) => ({ ...planOf(slug, [bareBranch(branch)]), draft: `${ROOT}/.tasks/drafts/${slug}/plan.md` })
-
-  attachedTo(on, 'plan:export')
-  await startWork($, on, [named('export', 'v2-core'), named('export-v2', 'core')])
-
-  const ui = await openTab($, 'work', 60)
-
-  await ui.press({ key: 'toggle-other' })
-
-  const keys = await keysOf(ui)
-
-  expect(await texts(ui)).toEqual(expect.arrayContaining(['└─ v2-core', 'export-v2 · Build']))
-  expect(new Set(keys).size).toBe(keys.length)
-  await ui.unmount()
 })
 
 test('the stacks of a plan are headed in order, each before its own branches', async ($, on) => {

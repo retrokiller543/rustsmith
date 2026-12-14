@@ -51,12 +51,12 @@ for (const [where, size] of [['docked', { columns: 60 }], ['in the Reader', { ..
     const { trace, ui } = await askedTab($, on, [['Which port?']], { ...size, scroll: { offset: 0, bodyRows: 15 } })
 
     await type(ui, LONG)
-    expect(await fieldRows(ui)).toBe(5)
+    expect(await fieldRows(ui)).toBe(4)
 
     const before = trace.repaints
 
     await type(ui, `${LONG} ${LONG}`)
-    expect(await fieldRows(ui)).toBe(5)
+    expect(await fieldRows(ui)).toBe(4)
     expect(trace.repaints).toBe(before)
     await ui.unmount()
   })
@@ -69,7 +69,7 @@ test('the answer field of the Workbench is never taller than a low window shows'
   const ui = await mountInbox($, { ...FULL, scroll: { offset: 0, bodyRows: 15 } })
 
   await type(ui, LONG)
-  expect(await fieldRows(ui)).toBe(5)
+  expect(await fieldRows(ui)).toBe(4)
   await ui.unmount()
 })
 
@@ -79,7 +79,7 @@ test('the answer field of the Workbench grows with a long text', async ($, on) =
   const ui = await openWorkbench($, { columns: 130 })
 
   await type(ui, LONG)
-  expect(await fieldRows(ui)).toBe(20)
+  expect(await fieldRows(ui)).toBe(19)
   await ui.unmount()
 })
 

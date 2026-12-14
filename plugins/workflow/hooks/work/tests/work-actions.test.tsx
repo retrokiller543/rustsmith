@@ -6,6 +6,7 @@ import { settled } from './focus-kit'
 import { ask, openCard } from './inbox-kit'
 import { SLUG } from './items-kit'
 import { registeredPlan, UPPER_FOLDER } from './registered-kit'
+import { unreadableQuestions } from './scope-kit'
 import { labels, openTab, texts } from './session-kit'
 import { ACT, attachedTo, BUILT_ACT, drawnAt, mergedPlan, startWork } from './work-tab-kit'
 
@@ -65,7 +66,7 @@ test('what waits in Needs you is one line that opens it, whatever the number of 
 })
 
 test('a count of what waits that cannot be read is drawn as unknown', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+  unreadableQuestions(on, 'no state here')
   await startWork($, on, [ACT])
 
   expect(await drawnAt($, 60)).toEqual(expect.arrayContaining(['◆ ? ']))

@@ -8,7 +8,7 @@ import { excludeRecords } from '../record-files'
 import { attached, refOf } from '../scope/model'
 import { readScopeOrTell } from '../scope/state'
 import type { Checkout } from '../state'
-import { board, checkoutAt } from '../state'
+import { board, checkoutAt, currentRepo } from '../state'
 import { followAsked, questionIdentity, readAsked, rememberAsked } from './asked'
 import type { Settling } from './store'
 import { ANSWER_KINDS, readChoices, text } from './options'
@@ -69,7 +69,7 @@ export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
 
 /** The base checkout of the repository the session is in, where a question without a worktree is kept; null when the session is in none. */
 function baseCheckout(): string | null {
-  const repo = board.checkouts.find(checkout => checkout.isCurrent)?.repo
+  const repo = currentRepo()
 
   return board.checkouts.find(checkout => checkout.path === repo)?.path ?? null
 }

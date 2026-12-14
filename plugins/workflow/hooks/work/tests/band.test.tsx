@@ -7,7 +7,7 @@ import { ask } from './inbox-kit'
 import { OWNER_SCOPE } from './inbox-cards-kit'
 import { bareBranch, BOTTOM, FOLDER, planOf, SLUG, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
-import { keptScope } from './scope-kit'
+import { keptScope, unreadableQuestions } from './scope-kit'
 import { bandRow, mountBand, openSidebar, spawnImplementer } from './session-kit'
 import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
 
@@ -172,7 +172,7 @@ test('what waits in Needs you is counted as its tab counts it, and drawing reads
 })
 
 test('a count of Needs you that could not be read is said, not left out', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+  unreadableQuestions(on, 'no state here')
 
   const look = await banded($, on)
 
@@ -261,7 +261,7 @@ test('the watch awaiting count is left out while Needs you has its count', async
 })
 
 test('the watch awaiting count is drawn while Needs you cannot be counted', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+  unreadableQuestions(on, 'no state here')
 
   const look = await banded($, on, { files: { [REQUEST]: PENDING } })
 

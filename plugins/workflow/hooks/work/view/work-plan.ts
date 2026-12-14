@@ -1,3 +1,4 @@
+import { baseName } from '../base-name'
 import { waitingInReview } from '../inbox/collect'
 import { checkoutPathsOf, isStageRead, isUnmerged, itemStage } from '../items/facts'
 import type { WorkItem } from '../items/model'
@@ -6,10 +7,10 @@ import { type Stage, stageName } from '../items/stages'
 import { attached, isSameWork, ownerOfBranch, refOf, type Scope, unheldCheckouts, type WorkRef } from '../scope/model'
 import type { Outside } from '../scope/inbox'
 import type { BoardItem, Checkout, ForgeStatus, ReviewState, Run } from '../state'
-import { board, checkoutsByRepo } from '../state'
-import type { PullView } from '../watch/model'
+import { board, checkoutsByRepo, currentRepo } from '../state'
+import type { PullView, WatchView } from '../watch/model'
 import { shownLine } from './plan-text'
-import { type Tone, baseName, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
+import { type Tone, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
 import { NO_COPY, taskCount } from './tasks-plan'
 import { type BranchLine, type Part, type TreeSection, ciPart, isForgeRead, treeOf, workParts } from './work-branches'
 
@@ -21,7 +22,7 @@ const STATE_TONE: Record<ReviewState, Tone | null> = { open: null, draft: 'warni
 /** What an item can be cleaned up with: the name the work tool knows it by, and how many worktrees remain. */
 export type CleanUp = { name: string; worktrees: number }
 
-/** The attached work item as the tab draws it. `isSure` says that every fact its stage rests on was read, and `takeOver` names the item for the work tool when its session is gone. */
+/** The attached work item as the tab draws it. `isSure` says that every fact its stage rests on was read, `takeOver` names the item for the work tool when its session is gone, and `isInThisRepo` that the item is in the repository the work tool acts on, so that Clean up and Take over can be offered. */
 export type ItemCard = {
   key: string
   issue: string | null
@@ -39,6 +40,7 @@ export type ItemCard = {
   notesLeftOut: number
   cleanUp: CleanUp | null
   takeOver: string | null
+  isInThisRepo: boolean
 }
 
 /** A piece of work the session is not attached to: what it is called by `/work attach`, its stage, the repository when there are several, and whether this session registered it. */
@@ -150,6 +152,7 @@ function cardOf(entry: BoardItem, key: string, budget: { branches: number }): It
     notesLeftOut: Math.max(0, notes.length - LIMITS.notes),
     cleanUp,
     takeOver: !isMine && stage !== 'merged' && board.gone.has(item.session) ? workName(item) : null,
+    isInThisRepo: entry.repo === currentRepo(),
   }
 }
 
@@ -202,6 +205,16 @@ function pullLines(pulls: readonly PullView[]): { lines: PullLine[]; leftOut: nu
   return { lines, leftOut: Math.max(0, pulls.length - lines.length) }
 }
 
+/** How many fixes and replies wait for the person in the shown work: the entries of the watch for a shown pull request; with nothing attached also those for a pull request the watch does not follow, and those that name none. */
+function pendingIn(watch: WatchView, shown: readonly PullView[], ref: WorkRef | null): number {
+  const isShownNumber = (number: number) => shown.some(pull => pull.number === number)
+  const isFollowed = (number: number) => watch.pulls.some(pull => pull.number === number)
+  const unnamed = watch.pending - watch.items.length
+  const own = watch.items.filter(item => (isShownNumber(item.number) || (ref === null && !isFollowed(item.number)))).length
+
+  return own + (ref === null ? unnamed : 0)
+}
+
 /** The watch: the pull requests of the shown work with what keeps it from going on, which is always drawn, and the other pull requests of the watch, which stand with the other work. Without attached work the shown ones are those whose branch no work holds. */
 function watchLines(ref: WorkRef | null): { watch: WatchLines | null; elsewhere: ReturnType<typeof pullLines> } {
   const { watch } = board
@@ -211,10 +224,11 @@ function watchLines(ref: WorkRef | null): { watch: WatchLines | null; elsewhere:
   const isShown = (pull: PullView) => (ref === null ? ownerOfBranch(pull.branch) === null : isSameWork(ownerOfBranch(pull.branch), ref))
   const shown = pullLines(watch.pulls.filter(isShown))
   const elsewhere = pullLines(watch.pulls.filter(pull => !isShown(pull)))
-  const isEmpty = shown.lines.length === 0 && watch.problems.length === 0 && watch.pending === 0
+  const pending = pendingIn(watch, watch.pulls.filter(isShown), ref)
+  const isEmpty = shown.lines.length === 0 && watch.problems.length === 0 && pending === 0
 
   return {
-    watch: isEmpty ? null : { pulls: shown.lines, pullsLeftOut: shown.leftOut, problems: watch.problems.slice(0, LIMITS.problems).map(shownLine), problemsLeftOut: Math.max(0, watch.problems.length - LIMITS.problems), pending: watch.pending },
+    watch: isEmpty ? null : { pulls: shown.lines, pullsLeftOut: shown.leftOut, problems: watch.problems.slice(0, LIMITS.problems).map(shownLine), problemsLeftOut: Math.max(0, watch.problems.length - LIMITS.problems), pending },
     elsewhere,
   }
 }

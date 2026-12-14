@@ -1,15 +1,17 @@
-import { expect, test as run } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
 
 import type { Scope } from '../../../types'
+import { itemId } from '../items/model'
 import type { Outside } from '../scope/inbox'
 import { board } from '../state'
-import type { PullView } from '../watch/model'
+import type { PendingItem } from '../watch/model'
 import { type WorkActions, drawWork } from '../view/work'
 import { planWork } from '../view/work-plan'
 import { refOf } from '../scope/model'
 import { drawingPane } from './drawing-kit'
 import type { TestEngine, TestOn } from './fixtures'
-import { clearBoard, checkoutAtPath, planIn, REPO_A, REPO_B, setBoard } from './scope-kit'
+import { allMerged, bareBranch, planOf } from './items-kit'
+import { boardTest as test, checkoutAtPath, entryOf, planIn, REPO_A, REPO_B, setBoard, watchedPull } from './scope-kit'
 import { keysOf, labels, texts } from './session-kit'
 import { onPressOf } from './view-card-kit'
 
@@ -20,21 +22,18 @@ const CHECKOUTS = [checkoutAtPath('/w/app-mine', REPO_A, 'feat/mine'), checkoutA
 const NONE: Scope = { kind: 'none' }
 const NOTHING: Outside = { count: 0, unowned: 0 }
 
-/** A test that sets the board up and leaves it empty. */
-function test(name: string, body: ($: TestEngine, on: TestOn) => void | Promise<void>) {
-  run(name, async ($, on) => {
-    try {
-      await body($, on)
-    } finally {
-      clearBoard()
-    }
-  })
+/** A pull request the watch follows on a branch. */
+function pullOn(number: number, branch: string) {
+  return watchedPull(number, { branch })
 }
 
-/** A pull request the watch follows on a branch. */
-function pullOn(number: number, branch: string): PullView {
-  return { number, branch, state: 'open', ci: null, openBotThreads: null, isConflicted: null, unhandled: 0, problem: null }
+/** A fix the watch prepared for a pull request, which waits for the person. */
+function pendingFor(number: number): PendingItem {
+  return { number, id: null, kind: 'fix', summary: `fix #${number}`, draft: null, files: [], digest: `d${number}` }
 }
+
+/** The checkouts with the person in the first one, which is in the repository the work tool acts on. */
+const HERE = CHECKOUTS.map((checkout, at) => ({ ...checkout, isCurrent: at === 0 }))
 
 /** The scope that attaches to an item. */
 function toItem(entry: Parameters<typeof refOf>[0]): Scope {
@@ -100,9 +99,21 @@ test('the watched pull requests of the attached work stay, and the others go und
 
   expect(attachedTo.watch?.pulls.map(pull => pull.number)).toEqual([1])
   expect(attachedTo.pullsElsewhere.map(pull => pull.number)).toEqual([2, 3])
-  expect(attachedTo.watch).toMatchObject({ pending: 2, problems: ['cannot read'] })
+  expect(attachedTo.watch).toMatchObject({ pending: 0, problems: ['cannot read'] })
+  expect(unattached.watch).toMatchObject({ pending: 2 })
   expect(unattached.watch?.pulls.map(pull => pull.number)).toEqual([3])
   expect(unattached.pullsElsewhere.map(pull => pull.number)).toEqual([1, 2])
+})
+
+test('the watch of the attached work counts only the entries that wait for its pull requests', () => {
+  setBoard([MINE, THEIRS], CHECKOUTS)
+  board.watch = { pulls: [pullOn(1, 'feat/mine'), pullOn(2, 'feat/theirs')], pending: 1, items: [pendingFor(2)], done: [], problems: [] }
+
+  expect(planWork(toItem(MINE), NOTHING).watch).toMatchObject({ pulls: [{ number: 1 }], pending: 0 })
+  expect(planWork(toItem(THEIRS), NOTHING).watch).toMatchObject({ pulls: [{ number: 2 }], pending: 1 })
+  expect(planWork(NONE, NOTHING).watch).toBeNull()
+  board.watch = { pulls: [pullOn(2, 'feat/theirs')], pending: 1, items: [pendingFor(2)], done: [], problems: [] }
+  expect(planWork(toItem(MINE), NOTHING).watch).toBeNull()
 })
 
 test('work of another session can be taken over only when that session is gone and the work is not merged', () => {
@@ -111,6 +122,25 @@ test('work of another session can be taken over only when that session is gone a
   board.gone = new Set(['s2'])
   expect(planWork(toItem(THEIRS), NOTHING).attached?.takeOver).toBe('theirs')
   expect(planWork(toItem(MINE), NOTHING).attached?.takeOver).toBeNull()
+
+  const merged = entryOf({ ...allMerged(planOf('done', [bareBranch('feat/done')])), session: 's2' }, REPO_A, false)
+
+  setBoard([merged], CHECKOUTS)
+  expect(planWork(toItem(merged), NOTHING).attached?.takeOver).toBeNull()
+})
+
+test('keys of other work that repeat across repositories, or that the number of another one would take, stay different', async ($, on) => {
+  const same = [planIn('same', null, REPO_A), planIn('same', null, REPO_B), planIn('same-2', null, REPO_A)]
+
+  setBoard([MINE, ...same], [...HERE, checkoutAtPath('/w/other-same', REPO_B, 'feat/same')])
+
+  const ui = await tabDrawn($, on).draw({ kind: 'auto' }, NOTHING, ['work-fold:other'])
+  const keys = await keysOf(ui)
+
+  expect(keys.filter(key => key.startsWith('attach-other-'))).toHaveLength(3)
+  expect(new Set(keys).size).toBe(keys.length)
+  expect(same.map(entry => itemId(entry.item))).toEqual(['plan:same', 'plan:same', 'plan:same-2'])
+  await ui.unmount()
 })
 
 test('the other work is one dim line that is folded at first, and unfolding it lists each item with Attach', async ($, on) => {
@@ -197,7 +227,7 @@ test('without attached work the other work is open by itself, has no fold to pre
 })
 
 test('Take over is a button on the card of work whose session is gone, and asks for that work by name', async ($, on) => {
-  setBoard([THEIRS], CHECKOUTS)
+  setBoard([THEIRS], HERE)
   board.gone = new Set(['s2'])
 
   const tab = tabDrawn($, on)
@@ -210,10 +240,52 @@ test('Take over is a button on the card of work whose session is gone, and asks 
 })
 
 test('there is no Take over on work whose session was not found gone', async ($, on) => {
-  setBoard([THEIRS], CHECKOUTS)
+  setBoard([THEIRS], HERE)
 
   const ui = await tabDrawn($, on).draw(toItem(THEIRS))
 
   expect(await labels(ui)).not.toContain('Take over')
+  await ui.unmount()
+})
+
+const ELSEWHERE_THEIRS = planIn('theirs', '/w/other-theirs', REPO_B, false)
+const ELSEWHERE_DONE = entryOf(allMerged(planOf('done', [bareBranch('feat/done', { worktree: '/w/other-done' })])), REPO_B)
+const CHECKOUTS_ELSEWHERE = [...HERE, checkoutAtPath('/w/other-theirs', REPO_B, 'feat/theirs'), checkoutAtPath('/w/other-done', REPO_B, 'feat/done')]
+
+test('Take over and Clean up are offered for work in the repository of the session, and for none in another one', async ($, on) => {
+  const here = entryOf(allMerged(planOf('done', [bareBranch('feat/done', { worktree: '/w/app-done' })])))
+
+  setBoard([THEIRS, here], [...HERE, checkoutAtPath('/w/app-done', REPO_A, 'feat/done')])
+  board.gone = new Set(['s2'])
+
+  const tab = tabDrawn($, on)
+  const takeOver = await tab.draw(toItem(THEIRS))
+
+  expect(await labels(takeOver)).toContain('Take over')
+  await takeOver.unmount()
+
+  const cleanUp = await tab.draw(toItem(here))
+
+  expect(await labels(cleanUp)).toContain('Clean up')
+  await cleanUp.unmount()
+})
+
+test('Take over is not offered for work of a gone session in another repository than the one the work tool acts on', async ($, on) => {
+  setBoard([ELSEWHERE_THEIRS], CHECKOUTS_ELSEWHERE)
+  board.gone = new Set(['s2'])
+
+  const ui = await tabDrawn($, on).draw(toItem(ELSEWHERE_THEIRS))
+
+  expect(await labels(ui)).not.toContain('Take over')
+  await ui.unmount()
+})
+
+test('Clean up is not offered for merged work of this session in another repository than the one the work tool acts on, though its status says so', async ($, on) => {
+  setBoard([ELSEWHERE_DONE], CHECKOUTS_ELSEWHERE)
+
+  const ui = await tabDrawn($, on).draw(toItem(ELSEWHERE_DONE))
+
+  expect(await labels(ui)).not.toContain('Clean up')
+  expect(await texts(ui)).toContain('1 worktree can be cleaned up')
   await ui.unmount()
 })

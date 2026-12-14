@@ -192,20 +192,22 @@ test('only the newest plan that is not merged is drawn, the others are not, not 
   await ui.unmount()
 })
 
-test('a plan that is attached is drawn alone, also when it is merged or another session\'s, and nothing names the other work', async ($, on) => {
-  const plans = [planNamed('p0'), planNamed('p1'), planNamed('theirs', { session: 's2' })]
-  const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
+for (const [what, theirs] of [['not merged', planNamed('theirs', { session: 's2' })], ['merged', allMerged(planNamed('theirs', { session: 's2' }))]] as const) {
+  test(`a plan that is attached is drawn alone, also when it is another session's and ${what}, and nothing names the other work`, async ($, on) => {
+    const plans = [planNamed('p0'), planNamed('p1'), theirs]
+    const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
 
-  attachedTo(on, 'plan:theirs')
-  await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
+    attachedTo(on, 'plan:theirs')
+    await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
 
-  const ui = await openTab($, 'tasks', 48)
-  const drawn = await texts(ui)
+    const ui = await openTab($, 'tasks', 48)
+    const drawn = await texts(ui)
 
-  expect(namesDrawn(drawn)).toEqual(['theirs'])
-  expect(drawn.some(text => text.includes('Other'))).toBe(false)
-  await ui.unmount()
-})
+    expect(namesDrawn(drawn)).toEqual(['theirs'])
+    expect(drawn.some(text => text.includes('Other'))).toBe(false)
+    await ui.unmount()
+  })
+}
 
 /** A plan of two branches: the bottom one with 120 tasks, all ticked, and the upper one with 80 that are not. */
 async function startFolded($: Parameters<typeof start>[0], on: Parameters<typeof start>[1]) {

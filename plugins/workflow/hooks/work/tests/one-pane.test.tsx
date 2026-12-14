@@ -4,6 +4,7 @@ import { type Tab, TABS, WORK_PANE } from '../panes'
 import { ROOT, type TestEngine } from './fixtures'
 import { asked, hotkeys, type InboxSize, mountInbox, openCard, openItem, shownText } from './inbox-kit'
 import { runWork, tabLabels, viewButtons } from './session-kit'
+import { unreadableQuestions } from './scope-kit'
 import { columnsOf, workbenchSession } from './workbench-kit'
 
 /** The sizes the engine draws the pane at: docked beside the transcript, and over the whole window. */
@@ -132,7 +133,7 @@ test('with nothing that needs the person f and w open the empty views, and go ba
 })
 
 test('Needs you that cannot be read says why under the tab bar, so that the other tabs stay in reach', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'questions are locked' }))
+  unreadableQuestions(on, 'questions are locked')
   await asked($, on, [])
   await runWork($, 'inbox')
 

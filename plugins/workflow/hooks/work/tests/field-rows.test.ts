@@ -21,8 +21,10 @@ const CASES: { what: string; text: string; columns?: number; bodyRows?: number; 
   { what: 'a wide character takes two columns', text: '漢'.repeat(14), rows: 3 },
   { what: 'a wide character is not split over two rows', text: `a${'漢'.repeat(14)}`, rows: 4 },
   { what: 'a box narrower than the hint still gives each character a row', text: 'abcd', columns: 5, rows: 5 },
-  { what: 'a text taller than the window takes what the rows that stay leave of it', text: 'a\n'.repeat(30), bodyRows: 24, rows: 14 },
+  { what: 'a text taller than the window takes what the rows that stay leave of it', text: 'a\n'.repeat(30), bodyRows: 24, rows: 13 },
   { what: 'a text that fits the window takes no more than it needs', text: 'a\n'.repeat(7), bodyRows: 24, rows: 8 },
+  { what: 'a window that leaves the rows of a text and the row of its cursor shows both', text: 'a'.repeat(30), bodyRows: 15, rows: 4 },
+  { what: 'a window one row lower than that gives the field one row less, so that it stays inside the window', text: 'a'.repeat(30), bodyRows: 14, rows: 3 },
   { what: 'a window lower than the rows that stay leaves the fewest rows', text: 'a\n'.repeat(30), bodyRows: 6, rows: 2 },
 ]
 
