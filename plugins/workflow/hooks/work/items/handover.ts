@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { orTell } from '../errors'
 import { plain } from '../one-line'
 import { codeSpan, safeLine } from '../ship/model'
 import { askConsent, consentOn, dropConsents } from './consent'
@@ -88,7 +89,7 @@ export async function giveUp($: EngineInterface, place: Place, item: WorkItem): 
   return [`${name} is given up and no longer registered. Nothing was deleted; this is left for the person to keep or remove, with any open pull request:`, ...left].join('\n')
 }
 
-/** Takes an item over from a session that is gone, once the person approved that, and answers what to tell with whether it was taken. Whether it is gone is checked before the question and again before the item moves; when nobody can tell, it counts as running. `makeRoom` refuses when this session has no room for the item, and runs once the other session is known to be gone. */
+/** Takes an item over from a session that is gone, once the person approved that. The answer left over is tied to the former owner and asker, so it approves nothing else, and a failure to clear it is told in a toast. Answers what to tell and answers what to tell with whether it was taken. Whether it is gone is checked before the question and again before the item moves; when nobody can tell, it counts as running. `makeRoom` refuses when this session has no room for the item, and runs once the other session is known to be gone. */
 export async function takeOver($: EngineInterface, place: Place, item: WorkItem, makeRoom: () => Promise<void>): Promise<{ reply: string; isTaken: boolean }> {
   const name = itemName(item)
 
@@ -107,7 +108,7 @@ export async function takeOver($: EngineInterface, place: Place, item: WorkItem,
 
   if (!(await moveItem($, place.repo, itemId(item), item.session, place.session))) throw new WorkRefusal(`${name} was taken or ended by another session just now.`)
 
-  await dropConsents($, place.repo, itemId(item))
+  await orTell($, 'The answered question could not be cleared', dropConsents($, place.repo, itemId(item)))
 
   return { reply: [`${name} is this session's now, as it was left:`, ...leftOf(item)].join('\n'), isTaken: true }
 }
