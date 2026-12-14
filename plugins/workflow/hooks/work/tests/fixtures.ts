@@ -111,7 +111,7 @@ export type Host = {
 }
 
 /** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the panes as the engine holds them, every open of a pane in order with what it asked for, and how often it asked for a redraw. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: FakePanes; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true }[]; repaints: number }
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: FakePanes; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true; rows?: number }[]; repaints: number }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -262,7 +262,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   })
   on('ui.press', { plugin: '*' }, (_, e, next) => whileAsked(() => next(e)))
   on('ui.open', (_, e) => {
-    trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape })
+    trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape, ...(e.rows === undefined ? {} : { rows: e.rows }) })
 
     return { value: trace.panes.open(e) }
   })

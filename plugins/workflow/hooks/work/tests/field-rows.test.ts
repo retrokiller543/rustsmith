@@ -5,7 +5,10 @@ import { rowsFor } from '../view/field-rows'
 /** A box that leaves ten columns for the text, beside the hint. */
 const TEN = 33
 
-const CASES: { what: string; text: string; columns?: number; rows: number }[] = [
+/** More rows than any text here takes. */
+const TALL = 60
+
+const CASES: { what: string; text: string; columns?: number; bodyRows?: number; rows: number }[] = [
   { what: 'no text takes the fewest rows', text: '', rows: 2 },
   { what: 'a short text takes the fewest rows', text: 'two', rows: 2 },
   { what: 'a text wraps at its words', text: 'one two three four', rows: 3 },
@@ -18,10 +21,13 @@ const CASES: { what: string; text: string; columns?: number; rows: number }[] = 
   { what: 'a wide character takes two columns', text: '漢'.repeat(14), rows: 3 },
   { what: 'a wide character is not split over two rows', text: `a${'漢'.repeat(14)}`, rows: 4 },
   { what: 'a box narrower than the hint still gives each character a row', text: 'abcd', columns: 5, rows: 5 },
+  { what: 'a text taller than the window takes what the rows that stay leave of it', text: 'a\n'.repeat(30), bodyRows: 24, rows: 14 },
+  { what: 'a text that fits the window takes no more than it needs', text: 'a\n'.repeat(7), bodyRows: 24, rows: 8 },
+  { what: 'a window lower than the rows that stay leaves the fewest rows', text: 'a\n'.repeat(30), bodyRows: 6, rows: 2 },
 ]
 
-for (const { what, text, columns = TEN, rows } of CASES) {
+for (const { what, text, columns = TEN, bodyRows = TALL, rows } of CASES) {
   test(`in the answer field ${what}`, () => {
-    expect(rowsFor(text, columns)).toBe(rows)
+    expect(rowsFor(text, { columns, bodyRows })).toBe(rows)
   })
 }

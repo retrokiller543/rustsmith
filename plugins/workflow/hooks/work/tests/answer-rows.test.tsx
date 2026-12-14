@@ -5,9 +5,9 @@ import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
 import { FEWEST_ROWS } from '../view/field-rows'
 import { fakeHost, ROOT, TREE } from './fixtures'
-import { asked, askedTab, FULL, type InboxSize, type InboxUi, openInbox, openItem, shownText, titles, write } from './inbox-kit'
+import { asked, askedTab, FULL, type InboxSize, type InboxUi, mountInbox, openInbox, openItem, shownText, titles, write } from './inbox-kit'
 import { FILE, HOST, QUESTIONS } from './questions-kit'
-import { startSession } from './session-kit'
+import { runWork, startSession } from './session-kit'
 import { openWorkbench, workbenchSession } from './workbench-kit'
 
 const LONG = 'word '.repeat(60).trim()
@@ -45,6 +45,33 @@ for (const { where, size, rows } of PLACES) {
     await ui.unmount()
   })
 }
+
+for (const [where, size] of [['docked', { columns: 60 }], ['in the Reader', { ...FULL, columns: 60 }]] as const) {
+  test(`the answer field ${where} is never taller than a low window shows, and typing on redraws nothing then`, async ($, on) => {
+    const { trace, ui } = await askedTab($, on, [['Which port?']], { ...size, scroll: { offset: 0, bodyRows: 15 } })
+
+    await type(ui, LONG)
+    expect(await fieldRows(ui)).toBe(5)
+
+    const before = trace.repaints
+
+    await type(ui, `${LONG} ${LONG}`)
+    expect(await fieldRows(ui)).toBe(5)
+    expect(trace.repaints).toBe(before)
+    await ui.unmount()
+  })
+}
+
+test('the answer field of the Workbench is never taller than a low window shows', async ($, on) => {
+  await workbenchSession($, on)
+  await runWork($, 'wide')
+
+  const ui = await mountInbox($, { ...FULL, scroll: { offset: 0, bodyRows: 15 } })
+
+  await type(ui, LONG)
+  expect(await fieldRows(ui)).toBe(5)
+  await ui.unmount()
+})
 
 test('the answer field of the Workbench grows with a long text', async ($, on) => {
   await workbenchSession($, on)

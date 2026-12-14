@@ -45,7 +45,7 @@ test('the ring moving to an element of Work, Tasks or Review in the Workbench le
 })
 
 /** What the mod asks the engine for to dock the pane. */
-const DOCKS = { id: 'workflow-work', title: 'Work', focus: true, placement: undefined, closeOnEscape: undefined }
+const DOCKS = { id: 'workflow-work', title: 'Work', focus: true, placement: undefined, closeOnEscape: undefined, rows: 24 }
 
 for (const key of ['narrow-dock', 'hint-f', 'hint-w']) {
   test(`${key} in a pane too narrow for columns shows the docked tab it came from, with the keyboard`, async ($, on) => {

@@ -13,7 +13,7 @@ import { type Needs, type WorkbenchActions, type WorkbenchView, drawTooNarrow, d
 /** What Needs you shows in the Workbench, read now: its cards at the width of their column, and the open one with its view. Needs you that cannot be read, for whatever reason, is told in its column and stops no other. */
 async function needsOf($: EngineInterface, e: RenderInput<'Pane'>, width: number): Promise<{ needs: Needs; opened?: Shown }> {
   try {
-    const scene = await readScene($, 'workbench', width)
+    const scene = await readScene($, 'workbench', { columns: width, bodyRows: e.props.scroll.bodyRows })
     const { opened, actions } = scene
     const isSource = opened !== undefined && (await isSourceShown($, opened.card))
     const { view, stored } = await finishedView($, e, scene, isSource)

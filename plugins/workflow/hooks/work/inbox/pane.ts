@@ -12,6 +12,7 @@ import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox
 import { type Shown, firstControl, innerColumns, partOf, textsOf } from '../view/inbox-card'
 import { type DrawnText, type Drawing, prepareTexts } from '../view/markdown'
 import { type ReaderActions, drawReader, itemColumns } from '../view/reader'
+import type { FieldRoom } from '../view/field-rows'
 import { type Goal, type Stored, readingOf, storedText } from '../view/reading'
 import { sourceTexts } from '../view/source'
 import type { ViewKeys } from '../view/tab-bar'
@@ -112,7 +113,7 @@ export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonl
       if (opened !== undefined) void openAt($, view, opened, `answer-${opened.id}`)
     },
     choose: (one, option) => onItem(one, () => (one.item.isMulti === true ? toggleDraft($, one.item.key, option) : chooseDraft($, one.item.key, option))),
-    type: (one, text, columns) => noteTyped($, one.card, text, columns),
+    type: (one, text, room) => noteTyped($, one.card, text, room),
     note: (one, text) => {
       forgetTyped($, one.card)
       onItem(one, () => noteDraft($, one.item.key, text))
@@ -138,8 +139,8 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
 /** What a view that draws Needs you shows: the view of the tab but for the texts of the open item, its items with the one that is open, the keys of the cards, those without an answer first, and the controls. */
 export type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown | undefined; keys: readonly string[]; actions: ReaderActions }
 
-/** Reads what waits and what is drafted, unfolded and in focus, for a view that draws Needs you `columns` wide. */
-export async function readScene($: EngineInterface, view: NeedsYouView, columns: number): Promise<Scene> {
+/** Reads what waits and what is drafted, unfolded and in focus, for a view that draws Needs you in this room. */
+export async function readScene($: EngineInterface, view: NeedsYouView, { columns, bodyRows }: FieldRoom): Promise<Scene> {
   const book = await readQuestions($)
   const drafts = await readDrafts($)
 
@@ -152,7 +153,7 @@ export async function readScene($: EngineInterface, view: NeedsYouView, columns:
   const focus = await readFocus($, keys)
   const opened = openedItem(shown, focus)
 
-  return { view: { items, drafts, focus, unfolded, typed: opened === undefined ? '' : typedIn(opened.card), columns, isReading: view === 'reader' }, shown, opened, keys, actions: actionsOn($, view, shown, opened) }
+  return { view: { items, drafts, focus, unfolded, typed: opened === undefined ? '' : typedIn(opened.card), columns, bodyRows, isReading: view === 'reader' }, shown, opened, keys, actions: actionsOn($, view, shown, opened) }
 }
 
 /** The wanted texts of an item drawn as Markdown or, with `isSource`, as they are stored, with its code under them. */
@@ -194,9 +195,9 @@ async function drawFull($: EngineInterface, e: RenderInput<'Pane'>, { view, show
 
 /** Draws Needs you as the tab, under its `bar`, or as the Reader, which has none: reads what waits and what is drafted, unfolded and in focus, and has the texts of the open item drawn, and only of that one. A Reader that did not get the whole window draws the cards of the tab. One whose item is gone goes to the start of the item that took its place. */
 export async function drawNeedsYou($: EngineInterface, e: RenderInput<'Pane'>, place: Place, bar: RenderElement | null): Promise<RenderElement> {
-  const { bodyColumns: columns, isFocused: hasKeyboard, placement } = e.props
+  const { bodyColumns: columns, isFocused: hasKeyboard, placement, scroll } = e.props
   const view = place.seat === 'reader' ? 'reader' : 'inbox'
-  const scene = await readScene($, view, columns)
+  const scene = await readScene($, view, { columns, bodyRows: scroll.bodyRows })
   const { opened, keys } = scene
   const controls = viewKeys($, place, hasKeyboard, opened)
 

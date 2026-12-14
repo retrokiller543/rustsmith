@@ -8,16 +8,16 @@ import type { Unfolded } from '../inbox/expanded'
 import { hanging, linesOf } from '../one-line'
 import { type CardTone, card, chip, choiceButtons, placeLink, pullLink, shownLabel } from './card'
 import { codeId } from './finding-code'
-import { rowsFor } from './field-rows'
+import { type FieldRoom, rowsFor } from './field-rows'
 import type { DrawnText } from './markdown'
 import { partsOf, revealed, shownLine } from './plan-text'
 import type { Elements } from './shared'
 
-/** What the controls of a card do: open it, pick an option, take what is typed in the answer field in a box so many columns wide, keep or undo the answer, read a plan or fold its text again, turn to another part of a long text, or put a notice away. The press that reads a plan has to wait for it, since it may open the Reader. */
+/** What the controls of a card do: open it, pick an option, take what is typed in the answer field with the room that has, keep or undo the answer, read a plan or fold its text again, turn to another part of a long text, or put a notice away. The press that reads a plan has to wait for it, since it may open the Reader. */
 export type CardActions = {
   open: (shown: Shown) => void
   choose: (shown: Shown, option: string) => void
-  type: (shown: Shown, text: string, columns: number) => void
+  type: (shown: Shown, text: string, room: FieldRoom) => void
   note: (shown: Shown, text: string) => void
   undo: (shown: Shown) => void
   read: (shown: Shown) => Promise<void>
@@ -29,8 +29,8 @@ export type CardActions = {
 /** One item as it is drawn: its element id, the key of its card, which no other card has even when two items share theirs, and the answer drafted for it. */
 export type Shown = { item: InboxItem; id: string; card: string; draft: Draft | undefined }
 
-/** What the open item needs besides: what is unfolded, what is typed in its answer field, its texts as they are drawn, by id, the columns it has for them, whether the pane is the Reader, which always shows the text of a plan, and whether an approval is for the stored text of a plan, which is false only once that was checked. */
-export type Opened = { unfolded: Unfolded; typed: string; texts: ReadonlyMap<string, RenderElement>; columns: number; isReading: boolean; isExact: boolean }
+/** What the open item needs besides: what is unfolded, what is typed in its answer field, its texts as they are drawn, by id, the columns it has for them and the rows the pane may show at once, whether the pane is the Reader, which always shows the text of a plan, and whether an approval is for the stored text of a plan, which is false only once that was checked. */
+export type Opened = { unfolded: Unfolded; typed: string; texts: ReadonlyMap<string, RenderElement>; columns: number; bodyRows: number; isReading: boolean; isExact: boolean }
 
 /** The part of a body that is shown: its text, where that starts in the body, its index and how many parts there are. */
 export type Part = { text: string; start: number; at: number; count: number }
@@ -237,9 +237,10 @@ function placeholderFor(draft: Draft | undefined): string {
   return draft.note === '' ? 'Add a note…' : 'Replace the note…'
 }
 
-/** The end of an open card: the field for an answer or a note, or Seen on a notice. The box is as wide as the room inside the card, `columns`, since the engine wraps what is typed at the width of the box that holds the field, and at that of the whole pane without one. The field is as tall as what is typed in it, since the engine scrolls the top of a taller text out of sight. */
-function closing({ Box, Button, Input }: Elements, shown: Shown, { typed, columns }: Pick<Opened, 'typed' | 'columns'>, actions: CardActions) {
+/** The end of an open card: the field for an answer or a note, or Seen on a notice. The box is as wide as the room inside the card, `columns`, since the engine wraps what is typed at the width of the box that holds the field, and at that of the whole pane without one. The field is as tall as what is typed in it, as far as the window shows that, since the engine scrolls the top of a taller text out of sight. */
+function closing({ Box, Button, Input }: Elements, shown: Shown, { typed, columns, bodyRows }: Pick<Opened, 'typed' | 'columns' | 'bodyRows'>, actions: CardActions) {
   const { item, id, draft } = shown
+  const room = { columns, bodyRows }
 
   return (
     <Box key={`closing-${id}`} width={columns} marginTop={1}>
@@ -248,8 +249,8 @@ function closing({ Box, Button, Input }: Elements, shown: Shown, { typed, column
           key={`answer-${id}`}
           placeholder={placeholderFor(draft)}
           submitLabel="Keep"
-          rows={rowsFor(typed, columns)}
-          onInput={value => actions.type(shown, value, columns)}
+          rows={rowsFor(typed, room)}
+          onInput={value => actions.type(shown, value, room)}
           onSubmit={value => actions.note(shown, value)}
         />
       ) : (

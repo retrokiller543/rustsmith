@@ -161,7 +161,7 @@ export function drawReader(elements: Elements, { shown, opened, unfolded, typed,
   const { Box } = elements
   const hasList = columns >= LIST_FROM
   const at = shown.indexOf(opened)
-  const look = { unfolded, typed, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }
+  const look = { unfolded, typed, texts, columns: itemColumns(columns), bodyRows: scroll.bodyRows, isReading: true, isExact: reading.stored?.isApproved ?? true }
 
   return (
     <Box flexDirection="column">

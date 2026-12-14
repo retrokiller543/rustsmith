@@ -17,6 +17,9 @@ const WIDE = 'wide'
 /** What each full view is called. */
 const VIEW_NAMES: Readonly<Record<FullSeat, string>> = { reader: 'Reader', workbench: 'Workbench' }
 
+/** The rows the docked pane asks for, which the engine gives it above the prompt of a terminal too narrow for a dock, instead of a third of the window: enough for a card with its answer between the rows that stay. A dock beside the transcript has its own height. */
+const DOCKED_ROWS = 24
+
 /** The command that opens the sidebar. */
 export const COMMAND = 'work'
 
@@ -38,7 +41,7 @@ function titleOf({ seat, tab }: Place): string {
 
 /** What to ask the engine to open for a place: the pane with the keyboard, docked, or as a full view that Escape leaves. */
 function askFor(place: Place): PaneOpenArgs {
-  if (place.seat === 'dock') return { id: WORK_PANE, title: TAB_NAMES[DEFAULT_TAB], focus: true }
+  if (place.seat === 'dock') return { id: WORK_PANE, title: TAB_NAMES[DEFAULT_TAB], focus: true, rows: DOCKED_ROWS }
 
   return { id: WORK_PANE, title: titleOf(place), focus: true, placement: FULL, closeOnEscape: true }
 }
