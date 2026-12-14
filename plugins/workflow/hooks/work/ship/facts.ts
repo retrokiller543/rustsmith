@@ -70,7 +70,7 @@ async function pullsOf(
 
   try {
     return forge.kind === 'github'
-      ? await readGitHub($, origin)
+      ? await readGitHub($, origin, [branch, base])
       : await readForgejo($, origin, forge.login, [{ name: branch, head }, { name: base, head: null }])
   } catch (error) {
     return { error: messageOf(error) }

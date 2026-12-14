@@ -6,7 +6,7 @@ import { originName, type Origin } from './origin'
 import type { CiState, ReviewState } from './state'
 
 const PUBLIC_HOST = 'github.com'
-const LIMIT = '100'
+const LIMIT = '20'
 const FIELDS = 'number,state,isDraft,headRefName,headRefOid,comments,statusCheckRollup,url'
 const CHECK_STATE = [
   'if .__typename == "CheckRun"',
@@ -66,20 +66,18 @@ export async function isGitHub($: EngineInterface, host: string): Promise<boolea
   return host === PUBLIC_HOST || succeeds($, ['gh', 'auth', 'status', '--hostname', host])
 }
 
-export async function readGitHub($: EngineInterface, origin: Origin): Promise<BranchPullRequest[]> {
+/** The author's latest pull requests of each named branch, one `gh pr list --head` read per distinct branch, since one list of every branch with its checks times out where there are many. Rejects when any read fails, so a missing answer is never taken for a missing pull request. */
+export async function readGitHub($: EngineInterface, origin: Origin, branches: readonly string[]): Promise<BranchPullRequest[]> {
   const repo = originName(origin)
-  const argv = ['gh', 'pr', 'list', '--repo', repo, '--author', '@me', '--state', 'all']
-  const raws = await runJson<GitHubPullRequest[]>($, [
-    ...argv,
-    '--limit',
-    LIMIT,
-    '--json',
-    FIELDS,
-    '--jq',
-    PROJECTION,
-  ])
+  const lists = await Promise.all(
+    [...new Set(branches)].map(branch =>
+      runJson<GitHubPullRequest[]>($, [
+        'gh', 'pr', 'list', '--repo', repo, '--author', '@me', '--state', 'all', '--head', branch, '--limit', LIMIT, '--json', FIELDS, '--jq', PROJECTION,
+      ]),
+    ),
+  )
 
-  return raws.map(raw => ({
+  return lists.flat().map(raw => ({
     branch: raw.branch,
     pullRequest: {
       number: raw.number,

@@ -34,7 +34,7 @@ export async function readPulls($: EngineInterface, repo: string, branches: read
   if (origin === null || forge === null) throw new CliError('forge', origin === null ? `${repo} has no origin remote` : `neither gh nor tea is logged in to ${origin.host}`)
 
   const tips = await Promise.all(branches.map(async ({ name }) => ({ name, head: await captureLine($, ['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`], repo) })))
-  const listed = pickPerBranch(forge.kind === 'github' ? await readGitHub($, origin) : await readForgejo($, origin, forge.login, tips), branches.map(branch => branch.name))
+  const listed = pickPerBranch(forge.kind === 'github' ? await readGitHub($, origin, branches.map(branch => branch.name)) : await readForgejo($, origin, forge.login, tips), branches.map(branch => branch.name))
   const reader = forge.kind === 'github' ? gitHubReader($, origin) : forgejoReader($, origin, forge.login)
   const read = await Promise.all(
     branches.map(async ({ name, worktree, pull, merged }) => {

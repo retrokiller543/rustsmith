@@ -12,6 +12,17 @@ export type TestEngine = Parameters<TestBody>[0]
 /** A canned command result, keyed by the command line's leading words. */
 export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** Whether the engine dropped the output over its limit. */ isTruncated?: boolean }
 
+/** The reply of a fake `gh pr list` as the real one gives it: only the pull requests of the branch `--head` names, and all of them without it. Any other command, or a reply that is not a list, passes as it is. */
+function listedForHead(line: string, reply: Reply): Reply {
+  const head = /^gh pr list .*--head (\S+)/.exec(line)?.[1]
+
+  if (head === undefined || reply.stdout === undefined) return reply
+
+  const listed: unknown = JSON.parse(reply.stdout)
+
+  return Array.isArray(listed) ? { ...reply, stdout: JSON.stringify(listed.filter(pull => pull.branch === head)) } : reply
+}
+
 /** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with, and `unplacedFull` the reason the engine places no pane that asks for a full seat: its open answers `isPlaced: false`, and the pane stays in the list, undrawn; `undocked` is the reason the engine places no docked tab: its open answers `isPlaced: false` for a pane that asks for no seat; `isDrawnLate` leaves a mounted pane as it was drawn when the plugin asks for a redraw, for a press that comes before it. */
 export type Host = {
   commands: Record<string, Reply>
@@ -328,7 +339,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     const canned = head === undefined
       ? (replyFor(host.commandsIn?.[cwd] ?? {}, e.argv) ?? replyFor(host.commands, e.argv) ?? { exitCode: 127 })
       : { stdout: `${head}\n` }
-    const reply = own ?? canned
+    const reply = listedForHead(line, own ?? canned)
 
     calls.push(line)
 
