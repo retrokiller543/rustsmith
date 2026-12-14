@@ -307,6 +307,17 @@ test('the work of a question is written under it and read back with the question
   expect(entry?.isWorkUnread).toBe(false)
 })
 
+test('the work of a question is the last line of its bullet, after its options, recommendation, answer kind and context, and the bullet reads back as the same question', () => {
+  const options = [{ label: 'Wide', detail: 'all of it', isRecommended: true }, { label: 'Narrow', detail: '', isRecommended: false }]
+  const question = questionWith(options, { work: WORK, answer: 'multi', context: 'Pick the shape.' })
+  const bullet = formatQuestion(question)
+  const lines = bullet.split('\n').map(line => line.trim().split(':')[0])
+  const [entry] = readEntries(`## Open questions\n\n${bullet}\n`, TREE, QUESTIONS)
+
+  expect(lines.slice(1)).toEqual(['Options', 'Details', 'Recommended', 'Answer', 'Context', 'Work'])
+  expect(entry?.question).toMatchObject({ id: 'Q1', text: 'Which?', options, answer: 'multi', context: 'Pick the shape.', work: WORK })
+})
+
 test('a question without work writes no line and reads back without the field', () => {
   const text = `## Open questions\n\n${formatQuestion(questionWith([], { work: null }))}\n`
   const [entry] = readEntries(text, TREE, QUESTIONS)

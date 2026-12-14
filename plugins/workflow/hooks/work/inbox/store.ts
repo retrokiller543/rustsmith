@@ -85,7 +85,7 @@ function dayOf(at: number): string {
   return new Date(at).toISOString().slice(0, 10)
 }
 
-/** The bullet a question is written as. */
+/** The bullet a question is written as. The `Work:` line stands last, after `Context:`: a version of the plugin from before that line joins a line it does not know to the field above it, so there the repository path lands in the context text and not in the options, the recommendation or the answer. */
 export function formatQuestion(question: Question): string {
   const { options } = question
   const recommended = options.findIndex(option => option.isRecommended)
@@ -99,9 +99,9 @@ export function formatQuestion(question: Question): string {
 
   if (question.answer !== readChoices(options, undefined).answer) lines.push(`  Answer: ${question.answer}`)
 
-  if (question.work != null) lines.push(`  Work: ${escapeField(question.work.id)}${OPTION_SEPARATOR}${escapeField(question.work.repo)}`)
-
   if (question.context !== '') lines.push(`  Context: ${escapeBlock(question.context)}`)
+
+  if (question.work != null) lines.push(`  Work: ${escapeField(question.work.id)}${OPTION_SEPARATOR}${escapeField(question.work.repo)}`)
 
   return lines.join('\n')
 }

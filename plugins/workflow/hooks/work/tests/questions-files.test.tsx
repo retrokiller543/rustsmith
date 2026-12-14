@@ -13,6 +13,8 @@ import { ELSEWHERE, FILE, HOST, QUESTIONS } from './questions-kit'
 import { registeredPlan, start } from './registered-kit'
 import { keptScope, unreadableScope } from './scope-kit'
 
+const PLAN_WORK = `  Work: plan:${SLUG} · ${ROOT}`
+
 const Q4 = 'Q4 Does select-all cover only the current page?'
 
 test("a question is written in the file's layout, with a multi-line text joined onto one line", async ($, on) => {
@@ -82,6 +84,26 @@ test('Send writes Answered under the question and close_question writes Closed; 
   expect(text).toContain('  Context: affects the Table selection model in T3.\n  Answered: current page (1970-01-01)\n')
   expect(text).toContain('- **Q9** (asked 2026-12-10): Another?\n  Closed: moot (1970-01-01)\n')
   expect(text).toContain('- **Q5**')
+})
+
+test('a question whose Work line stands last is settled by a line after it, and reads back settled with its work', async ($, on) => {
+  const text = FILE.replace('T3.\n', `T3.\n${PLAN_WORK}\n`).replace('- **Q5**', '- **Q9** (asked 2026-12-10): Another?\n' + PLAN_WORK + '\n- **Q5**')
+  const trace = fakeHost(on, { ...HOST, files: { [QUESTIONS]: text } })
+
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  await pick(ui, questionKey({ worktree: TREE, id: 'Q4' }), 0)
+  await ui.press({ key: 'send' })
+  await ui.unmount()
+  await close($, 'Q9', { reason: 'moot' })
+
+  const settled = trace.files.get(QUESTIONS) ?? ''
+
+  expect(settled).toContain(`${PLAN_WORK}\n  Answered: current page (1970-01-01)\n`)
+  expect(settled).toContain(`${PLAN_WORK}\n  Closed: moot (1970-01-01)\n`)
+  expect(readEntries(settled, TREE, QUESTIONS).filter(entry => entry.question.id !== 'Q5').map(entry => [entry.isSettled, entry.question.work])).toEqual([[true, { repo: ROOT, id: `plan:${SLUG}` }], [true, { repo: ROOT, id: `plan:${SLUG}` }]])
 })
 
 test('a question asked before the first refresh does not reuse an id its file already holds', async ($, on) => {
@@ -212,8 +234,6 @@ test('a question asked outside a repository is closed by its answer once the ses
 
   expect((await close($, 'Q1')).result).toBe('Q1 was not open.')
 })
-
-const PLAN_WORK = `  Work: plan:${SLUG} · ${ROOT}`
 
 test('a question asked while this session has unmerged work is written with that work, and reads back with it', async ($, on) => {
   const { files } = await start($, on, registeredPlan())
