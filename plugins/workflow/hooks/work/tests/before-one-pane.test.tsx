@@ -78,3 +78,21 @@ test('panes that cannot be listed when the session starts are told, and the sess
   await startSession($)
   expect(trace.toasts).toContainEqual(expect.stringMatching(/^A pane of an earlier version could not be closed: .*no panes here/))
 })
+
+const TOLD = /^The place of an earlier version could not be taken over: .*the state is broken/
+
+for (const [what, key] of [['read', 'seatFrom'], ['written', 'tab']] as const) {
+  test(`a state that cannot be ${what} is told when the session starts, which goes on and closes the old panes`, async ($, on) => {
+    const trace = fakeHost(on, { commands: NO_FORGE })
+
+    stateHolds(on, 'seat', 'reader')
+    if (what === 'written') stateHolds(on, 'seatFrom', 'workflow-review')
+    on(what === 'read' ? 'state.get' : 'state.set', { plugin: 'workflow', key } as object, () => ({ deny: 'the state is broken' }))
+    trace.panes.open({ id: 'workflow-inbox', title: 'Needs you' })
+    trace.panes.open({ id: WORK_PANE, title: 'Work' })
+    await startSession($)
+    expect(trace.toasts).toContainEqual(expect.stringMatching(TOLD))
+    expect(trace.registered).toEqual(['work'])
+    expect([...trace.panes.titles.keys()]).toEqual([WORK_PANE])
+  })
+}

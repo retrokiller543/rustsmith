@@ -110,8 +110,8 @@ export type Host = {
   concurrent?: { path: string; text: string; /** The write then rejects, as one that waited too long on another session's does, instead of answering a miss. */ rejects?: boolean }
 }
 
-/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the panes as the engine holds them, every open of a pane in order with what it asked for, and how often it asked for a redraw. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: FakePanes; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true; rows?: number }[]; repaints: number }
+/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the panes as the engine holds them, every open of a pane in order with what it asked for, how often it asked for a redraw, and the commands it registered, as `registered`. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: FakePanes; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true; rows?: number }[]; repaints: number; registered: string[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -218,11 +218,11 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const kept = versionedStore(host.store, host.racedStore)
   const stored = kept.values
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [], panes: fakePanes(() => ({ full: host.unplacedFull, docked: host.undocked })), opens: [], repaints: 0 }
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [], panes: fakePanes(() => ({ full: host.unplacedFull, docked: host.undocked })), opens: [], repaints: 0, registered: [] }
 
   fakeFs(on, host, trace)
 
-  on('command.register', () => ({ value: { command: 'work' } }))
+  on('command.register', (_, e) => (trace.registered.push(e.name), { value: { command: 'work' } }))
   on('tool.register', (_, e, next) => ((host.unregistrable ?? []).includes(e.name) ? next(e) : { value: { tool: `mcp__workflow__${e.name}` } }))
   if (host.isClockHeld !== true) {
     on('clock.now', () => {
