@@ -135,7 +135,7 @@ test('a new item raises one notification; what was there at load does not', asyn
 
   await ask($, 'Ship behind a feature flag?', { worktree: TREE })
   expect(trace.notifications).toEqual([`${BRANCH}: Q1 Ship behind a feature flag?`])
-  expect(trace.toasts).toContain(`${BRANCH}: Q1 Ship behind a feature flag?`)
+  expect(trace.toasts).toEqual([`${BRANCH}: Q1 Ship behind a feature flag? · /work inbox full`])
 })
 
 test('a plan question shows its bold question as the title and its background as the Markdown it is written in', async ($, on) => {

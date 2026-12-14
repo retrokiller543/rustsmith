@@ -10,6 +10,7 @@ import { parsePlan, splitQuestion } from '../plan'
 import type { GateRecord, GateRow, ReviewResult } from '../records'
 import { safeLine } from '../ship/model'
 import type { Checkout } from '../state'
+import { lineCount } from '../view/plan-text'
 import { briefOf, plural } from '../view/shared'
 import { cut } from '../watch/clean'
 import type { DoneItem, PendingItem } from '../watch/model'
@@ -132,12 +133,11 @@ export function doneCard({ number, kind, summary, url }: DoneItem): CardText {
 /** A finished plan that waits for approval: its size, and the exact text the answer is about. */
 export function readyCard({ title, text }: ReadyPlan): CardText {
   const tasks = parsePlan('', text).tasks.filter(task => task.parent === null && task.id !== REVIEW_TASK)
-  const lines = text.replace(/\n$/, '').split('\n')
 
   return {
     ...BARE,
     title: readyTitle(title),
-    meta: `${plural(tasks.length, 'task')} · ${plural(lines.length, 'line')}`,
+    meta: `${plural(tasks.length, 'task')} · ${plural(lineCount(text), 'line')}`,
     body: text,
     options: offered('Approve', 'Changes needed'),
     isExact: true,

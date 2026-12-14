@@ -10,3 +10,21 @@ export function cellsOf(text: string): number {
 
   return cells
 }
+
+/** A text in at most `columns` cells, cut with `…` when it takes more. */
+export function fitted(text: string, columns: number): string {
+  let kept = ''
+  let cells = 0
+
+  if (cellsOf(text) <= columns) return text
+
+  for (const char of text) {
+    cells += cellsOf(char)
+
+    if (cells >= columns) break
+
+    kept += char
+  }
+
+  return `${kept}…`
+}

@@ -19,6 +19,11 @@ export async function toggleExpanded($: EngineInterface, key: string) {
   await update($, expanded, current => toggled(current, key))
 }
 
+/** Unfolds a card, which stays unfolded when it is already. */
+export async function unfold($: EngineInterface, key: string) {
+  await update($, expanded, current => (current.includes(key) ? current : [...current, key]))
+}
+
 /** What of the Needs you cards is unfolded: their keys, and by key the part a long text was turned to. */
 export type Unfolded = { open: readonly string[]; parts: Readonly<Record<string, number>> }
 

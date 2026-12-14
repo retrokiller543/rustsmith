@@ -2,17 +2,25 @@ import type { EngineInterface } from 'claude-code'
 
 import { collectInbox } from './inbox/collect'
 import { readQuestions } from './inbox/questions'
-import { INBOX_PANE, REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
+import { type DockedPane, INBOX_PANE, REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
 import { board } from './state'
 
 /** One tab of the sidebar: the pane it is and its name, which its title starts with. */
-export type Tab = { id: string; name: string }
+export type Tab = { id: DockedPane; name: string }
+
+/** The name of each docked pane. */
+export const TAB_NAMES: Readonly<Record<DockedPane, string>> = {
+  [INBOX_PANE]: 'Needs you',
+  [WORK_PANE]: 'Work',
+  [REVIEW_PANE]: 'Review',
+  [TASKS_PANE]: 'Tasks',
+}
 
 export const TABS: Record<string, Tab> = {
-  inbox: { id: INBOX_PANE, name: 'Needs you' },
-  work: { id: WORK_PANE, name: 'Work' },
-  review: { id: REVIEW_PANE, name: 'Review' },
-  tasks: { id: TASKS_PANE, name: 'Tasks' },
+  inbox: { id: INBOX_PANE, name: TAB_NAMES[INBOX_PANE] },
+  work: { id: WORK_PANE, name: TAB_NAMES[WORK_PANE] },
+  review: { id: REVIEW_PANE, name: TAB_NAMES[REVIEW_PANE] },
+  tasks: { id: TASKS_PANE, name: TAB_NAMES[TASKS_PANE] },
 }
 
 /** How many findings failed in the last review of every checkout; the manual ones are counted in Needs you. */
@@ -21,7 +29,7 @@ function failedFindings(): number {
 }
 
 /** The title of each tab by its pane: the name, with its count when there is one. */
-function titled(counts: Readonly<Record<string, number>>): Record<string, string> {
+function titled(counts: Readonly<Partial<Record<DockedPane, number>>>): Record<string, string> {
   return Object.fromEntries(Object.values(TABS).map(({ id, name }) => [id, (counts[id] ?? 0) === 0 ? name : `${name} ${counts[id]}`]))
 }
 

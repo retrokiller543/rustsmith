@@ -52,6 +52,12 @@ test('a gate that closes blocked puts one item under Notifications and notifies 
   expect(trace.notifications).toEqual([NOTICE])
 })
 
+test('the card of a blocked gate says how many rows are left open', async ($, on) => {
+  await started($, on)
+  await block($)
+  expect((await shown($)).text).toContain('1 row left open')
+})
+
 test('a reload of the mod neither adds a second item nor notifies again', async ($, on) => {
   const trace = await started($, on)
 

@@ -41,7 +41,7 @@ test('a plan goes from draft to a committed copy in its own worktree once the pe
 })
 
 test('the item names the draft, its stacks and its tasks once its text is read', async ($, on) => {
-  await begin($, on)
+  await begin($, on, { unplacedFull: 'no window' })
   await show($)
 
   const ui = await openInbox($)

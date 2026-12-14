@@ -32,7 +32,7 @@ test('the focus falls to the first item when its own is gone, and to none when n
 })
 
 test('moving the ring onto an element of an item gives the item the focus once, and onto `send` leaves it', async () => {
-  const { moveTo, writes } = focusSession()
+  const { focused, moveTo } = focusSession()
 
   await moveTo(`answer-${idOf('Q2')}`)
   await moveTo(`choice-${idOf('Q2')}-0`)
@@ -40,15 +40,15 @@ test('moving the ring onto an element of an item gives the item the focus once, 
   await moveTo(undefined)
   await moveTo(`more-${idOf('Q1')}`)
 
-  expect(writes).toEqual([keyOf('Q2'), keyOf('Q1')])
+  expect(focused()).toEqual([keyOf('Q2'), keyOf('Q1')])
 })
 
 test('an element of the second of two items sharing a key gives its own card the focus', async () => {
-  const { moveTo, writes } = focusSession(['Q1', 'Q1'])
+  const { focused, moveTo } = focusSession(['Q1', 'Q1'])
 
   await moveTo(`answer-${idOf('Q1')}-2`)
 
-  expect(writes).toEqual([`${keyOf('Q1')}-2`])
+  expect(focused()).toEqual([`${keyOf('Q1')}-2`])
 })
 
 test('every move of the ring is handed on as it came', async () => {

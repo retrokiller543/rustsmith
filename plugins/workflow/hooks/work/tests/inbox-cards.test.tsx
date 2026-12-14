@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
 import { CONSENT_DETAIL, CONSENT_KEY, CONTEXT, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, HELD_DRAFT, heldKey, MANUAL_KEY, PLAN_QUESTION_KEY, QUESTION_KEY } from './inbox-cards-kit'
-import { cards, fields, headings, hotkeys, type InboxUi, markdown, openItem, shownText, titles } from './inbox-kit'
+import { cards, fields, headings, hotkeys, markdown, mountReader, openItem, shownText, titles, type InboxUi } from './inbox-kit'
 import { PLAN } from './items-kit'
 import { links } from './session-kit'
 
@@ -70,8 +70,12 @@ test('the plan card has Read and its own two keys, and hands the text over unmod
   expect(await markdown(ui)).toEqual([])
 
   await ui.press({ key: `more-${slug(planKey)}` })
-  expect(await markdown(ui)).toEqual([PLAN])
   await ui.unmount()
+
+  const reader = await mountReader($)
+
+  expect((await markdown(reader)).join('')).toBe(PLAN)
+  await reader.unmount()
 })
 
 test('a notice is opened to be read and put away, and takes no answer', async ($, on) => {
@@ -96,6 +100,22 @@ test('an answered item that is not open is a tick, its title and its answer', as
 
   expect(folded?.text).toBe('✓ Q1 Name the flag? --zone')
   expect(await shownText(ui)).toContain('1/7')
+  await ui.unmount()
+})
+
+test('a consent and a held reply that are not open say that their text is the exact one, which an approval is for as it is', async ($, on) => {
+  const { ui } = await everyKind($, on)
+
+  expect((await ui.findAll({ type: 'Text', text: /^(needs your approval|held reply) · exact text kept$/ })).map(({ text }) => text)).toEqual(['needs your approval · exact text kept', 'held reply · exact text kept'])
+  await ui.unmount()
+})
+
+test('a question that is not open lists its options on its dim line', async ($, on) => {
+  const { ui } = await everyKind($, on)
+
+  expect((await ui.find({ type: 'Text', text: /--tz \/ --zone$/ }))?.text).toContain('--tz / --zone')
+  await openItem(ui, QUESTION_KEY)
+  expect(await ui.find({ type: 'Text', text: /--tz \/ --zone$/ })).toBeUndefined()
   await ui.unmount()
 })
 

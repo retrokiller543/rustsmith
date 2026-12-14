@@ -1,12 +1,18 @@
-import type { EngineInterface, On } from 'claude-code'
-
 import type { Question } from '../../../types'
 import { registerFocusHooks } from '../inbox/focus'
 import { questionKey } from '../inbox/collect'
+import type { ReadyPlan } from '../items/model'
 import { slug } from '../view/inbox'
+import { captured, type EngineSetup, fakeEngine } from './engine-kit'
+import { ROOT } from './fixtures'
 
-/** The mod's `ui.focus` hook as the engine calls it. */
-type FocusHook = ($: EngineInterface, e: { requestId: string; element?: string }, next: (e: unknown) => Promise<unknown>) => Promise<unknown>
+/** Lets what a control started, which nothing waits for, come to its end. */
+export async function settled() {
+  for (let turn = 0; turn < 40; turn++) await Promise.resolve()
+}
+
+/** A plan that waits for its approval. */
+export const READY: ReadyPlan = { repo: ROOT, slug: 'csv', digest: 'abc', title: 'CSV export', detail: '', text: '# CSV\n' }
 
 /** A question of the Needs you tab, with no worktree. */
 export function open(id: string): Question {
@@ -23,46 +29,21 @@ export function idOf(id: string): string {
   return slug(keyOf(id))
 }
 
-/** The `ui.focus` hook the mod registers, which a test cannot raise through `$`, taken as it registers. */
-function focusHook(): FocusHook {
-  let hook: FocusHook | undefined
-  const on = (event: string, _matcher: object, handler: FocusHook) => {
-    if (event === 'ui.focus') hook = handler
-
-    return { catch: () => undefined }
-  }
-
-  registerFocusHooks(on as unknown as On)
-
-  return hook as FocusHook
+/** The `ui.focus` hook the mod registers and the handler of its failures. */
+export function focusHooks() {
+  return captured<{ requestId: string; element?: string }>(registerFocusHooks, 'ui.focus')
 }
 
-/** The focus hook over an engine that holds the open questions numbered `numbers`, as it hands events on, writes the focus and moves the ring, which the test engine does not do for a mod. */
-export function focusSession(numbers: readonly string[] = ['Q1', 'Q2'], stored: Record<string, unknown> = {}) {
-  const writes: unknown[] = []
+/** The focus hook over a fake engine that holds the open questions numbered `numbers`, with what that was asked, the focus it was given each time and the moves that were handed on. */
+export function focusSession(numbers: readonly string[] = ['Q1', 'Q2'], stored: Record<string, unknown> = {}, refusals: Omit<EngineSetup, 'stored'> = {}) {
+  const engine = fakeEngine({ ...refusals, stored: { questions: { next: 3, open: numbers.map(open) }, ...stored } })
   const handed: unknown[] = []
-  const rings: string[] = []
-  const held: Record<string, unknown> = { questions: { next: 3, open: numbers.map(open) }, ...stored }
-  const $ = {
-    state: {
-      get: async (ref: { key: string }) => ({ value: held[ref.key], version: 1 }),
-      set: async (ref: { key: string }, value: unknown) => {
-        if (ref.key === 'focus') writes.push(value)
-
-        held[ref.key] = value
-
-        return { isSet: true, version: 2 }
-      },
-    },
-    ui: { focus: async ({ key }: { key: string }) => void rings.push(key) },
-  } as unknown as EngineInterface
-  const hook = focusHook()
+  const { hook } = focusHooks()
 
   return {
-    $,
-    writes,
+    ...engine,
     handed,
-    rings,
-    moveTo: (element?: string) => hook($, { requestId: 'workflow-inbox', element }, async e => void handed.push(e)),
+    focused: () => engine.writes.filter(({ key }) => key === 'focus').map(({ value }) => value),
+    moveTo: (element?: string, requestId = 'workflow-inbox') => hook(engine.$, { requestId, element }, async e => void handed.push(e)),
   }
 }

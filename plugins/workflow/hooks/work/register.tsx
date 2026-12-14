@@ -1,7 +1,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { registerConfigHooks, registerConfigTool, startSetup, wakeSetup } from './config/register'
-import { messageOf } from './errors'
+import { messageOf, TOO_LONG } from './errors'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
@@ -14,6 +14,7 @@ import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
 import { openingTitles, TABS } from './pane-titles'
 import { REVIEW_PANE, TASKS_PANE, WORK_PANE } from './panes'
+import { COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
@@ -28,8 +29,8 @@ import { drawTasks } from './view/tasks'
 import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
-const COMMAND = 'work'
 const SETUP_ARG = 'setup'
+const ARGUMENTS = `[${[...Object.keys(TABS), SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -77,7 +78,7 @@ export const register: Register = on => {
     await $.command.register({
       name: COMMAND,
       description: 'Open the work sidebar: what needs you, worktrees and pull requests, reviews and gates, and plan tasks',
-      argumentHint: '[inbox | work | review | tasks | setup]',
+      argumentHint: ARGUMENTS,
     })
     void refreshEverything($).catch(ignore)
     startTimers($)
@@ -94,9 +95,9 @@ export const register: Register = on => {
   on('command.run', { command: COMMAND }, async ($, e) => {
     if (e.args.trim() === SETUP_ARG) return startSetup($)
 
-    const shown = TABS[e.args.trim() || 'work']
+    const asked = await wanted($, e.args)
 
-    if (shown === undefined) return { text: `Usage: /work [${Object.keys(TABS).join(' | ')} | ${SETUP_ARG}]` }
+    if (asked === null) return { text: `Usage: /work ${ARGUMENTS}` }
 
     await refreshEverything($).catch(ignore)
 
@@ -104,10 +105,8 @@ export const register: Register = on => {
 
     for (const { id } of Object.values(TABS)) await $.ui.open({ id, title: titles[id] })
 
-    const opened = await $.ui.open({ id: shown.id, title: titles[shown.id], focus: true })
-
-    return { text: opened.isPlaced ? `Work sidebar opened on ${shown.name}.` : `Work sidebar not shown: ${opened.reason}` }
-  }).catch(($, e, next) => next(e))
+    return { text: await showSeat($, asked) }
+  }).catch(($, e, next) => ({ text: `/${COMMAND} failed: ${next.error.message ?? TOO_LONG}` }))
 
   on('agent.spawn', async ($, e, next) => {
     const tier = tierOf(e.subagentType)
@@ -190,6 +189,7 @@ export const register: Register = on => {
   registerGateHooks(on)
   registerShipHooks(on)
   registerConfigHooks(on)
+  registerSeatHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
   on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, async ($, e) => drawReview($.ui.resolve(e), await readExpanded($), key => void toggleExpanded($, key)))
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))

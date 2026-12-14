@@ -71,7 +71,7 @@ export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {})
 }
 
 /** Holds a value of the mod's `$.state` as an earlier version or another run of the mod left it; `kept` is the last one written. The tab is not told of a change to it, so a test opens it again. */
-export function stateHolds(on: TestOn, key: 'focus' | 'expanded' | 'drafts' | 'seen', value: unknown): { kept: unknown } {
+export function stateHolds(on: TestOn, key: 'focus' | 'expanded' | 'parts' | 'source' | 'drafts' | 'seen' | 'seat', value: unknown): { kept: unknown } {
   const store = { kept: value }
   let version = 1
 
