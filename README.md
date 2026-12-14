@@ -225,7 +225,8 @@ name is a plan's slug, an act's branch or any branch of a plan, and opens the Wo
 is unknown or ambiguous changes nothing and lists what can be attached; with works of several repositories
 each is listed as `<folder>:<name>`, and that form picks one. An exact name wins over a branch of other
 work; where two works would still be listed alike, each is listed by what tells them apart (more parent
-folders, as `a/app:csv`, or `plan:csv` and `act:csv`), and every listed name picks exactly one work. A
+folders, as `a/app:csv`, the repository's whole path, as `/app:csv`, when one repository's path ends in
+another's, or `plan:csv` and `act:csv`), and every listed name picks exactly one work. A
 repository whose work items were never read, or could not be read by the latest refresh, is named in the
 answer, and so is a refresh that failed; then the answer never says that no work is registered. `/work attach none` detaches.
 

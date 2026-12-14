@@ -103,6 +103,21 @@ boardTest('two repositories of the same folder name and slug are told apart by m
   expect(attaching('x').text).toBe('No work is named x. Attach one of: a/app:csv, b/app:csv.')
 })
 
+boardTest('two repositories where the whole path of one ends the path of the other are told apart by the whole path, and every listed name picks one work', () => {
+  setBoard([planIn('csv', '/w/csv', '/app'), planIn('csv', '/w/csv-b', '/srv/app')])
+
+  const { scope, text } = attaching('app:csv')
+
+  expect(scope).toBeNull()
+  expect(text).toBe('app:csv names several works; say which: /app:csv, srv/app:csv.')
+  expect(pickedRepos('/app:csv')).toEqual(['/app'])
+  expect(pickedRepos('srv/app:csv')).toEqual(['/srv/app'])
+
+  for (const name of listedNames(attaching('x').text)) expect(attaching(name).scope).not.toBeNull()
+
+  expect(listedNames(attaching('x').text)).toHaveLength(2)
+})
+
 boardTest('a slug equal to a branch of other work picks the work of that name', () => {
   const holder = entryOf({ ...planOf('other', [bareBranch('csv', { worktree: null })]), session: 's1' })
 

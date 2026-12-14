@@ -18,11 +18,11 @@ export const ATTACH_USAGE = `${ATTACH} <name | ${DETACH}>`
 /** How well a name picks an item: an exact name of the work first, and a branch of a plan after it. */
 type Rank = 0 | 1
 
-/** The parts of a repository's path from its folder up, each with one more parent folder: `/w/a/app` is `app`, then `a/app`, then `w/a/app`. */
+/** The parts of a repository's path from its folder up, each with one more parent folder, and last the whole path: `/w/a/app` is `app`, then `a/app`, then `w/a/app`, then `/w/a/app`. The whole path tells apart `/app` from `/srv/app`, whose longest form without it is the same. */
 function folderForms(repo: string): string[] {
   const parts = repo.split('/').filter(part => part !== '')
 
-  return parts.map((_, index) => parts.slice(parts.length - 1 - index).join('/'))
+  return [...parts.map((_, index) => parts.slice(parts.length - 1 - index).join('/')), repo]
 }
 
 /** The names an item answers to, each with its rank: its work name and its id (`plan:csv`, `act:fix/x`) exactly, any other branch of it second, and each of them again after any of the repository's folder forms and a colon. */
