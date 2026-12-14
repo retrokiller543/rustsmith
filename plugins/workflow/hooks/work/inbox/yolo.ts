@@ -16,9 +16,9 @@ const YOLO_RULES = [
 /** What YOLO never decides: approvals, which post to the forge in the person's name, approve a plan, or give up or take over work, and notices, which ask nothing. */
 const NOT_YOLOABLE: readonly InboxKind[] = ['approval', 'ready', 'consent', 'blocked', 'handoff', 'done']
 
-/** Whether YOLO may decide an item. */
+/** Whether YOLO may decide an item: not one that is held, which this session does not answer. */
 export function isYoloable(item: InboxItem): boolean {
-  return !NOT_YOLOABLE.includes(item.kind)
+  return !NOT_YOLOABLE.includes(item.kind) && item.held === undefined
 }
 
 function pastAnswers(items: readonly InboxItem[]): string {
@@ -42,9 +42,9 @@ export function composeYolo(answered: readonly { item: InboxItem; answer: string
 }
 
 /**
- * One shot: sends the drafted answers and hands every other open item except approvals to the
+ * One shot: sends the drafted answers and hands every other of `items` except approvals to the
  * agent to decide, as one message, marking them all answered. Items that arrive later wait for
- * the person again. Answers how many items it settled.
+ * the person again, and the drafts of any item it did not settle stay. Answers how many items it settled.
  */
 export async function sendYolo($: EngineInterface, items: readonly InboxItem[]): Promise<number> {
   const answered = pairDrafts(items, await readDrafts($))
@@ -53,7 +53,7 @@ export async function sendYolo($: EngineInterface, items: readonly InboxItem[]):
   if (left.length === 0 && answered.length === 0) return 0
 
   await settle($, [...answered, ...left.map(item => ({ item, answer: YOLO_ANSWER }))])
-  await discardDrafts($)
+  await discardDrafts($, [...answered.map(pair => pair.item), ...left])
   await $.prompt.submit({ text: composeYolo(answered, left), asUser: true })
 
   return answered.length + left.length

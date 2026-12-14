@@ -4,12 +4,13 @@ import { reviewKey } from '../decisions'
 import type { GateRow, ReviewResult } from '../records'
 import { orTell, messageOf } from '../errors'
 import { isStaleIn, placeIn } from '../inbox/cards'
-import { collectInbox, type InboxItem } from '../inbox/collect'
+import type { InboxItem } from '../inbox/collect'
 import { keepOnly, readUnfolded, turnTo } from '../inbox/expanded'
 import { focusOn, openAt } from '../inbox/focus'
 import { readQuestions } from '../inbox/questions'
 import { inTabOrder } from '../inbox/sections'
 import { tellLead } from '../lead-message'
+import { scopedInbox } from '../scope/inbox'
 import { goTo } from '../seats'
 import { board } from '../state'
 import { shownItems } from '../view/inbox'
@@ -34,7 +35,7 @@ async function waitingIn($: EngineInterface, plan: ReviewPlan): Promise<Waiting>
 
 /** The items of Needs you as its cards are numbered. */
 async function itemsOfInbox($: EngineInterface): Promise<InboxItem[]> {
-  return inTabOrder(collectInbox(await readQuestions($)))
+  return inTabOrder(await scopedInbox($, await readQuestions($)))
 }
 
 /** The key each manual finding and waiting gate row of the plan is drawn under, with the key of the item in Needs you that answers it. */

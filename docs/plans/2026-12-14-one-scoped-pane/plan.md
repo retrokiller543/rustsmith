@@ -180,7 +180,7 @@ again, on every tab.
   for a pane id other than the one that has the keyboard, as the real one does, so that the old code
   fails. Rules: GENERAL-1, GENERAL-2, GENERAL-6, GENERAL-17, GENERAL-20; done when: the checks pass,
   a test presses `f` on each tab and Escape from each full view, and the README describes the keys.
-- [ ] **T2 — The session's scope, and Needs you by scope** — depends on: T1; done when: the checks
+- [x] **T2 — The session's scope, and Needs you by scope** — depends on: T1; done when: the checks
   pass, and with two registered plans that both have items waiting, Needs you shows, counts, notifies
   and sends only those of the attached one
   - [ ] **T2.1 — The scope: its type, what it resolves to, and which work owns a checkout, a branch or
@@ -191,11 +191,11 @@ again, on every tab.
     `ownerOfBranch(name: string): WorkRef | null`, `isSameWork(a: WorkRef | null, b: WorkRef | null): boolean`,
     `scopedCheckouts(scope: Scope): Checkout[]`; done when: `some-tests.sh scope` passes with the
     cases auto, attached, ended item, none, and two repositories that hold the same slug
-  - [ ] **T2.2 — The `Work:` field of a question** — tier: standard; depends on: T2.1; files:
+  - [x] **T2.2 — The `Work:` field of a question** — tier: standard; depends on: T2.1; files:
     `inbox/store.ts`, `inbox/questions.ts`, `tests/questions-files.test.tsx`,
     `tests/questions-format.test.tsx`; done when: `some-tests.sh questions` passes, a question reads
     back with its work after a restart, and a file without the field reads as before
-  - [ ] **T2.3 — Owners in the inbox, and every shown, counted, notified and sent list filtered** —
+  - [x] **T2.3 — Owners in the inbox, and every shown, counted, notified and sent list filtered** —
     tier: standard; depends on: T2.2; files: `inbox/collect.ts`, `inbox/pane.ts`, `inbox/notify.ts`,
     `inbox/focus.ts`, `view/inbox-card.tsx`, `pane-titles.ts`, `findings/pane.ts`, `view/band.tsx`, `items/actions.ts`, their
     tests; done when: the tests for `inbox`, `band`, `gate` and `items` pass, Send and Let the agent
@@ -223,3 +223,13 @@ again, on every tab.
   a real terminal: in the Reader and in the boxed pane of a narrow terminal the field stays one row tall
   and cuts the text; docked at the side it grows to a third of the pane only. The field gets a width and
   a height that follows the text. Extra file: `view/inbox-card.tsx`, in a commit of its own.
+- **T2: a question the session asked itself is never held**, also when another session holds the work it
+  belongs to: its answer goes to the lead that asked. Which questions those are is kept in the session's
+  own state. A pending reply or fix of the watch is not held either, since only the session that watches
+  has it. New files: `scope/inbox.ts` and `inbox/asked.ts`.
+- **T2: a question about taking over work another session holds shows whatever work is attached**, since
+  the person must be able to answer it.
+- **T2: every item counts as seen once it waits**, so attaching to other work announces nothing that was
+  already there.
+- **T2 alone hides items that belong to no work while work is attached.** T3's "Other work" line counts
+  them too, so the two are merged together.

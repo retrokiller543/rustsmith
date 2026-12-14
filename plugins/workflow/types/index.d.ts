@@ -14,11 +14,19 @@ export type Question = {
   options: Option[]
   answer: AnswerKind
   askedAt: number
+  /** The work it was asked for, which may be in another repository than its worktree: the session's own unmerged work, or else the attached one, when it was asked. In the session that asked, it belongs to this work unless that session's own work holds its worktree; in any other, only when no work holds its worktree. Absent for a question asked before this was kept. */
+  work?: WorkRef | null
   /** The project file it is written to; absent while it lives in memory only. */
   file?: string
   /** Why writing it to a file failed, while it lives in memory only. */
   unsaved?: string
 }
+
+/** A piece of work as its registry names it: the path of the repository and the id of the item in it, `plan:<slug>` or `act:<branch>`. */
+export type WorkRef = { repo: string; id: string }
+
+/** The work a session shows: `auto` the newest unmerged work it registered, `item` the work it was attached to, `none` no work, so that what belongs to no work shows. */
+export type Scope = { kind: 'auto' } | ({ kind: 'item' } & WorkRef) | { kind: 'none' }
 
 /** A held question that was given a new number when it was saved, because its own was taken in the file. */
 export type Renumbered = { worktree: string | null; from: string; to: string }
@@ -49,8 +57,8 @@ export type Seat = 'dock' | 'reader' | 'workbench'
 export type Tab = 'work' | 'inbox' | 'tasks' | 'review'
 
 declare module 'claude-code' {
-  /** What the workflow plugin keeps in `$.state`. `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, `source` the keys of the items shown as their source text, `seat` the seat the person was last in and `tab` the tab they are on, which a full view goes back to. From before the one pane: the type `DockedPane` became `Tab`, the key `seatFrom` became `tab` (declared only so that the first run takes it over and retires it; do not use it), and the one pane is `workflow-work`. */
+  /** What the workflow plugin keeps in `$.state`. `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, `source` the keys of the items shown as their source text, `seat` the seat the person was last in and `tab` the tab they are on, which a full view goes back to, and `scope` the work the session shows and `asked` the questions this session asked itself, each as its worktree and its number on two lines. From before the one pane: the type `DockedPane` became `Tab`, the key `seatFrom` became `tab` (declared only so that the first run takes it over and retires it; do not use it), and the one pane is `workflow-work`. */
   interface PluginState {
-    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; seat: Seat; tab: Tab; seatFrom?: string | null; setup: SetupFlow }
+    workflow: { questions: QuestionBook; asked: string[]; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; seat: Seat; tab: Tab; scope: Scope; seatFrom?: string | null; setup: SetupFlow }
   }
 }

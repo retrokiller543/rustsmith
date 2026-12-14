@@ -6,6 +6,7 @@ import { reviewsKey } from '../items/review'
 import { partsOf, revealed } from '../view/plan-text'
 import { slug } from '../view/inbox'
 import { ROOT, type TestEngine } from './fixtures'
+import { stateHolds } from './inbox-cards-kit'
 import { openInbox, pick, shownText, shownTitles, type InboxUi } from './inbox-kit'
 import { answer, begin, changed, COPY, DRAFT, keptItems, PLAN, planItem, put, readyKey, registered, show, SLUG, unset, work } from './items-kit'
 import { sha256 } from './session-kit'
@@ -197,4 +198,12 @@ test('an approval another process records first is not overwritten', async ($, o
   raced.key = itemsKey(ROOT)
   expect(await work($, 'approve')).toContain('was approved by another call')
   expect(registered(trace)).toEqual([first])
+})
+
+test('drafting a plan sets the scope back to auto', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+
+  await begin($, on)
+  expect(await work($, 'draft', { slug: SLUG })).toContain('Registered')
+  expect(scope.kept).toEqual({ kind: 'auto' })
 })

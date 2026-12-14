@@ -1,11 +1,15 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Question, QuestionBook, Renumbered } from '../../../types'
+import type { Question, QuestionBook, Renumbered, WorkRef } from '../../../types'
+import { newestUnmerged } from '../items/facts'
 import { messageOf } from '../errors'
 import { excludeRecords } from '../record-files'
+import { attached, refOf } from '../scope/model'
+import { readScopeOrTell } from '../scope/state'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
+import { followAsked, readAsked, rememberAsked } from './asked'
 import type { Settling } from './store'
 import { ANSWER_KINDS, readChoices, text } from './options'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
@@ -58,6 +62,8 @@ export const CLOSE_SCHEMA = {
 export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
   const book = await read($, questions)
 
+  await readAsked($)
+
   return { ...book, open: book.open.map(question => ({ ...question, ...readChoices(question.options, question.answer) })) }
 }
 
@@ -71,6 +77,13 @@ function baseCheckout(): string | null {
 /** The worktree a question belongs to: the checkout that holds the path the agent named, else the path as named, else the base checkout. */
 function worktreeOf(named: string | null): string | null {
   return named === null ? baseCheckout() : (checkoutAt(named)?.path ?? named)
+}
+
+/** The work a new question is asked for, which its `Work:` line keeps: the newest unmerged work this session registered, which a question asked while planning belongs to, else the attached work. */
+async function workOfAsk($: EngineInterface): Promise<WorkRef | null> {
+  const work = newestUnmerged() ?? attached(await readScopeOrTell($))
+
+  return work === null ? null : refOf(work)
 }
 
 /** Writes a question to its file once `.tasks/` is git-ignored: the question as written, or why it could not be (null when it has no file to go to). */
@@ -95,13 +108,16 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
 
   if (asked === '') return null
 
+  const work = await workOfAsk($)
+
   return serially(async () => {
     const book = await readQuestions($)
-    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, answer, askedAt }
+    const draft: Question = { id: `Q${book.next}`, text: asked, context: text(input.context), worktree, options, answer, askedAt, work }
     const { written, cause } = await tryAppend($, file, draft, book.next)
     const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure ?? (worktree === null ? NO_REPOSITORY : undefined) }
 
     await update($, questions, current => ({ ...current, next: Math.max(current.next, numberOf(kept) + 1), open: [...current.open, kept] }))
+    await rememberAsked($, kept)
 
     return kept
   })
@@ -212,6 +228,8 @@ export async function syncQuestions($: EngineInterface, checkouts: readonly Chec
     for (const entry of renamed) $.ui.toast(renumberNotice(entry))
 
     if (JSON.stringify(book) !== JSON.stringify(stored)) await update($, questions, () => book)
+
+    await followAsked($, renamed, merged)
 
     return failures
   })

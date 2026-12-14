@@ -4,8 +4,10 @@ import type { ActItem, WorkItem } from '../items/model'
 import { cellsOf } from '../view/cells'
 import { NO_FORGE, REQUEST, type Host, type TestEngine, type TestOn } from './fixtures'
 import { ask } from './inbox-kit'
+import { OWNER_SCOPE } from './inbox-cards-kit'
 import { bareBranch, BOTTOM, FOLDER, planOf, SLUG, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
+import { keptScope } from './scope-kit'
 import { bandRow, mountBand, openSidebar, spawnImplementer } from './session-kit'
 import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
 
@@ -37,6 +39,14 @@ async function dotOf($: TestEngine, columns: number): Promise<unknown> {
 
 test('the band is one row for the newest unmerged item: its name, its stage and its tasks', async ($, on) => {
   const look = await banded($, on)
+
+  expect(await look()).toBe('● 2026-12-12-export Build · 2/5 tasks  /work')
+})
+
+test('the band is the row of the work the session is attached to, not of the newest', async ($, on) => {
+  keptScope(on, OWNER_SCOPE)
+
+  const look = await banded($, on, { items: [registeredPlan(UPPER_FOLDER), HANDED] })
 
   expect(await look()).toBe('● 2026-12-12-export Build · 2/5 tasks  /work')
 })

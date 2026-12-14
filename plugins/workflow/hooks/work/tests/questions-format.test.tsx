@@ -1,15 +1,29 @@
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { collectInbox } from '../inbox/collect'
 import { loadDrafts } from '../inbox/answers'
 import { readOptions } from '../inbox/options'
-import { formatQuestion, readEntries } from '../inbox/store'
-import { fakeHost, ROOT, TREE } from './fixtures'
+import { formatQuestion, loadQuestions, readEntries } from '../inbox/store'
+
+import { BRANCH, fakeHost, ROOT, TREE } from './fixtures'
+import { checkoutAtPath } from './scope-kit'
 import { startSession } from './session-kit'
 import { slug } from '../view/inbox'
 import { ask, askedTab, close, markdown, openInbox, pick, shownText, titles, write } from './inbox-kit'
 import { askedInFile, multiPicked, QUESTIONS, HOST, questionWith } from './questions-kit'
 
+const WORK = { repo: ROOT, id: 'plan:2026-12-12-export' }
+const WORK_LINE = `  Work: plan:2026-12-12-export · ${ROOT}`
+const UNREAD: [string, string][] = [
+  ['no repository', '  Work: plan:a'],
+  ['no id', `  Work:  · ${ROOT}`],
+  ['a third part', `  Work: plan:a · ${ROOT} · more`],
+  ['an id that names no plan or act', `  Work: task:a · ${ROOT}`],
+  ['an id with a space', `  Work: plan:a b · ${ROOT}`],
+  ['a repository that is no absolute path', '  Work: plan:a · app'],
+  ['nothing', '  Work:'],
+]
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
 const TRICKY_OPTIONS = ['a · b', 'c']
 const TRICKY_CONTEXT = 'see Closed: never'
@@ -274,4 +288,68 @@ test('a card keeps the context and the options of its question as they are store
   const [item] = collectInbox({ next: 2, open: [questionWith(options)] })
 
   expect(item).toMatchObject({ title: 'Q1 Which?', body: 'Pick one.', options, place: null, isExact: false })
+})
+
+
+/** A questions file with one open question and this `Work:` line under it. */
+function fileWith(line: string): string {
+  return ['## Open questions', '', '- **Q1** (asked 2026-12-10): Which?', line, ''].join('\n')
+}
+
+test('the work of a question is written under it and read back with the question, escapes and all', () => {
+  const tricky = { repo: '/work/app', id: 'act:feat/a·b[x]' }
+  const text = `## Open questions\n\n${formatQuestion(questionWith([], { work: tricky }))}\n`
+  const [entry] = readEntries(text, TREE, QUESTIONS)
+
+  expect(formatQuestion(questionWith([], { work: WORK }))).toContain(WORK_LINE)
+  expect(text).toContain('Work: act:feat/a\\·b\\[x\\] · /work/app')
+  expect(entry?.question.work).toEqual(tricky)
+  expect(entry?.isWorkUnread).toBe(false)
+})
+
+test('the work of a question is the last line of its bullet, after its options, recommendation, answer kind and context, and the bullet reads back as the same question', () => {
+  const options = [{ label: 'Wide', detail: 'all of it', isRecommended: true }, { label: 'Narrow', detail: '', isRecommended: false }]
+  const question = questionWith(options, { work: WORK, answer: 'multi', context: 'Pick the shape.' })
+  const bullet = formatQuestion(question)
+  const lines = bullet.split('\n').map(line => line.trim().split(':')[0])
+  const [entry] = readEntries(`## Open questions\n\n${bullet}\n`, TREE, QUESTIONS)
+
+  expect(lines.slice(1)).toEqual(['Options', 'Details', 'Recommended', 'Answer', 'Context', 'Work'])
+  expect(entry?.question).toMatchObject({ id: 'Q1', text: 'Which?', options, answer: 'multi', context: 'Pick the shape.', work: WORK })
+})
+
+test('a question without work writes no line and reads back without the field', () => {
+  const text = `## Open questions\n\n${formatQuestion(questionWith([], { work: null }))}\n`
+  const [entry] = readEntries(text, TREE, QUESTIONS)
+
+  expect(text).not.toContain('Work:')
+  expect(entry?.question).not.toHaveProperty('work')
+  expect(entry?.isWorkUnread).toBe(false)
+})
+
+for (const [what, line] of UNREAD) {
+  test(`a Work line with ${what} names no work, and says so`, () => {
+    const [entry] = readEntries(fileWith(line), TREE, QUESTIONS)
+
+    expect(entry?.question).not.toHaveProperty('work')
+    expect(entry?.isWorkUnread).toBe(true)
+  })
+}
+
+test('a Work line is read whichever repository it names, and a file without one reads as before', () => {
+  const [named] = readEntries(fileWith('  Work: plan:a · /work/other'), TREE, QUESTIONS)
+  const [plain] = readEntries(fileWith('  Options: yes · no'), TREE, QUESTIONS)
+
+  expect(named?.question.work).toEqual({ repo: '/work/other', id: 'plan:a' })
+  expect(plain?.question).not.toHaveProperty('work')
+  expect(plain?.isWorkUnread).toBe(false)
+})
+
+test('a question reads back with its work from its file, that of another repository too, and only a Work line that names none is told', async () => {
+  const text = `${fileWith(WORK_LINE)}- **Q2** (asked 2026-12-10): Other?\n  Work: plan:a · /work/other\n- **Q3** (asked 2026-12-10): Third?\n  Work: plan:a · other\n`
+  const files = { exists: async () => true, read: async () => text }
+  const { open, failures } = await loadQuestions({ fs: files } as unknown as EngineInterface, [checkoutAtPath(TREE, ROOT, BRANCH)])
+
+  expect(open.map(question => [question.id, question.work])).toEqual([['Q1', WORK], ['Q2', { repo: '/work/other', id: 'plan:a' }], ['Q3', undefined]])
+  expect(failures).toEqual([expect.stringContaining('Q3 has a Work: line that names no work')])
 })

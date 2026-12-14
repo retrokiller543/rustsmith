@@ -82,19 +82,22 @@ export async function readDrafts($: EngineInterface): Promise<Draft[]> {
   return loadDrafts(await read($, drafts))
 }
 
-export async function discardDrafts($: EngineInterface) {
-  await update($, drafts, () => [])
+/** Drops the unsent answers to these items. Every other one stays, also when its item is not there just now, since that may come back. */
+export async function discardDrafts($: EngineInterface, items: readonly Pick<InboxItem, 'key'>[]) {
+  const dropped = new Set(items.map(item => item.key))
+
+  await update($, drafts, current => loadDrafts(current).filter(draft => !dropped.has(draft.key)))
 }
 
 /** The person's answer to an item: the whole text as sent, and the option picked and the note it was made from, when the tab took them. */
 type Answered = { item: InboxItem; answer: string; note?: string; choice?: string | null }
 
-/** The drafts that still answer an item on the tab, in the tab's order. */
+/** The drafts that still answer an item on the tab, in the tab's order. An item that is held is not answered here, so its draft is never taken. */
 export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[]): (Answered & { note: string })[] {
   return items.flatMap(item => {
     const draft = current.find(one => one.key === item.key)
 
-    return draft === undefined ? [] : [{ item, answer: draftText(draft), note: draft.note, choice: draft.choice }]
+    return draft === undefined || item.held !== undefined ? [] : [{ item, answer: draftText(draft), note: draft.note, choice: draft.choice }]
   })
 }
 
@@ -213,9 +216,9 @@ export async function settle($: EngineInterface, pairs: readonly Answered[]) {
 }
 
 /**
- * Sends every drafted answer as one message from the person, records the decisions that settle
- * review lines and gate rows, closes answered questions and clears the drafts. Answers how many
- * went out.
+ * Sends every drafted answer to one of `items` as one message from the person, records the decisions
+ * that settle review lines and gate rows, closes answered questions and clears the drafts it sent;
+ * every other draft stays. Answers how many went out.
  */
 export async function sendAnswers($: EngineInterface, items: readonly InboxItem[]): Promise<number> {
   const pairs = pairDrafts(items, await readDrafts($))
@@ -223,7 +226,7 @@ export async function sendAnswers($: EngineInterface, items: readonly InboxItem[
   if (pairs.length === 0) return 0
 
   await settle($, pairs)
-  await discardDrafts($)
+  await discardDrafts($, pairs.map(pair => pair.item))
   await $.prompt.submit({ text: composeAnswers(pairs), asUser: true })
 
   return pairs.length

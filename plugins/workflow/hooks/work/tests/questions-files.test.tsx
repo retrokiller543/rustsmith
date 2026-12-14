@@ -1,11 +1,19 @@
 import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
+import { readEntries } from '../inbox/store'
+import { itemsKey } from '../items/registry'
 import { slug } from '../view/inbox'
 import { fakeHost, ROOT, TREE } from './fixtures'
+import { UNREADABLE_ITEMS } from './inbox-cards-kit'
+import { SLUG } from './items-kit'
 import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, shownText, titles } from './inbox-kit'
 import { ELSEWHERE, FILE, HOST, QUESTIONS } from './questions-kit'
+import { registeredPlan, start } from './registered-kit'
+import { keptScope, unreadableScope } from './scope-kit'
+
+const PLAN_WORK = `  Work: plan:${SLUG} · ${ROOT}`
 
 const Q4 = 'Q4 Does select-all cover only the current page?'
 
@@ -76,6 +84,26 @@ test('Send writes Answered under the question and close_question writes Closed; 
   expect(text).toContain('  Context: affects the Table selection model in T3.\n  Answered: current page (1970-01-01)\n')
   expect(text).toContain('- **Q9** (asked 2026-12-10): Another?\n  Closed: moot (1970-01-01)\n')
   expect(text).toContain('- **Q5**')
+})
+
+test('a question whose Work line stands last is settled by a line after it, and reads back settled with its work', async ($, on) => {
+  const text = FILE.replace('T3.\n', `T3.\n${PLAN_WORK}\n`).replace('- **Q5**', '- **Q9** (asked 2026-12-10): Another?\n' + PLAN_WORK + '\n- **Q5**')
+  const trace = fakeHost(on, { ...HOST, files: { [QUESTIONS]: text } })
+
+  await startSession($)
+
+  const ui = await openInbox($)
+
+  await pick(ui, questionKey({ worktree: TREE, id: 'Q4' }), 0)
+  await ui.press({ key: 'send' })
+  await ui.unmount()
+  await close($, 'Q9', { reason: 'moot' })
+
+  const settled = trace.files.get(QUESTIONS) ?? ''
+
+  expect(settled).toContain(`${PLAN_WORK}\n  Answered: current page (1970-01-01)\n`)
+  expect(settled).toContain(`${PLAN_WORK}\n  Closed: moot (1970-01-01)\n`)
+  expect(readEntries(settled, TREE, QUESTIONS).filter(entry => entry.question.id !== 'Q5').map(entry => [entry.isSettled, entry.question.work])).toEqual([[true, { repo: ROOT, id: `plan:${SLUG}` }], [true, { repo: ROOT, id: `plan:${SLUG}` }]])
 })
 
 test('a question asked before the first refresh does not reuse an id its file already holds', async ($, on) => {
@@ -205,4 +233,46 @@ test('a question asked outside a repository is closed by its answer once the ses
   await ui.unmount()
 
   expect((await close($, 'Q1')).result).toBe('Q1 was not open.')
+})
+
+test('a question asked while this session has unmerged work is written with that work, and reads back with it', async ($, on) => {
+  const { files } = await start($, on, registeredPlan())
+
+  await ask($, 'Which database?')
+
+  const text = files.get(ELSEWHERE) ?? ''
+
+  expect(text).toContain(`- **Q1** (asked 1970-01-01): Which database?\n${PLAN_WORK}\n`)
+  expect(readEntries(text, ROOT, ELSEWHERE).map(entry => entry.question.work)).toEqual([{ repo: ROOT, id: `plan:${SLUG}` }])
+})
+
+test('a question asked while the registry cannot be read any more is written with the work this session had', async ($, on) => {
+  const { files, store } = await start($, on, registeredPlan())
+
+  await openInbox($).then(ui => ui.unmount())
+  store.set(itemsKey(ROOT), UNREADABLE_ITEMS)
+  await openInbox($).then(ui => ui.unmount())
+  await ask($, 'Which database?')
+
+  expect(files.get(ELSEWHERE)).toContain(PLAN_WORK)
+})
+
+test('a question is written with the attached work when this session has none of its own', async ($, on) => {
+  keptScope(on, { kind: 'item', repo: ROOT, id: `plan:${SLUG}` })
+
+  const { files } = await start($, on, { ...registeredPlan(), session: 's2' })
+
+  await ask($, 'Which database?')
+
+  expect(files.get(ELSEWHERE)).toContain(PLAN_WORK)
+})
+
+test('a question is still asked when the scope cannot be read, and the person is told', async ($, on) => {
+  unreadableScope(on, 'the store is gone')
+
+  const { files, toasts } = await start($, on, { ...registeredPlan(), session: 's2' })
+
+  expect((await ask($, 'Which database?')).result).toMatch(/^Asked as Q1;/)
+  expect(files.get(ELSEWHERE)).not.toContain('Work:')
+  expect(toasts).toEqual([expect.stringMatching(/^The scope could not be read: .*the store is gone/), expect.stringContaining('Which database?')])
 })

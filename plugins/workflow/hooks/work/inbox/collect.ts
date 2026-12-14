@@ -1,17 +1,20 @@
-import type { Option, Question, QuestionBook } from '../../../types'
+import type { Option, Question, QuestionBook, WorkRef } from '../../../types'
 import type { AnswerHome, DecisionKind } from '../decisions'
 import { gateKey, rememberedIn, reviewKey } from '../decisions'
 import { similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
 import { isDecided, manualFinding } from '../findings/model'
 import { isOpenGate, sameFinding, where } from '../gate/model'
+import { newestUnmerged } from '../items/facts'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
+import { entryOf, isNotOpen, isOwnWork, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
 import type { Checkout } from '../state'
-import { board } from '../state'
+import { board, checkoutAt } from '../state'
 import type { Place } from '../view/card'
 import { doneKey, type PendingItem, pendingKey } from '../watch/model'
+import { isAskedHere } from './asked'
 import { approvalCard, blockedCard, consentCard, doneCard, gateCard, handoffCard, manualCard, planQuestionCard, questionCard, readyCard } from './cards'
 
 /** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, work to give up or take over, a gate that closed blocked, work handed over for review, or something the lead did under a grant. */
@@ -63,7 +66,17 @@ export type InboxItem = {
   approves?: ReadyPlan
   /** The question about giving up or taking over work that this item's answer allows or refuses. */
   consents?: Consent
+  /** The registered work this item belongs to; null when it belongs to none. */
+  work: WorkRef | null
+  /** Why this session cannot answer the item; absent when it can. */
+  held?: Held
 }
+
+/** Why an item whose answer goes to the lead that builds the work is not answered here: its work is `elsewhere`, in another session, or it is `unknown` whose it is, since the work items of its repository were never read. */
+export type Held = 'elsewhere' | 'unknown'
+
+/** An item as its kind builds it, before its work is told. */
+type Built = Omit<InboxItem, 'work' | 'held'>
 
 const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'consent', 'approval', 'decision', 'manual', 'plan', 'blocked', 'handoff', 'done']
 const answered = new Set<string>()
@@ -82,7 +95,7 @@ function branchOf(path: string | null): string | null {
   return board.checkouts.find(checkout => checkout.path === path)?.branch ?? null
 }
 
-function manualItems(checkout: Checkout, branch: string): InboxItem[] {
+function manualItems(checkout: Checkout, branch: string): Built[] {
   const { review, decisions } = checkout.records
   const gate = writtenGate(checkout)
   const gateRows = gate !== null && isOpenGate(gate.state) ? gate.rows : []
@@ -116,7 +129,7 @@ function manualItems(checkout: Checkout, branch: string): InboxItem[] {
 }
 
 /** The rows of a checkout's gate that wait on the person; none from a `gate.json` the gate tool did not write as it is. */
-function gateItems(checkout: Checkout, branch: string): InboxItem[] {
+function gateItems(checkout: Checkout, branch: string): Built[] {
   const { decisions } = checkout.records
   const gate = writtenGate(checkout)
   const decided = new Set(decisions.map(decision => decision.key))
@@ -143,7 +156,7 @@ function gateItems(checkout: Checkout, branch: string): InboxItem[] {
   }))
 }
 
-function planItems({ path, branch, plan }: Checkout): InboxItem[] {
+function planItems({ path, branch, plan }: Checkout): Built[] {
   if (plan === null) return []
 
   return plan.questions.map(question => ({
@@ -158,7 +171,7 @@ function planItems({ path, branch, plan }: Checkout): InboxItem[] {
 }
 
 /** The notice of a gate that closed blocked on the files as the gate tool wrote it; it stays until a new gate is opened, which writes a gate that is not blocked. */
-function blockedItems(checkout: Checkout, branch: string): InboxItem[] {
+function blockedItems(checkout: Checkout, branch: string): Built[] {
   const gate = writtenGate(checkout)
 
   if (gate === null || gate.state !== 'blocked') return []
@@ -176,10 +189,20 @@ function blockedItems(checkout: Checkout, branch: string): InboxItem[] {
   ]
 }
 
+/** Who holds an item of a checkout of `repo` that belongs to `work`, when that is not this session. Work of a repository that is not open here is held elsewhere too, since this session's own would be on the board. It is asked only of what is answered with a message to the lead of the session that holds the work: questions, findings and gate rows. A plan's approval and a question about giving up work are kept in the shared store, a pending reply or fix is of this session's own watch and goes to this session's lead, and a notice asks nothing. */
+function holding(repo: string | null, work: WorkRef | null): Pick<InboxItem, 'held'> {
+  if ([repo, work?.repo].some(one => one != null && isUnread(one))) return { held: 'unknown' }
+
+  return isNotOpen(work) || entryOf(work)?.isMine === false ? { held: 'elsewhere' } : {}
+}
+
+/** The items of a checkout, each belonging to the work that holds the checkout. */
 function checkoutItems(checkout: Checkout): InboxItem[] {
   const branch = checkout.branch ?? '(detached HEAD)'
+  const work = ownerOfCheckout(checkout.path)
+  const built = [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...blockedItems(checkout, branch)]
 
-  return [...manualItems(checkout, branch), ...gateItems(checkout, branch), ...planItems(checkout), ...blockedItems(checkout, branch)]
+  return built.map(item => ({ ...item, work, ...holding(checkout.repo, work) }))
 }
 
 /** How the message to the lead names a pending entry: by its id too when it has one, and by its place among `items` when another one would still be named the same. */
@@ -191,11 +214,24 @@ function approvalPrompt(item: PendingItem, items: readonly PendingItem[]): strin
   return isAlone ? nameOf(item) : `${nameOf(item)}, number ${alike.indexOf(item) + 1} of ${alike.length} named so in pending`
 }
 
+/** The branch of a pull request the watch follows; null when it does not follow it. */
+function branchOfPull(number: number): string | null {
+  return board.watch?.pulls.find(pull => pull.number === number)?.branch ?? null
+}
+
+/** The work that holds a pull request's branch; none for a pull request the watch does not name a branch of. */
+function workOfPull(number: number): WorkRef | null {
+  const branch = branchOfPull(number)
+
+  return branch === null ? null : ownerOfBranch(branch)
+}
+
 function approvalItems(): InboxItem[] {
   return (board.watch?.items ?? []).map((item, _, items) => ({
     key: pendingKey(item),
     kind: 'approval',
-    branch: board.watch?.pulls.find(pull => pull.number === item.number)?.branch ?? null,
+    branch: branchOfPull(item.number),
+    work: workOfPull(item.number),
     ...approvalCard(item),
     prompt: approvalPrompt(item, items),
     question: null,
@@ -208,7 +244,8 @@ function doneItems(): InboxItem[] {
   return (board.watch?.done ?? []).map(item => ({
     key: doneKey(item),
     kind: 'done',
-    branch: board.watch?.pulls.find(pull => pull.number === item.number)?.branch ?? null,
+    branch: branchOfPull(item.number),
+    work: workOfPull(item.number),
     ...doneCard(item),
     prompt: oneLine(`Done ${item.kind} for #${item.number} (${item.summary})`),
     question: null,
@@ -222,6 +259,7 @@ function readyItems(): InboxItem[] {
     key: `r:${plan.repo}:${plan.slug}:${plan.digest}`,
     kind: 'ready',
     branch: null,
+    work: planRef(plan.repo, plan.slug),
     ...readyCard(plan),
     prompt: `Plan ready: ${plan.slug} ("${plan.title}")`,
     question: null,
@@ -236,6 +274,7 @@ function consentItems(): InboxItem[] {
     key: `c:${consent.repo}:${consent.kind}:${consent.id}:${consent.askedAt}`,
     kind: 'consent',
     branch: null,
+    work: { repo: consent.repo, id: consent.id },
     ...consentCard(consent),
     prompt: consent.title,
     question: null,
@@ -248,36 +287,60 @@ function consentItems(): InboxItem[] {
 function handoffItems(): InboxItem[] {
   const handed = board.items.filter(entry => entry.isMine && entry.item.handedOffAt !== null && entry.item.handoff !== undefined)
 
-  return handed.map(({ item }) => ({
-    key: `h:${itemId(item)}:${item.handedOffAt}`,
+  return handed.map(entry => ({
+    key: `h:${itemId(entry.item)}:${entry.item.handedOffAt}`,
     kind: 'handoff',
     branch: null,
-    ...handoffCard(item),
-    prompt: `Handed over ${itemName(item)}`,
+    work: refOf(entry),
+    ...handoffCard(entry.item),
+    prompt: `Handed over ${itemName(entry.item)}`,
     question: null,
     settles: null,
   }))
 }
 
-/** Everything that waits on the person, agents' questions first. */
-export function collectInbox(book: QuestionBook): InboxItem[] {
-  const asked = book.open.map(question => {
+/** The work a question belongs to. One of another session is of the work that holds its worktree, or else of the work its `Work:` line names. One that this session asked waits on this session, so it is of the work that holds its worktree only when that is this session's own, then of the registered work its line names, then of the newest this session has not merged, which may have been registered after it was asked, and else of none, so that it is never hidden here as another session's. */
+function workOfQuestion(question: Question): WorkRef | null {
+  const named = question.work ?? null
+  const holder = question.worktree === null ? null : ownerOfCheckout(question.worktree)
+  const newest = newestUnmerged()
+
+  if (!isAskedHere(question)) return holder ?? named
+
+  if (isOwnWork(holder)) return holder
+
+  if (entryOf(named) !== null) return named
+
+  return newest === null ? null : refOf(newest)
+}
+
+/** The open questions, each with the work it belongs to. One that this session asked itself is never held, since its answer goes to the lead here. */
+function questionItems({ open }: QuestionBook): InboxItem[] {
+  return open.map(question => {
+    const checkout = question.worktree === null ? null : checkoutAt(question.worktree)
     const branch = branchOf(question.worktree)
+    const work = workOfQuestion(question)
 
     return {
       key: questionKey(question),
       kind: 'question' as const,
       branch,
+      work,
       ...questionCard(question, branch),
       ...(question.answer === 'multi' ? { isMulti: true } : {}),
+      ...(isAskedHere(question) ? {} : holding(checkout?.repo ?? null, work)),
       prompt: `${question.id} ("${question.text}")`,
       question: { id: question.id, worktree: question.worktree },
       settles: null,
     }
   })
-  const items = [...asked, ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
+}
 
-  return items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+/** Everything that waits on the person, agents' questions first, each item with the work it belongs to, which is none when that is not registered. This is every item of every work, since the gate's dialog looks its rows up here; what a view shows, counts, notifies or sends is `scopedInbox`'s. */
+export function collectInbox(book: QuestionBook): InboxItem[] {
+  const items = [...questionItems(book), ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
+
+  return items.map(item => ({ ...item, work: entryOf(item.work) === null ? null : item.work })).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }
 
 /** How many manual review lines of a worktree still wait on the person. */

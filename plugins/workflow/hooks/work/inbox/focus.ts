@@ -3,9 +3,9 @@ import type { EngineInterface, On } from 'claude-code'
 
 import { orTell, TOO_LONG } from '../errors'
 import { isNeedsYou, type NeedsYouView, readDrawn, type View, viewOf, WORK_PANE } from '../panes'
+import { scopedInbox } from '../scope/inbox'
 import { cardKeys, elementIds } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
-import { collectInbox } from './collect'
 import { toggled } from './expanded'
 import { readQuestions } from './questions'
 import { keepTypedOf } from './typed'
@@ -78,7 +78,7 @@ export async function openAt($: EngineInterface, view: NeedsYouView, { card }: S
 /** The element id of the item whose card has the stored focus; undefined when none has or it is gone. */
 async function focusedId($: EngineInterface): Promise<string | undefined> {
   const held = await read($, focus)
-  const items = collectInbox(await readQuestions($))
+  const items = await scopedInbox($, await readQuestions($))
 
   return elementIds(items)[cardKeys(items).findIndex(key => key === held)]
 }
@@ -132,7 +132,7 @@ async function follow($: EngineInterface, element: string) {
 
   if (!isNeedsYou(view)) return
 
-  const items = collectInbox(await readQuestions($))
+  const items = await scopedInbox($, await readQuestions($))
   const ids = elementIds(items)
   const id = itemOfElement(element, ids)
   const card = id === null ? undefined : cardKeys(items)[ids.indexOf(id)]

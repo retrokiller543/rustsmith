@@ -24,7 +24,7 @@ test('one item of every kind stands in its section under its chip, and only the 
     'Q1 Name the flag?',
     'Load on create?',
     'Gate blocked on main',
-    'Ready for your review: 2026-12-01-old',
+    'Ready for your review: 2026-12-12-export',
     '#12 fix: typo fixed',
   ])
   expect((await chips(ui)).map(chip => chip.word)).toEqual(['PLAN APPROVAL', 'CONSENT', 'HELD', 'GATE', 'REVIEW', 'BLOCKED', 'READY', 'DONE'])
@@ -85,7 +85,7 @@ test('a notice is opened to be read and put away, and takes no answer', async ($
   expect(await markdown(ui)).toEqual(['#11 holds **T1**'])
   expect(await ui.find({ type: 'Input' })).toBeUndefined()
   await ui.press({ key: `seen-${slug(HANDOFF_KEY)}` })
-  expect(await titles(ui)).not.toContain('Ready for your review: 2026-12-01-old')
+  expect(await titles(ui)).not.toContain('Ready for your review: 2026-12-12-export')
   await ui.unmount()
 })
 

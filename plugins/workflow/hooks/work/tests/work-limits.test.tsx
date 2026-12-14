@@ -33,7 +33,7 @@ function checkoutOf(branch: string, repo = '/w/app', isCurrent = false): Checkou
 
 /** An item as the board holds it, this session's unless told otherwise, with nothing read of its tasks. */
 function entryOf(item: WorkItem, isMine = true): BoardItem {
-  return { item, progress: null, refusals: [], isMine }
+  return { repo: '/w/app', item, progress: null, refusals: [], isMine }
 }
 
 /** An act of this session on this branch, merged or not. */
