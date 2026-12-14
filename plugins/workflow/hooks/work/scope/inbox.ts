@@ -24,12 +24,12 @@ export async function scopedInbox($: EngineInterface, book: QuestionBook): Promi
   return inScope(collectInbox(book), await readScope($))
 }
 
-/** The items the person is notified of: those of the shown work, and those of work this session registered, so that an approval the lead waits on is announced also while other work is shown. */
-export async function noticeableInbox($: EngineInterface, book: QuestionBook): Promise<InboxItem[]> {
+/** Every item that waits, and among them those the person is notified of: those of the shown work, and those of work this session registered, so that an approval the lead waits on is announced also while other work is shown. */
+export async function noticeableInbox($: EngineInterface, book: QuestionBook): Promise<{ all: InboxItem[]; noticeable: InboxItem[] }> {
   const all = collectInbox(book)
   const shown = new Set(inScope(all, await readScopeOrTell($)))
 
-  return all.filter(item => shown.has(item) || isOwnWork(item.work))
+  return { all, noticeable: all.filter(item => shown.has(item) || isOwnWork(item.work)) }
 }
 
 /** The keys of the items of other work than the session shows, whose drafts stay when the shown ones are sent or dropped. */

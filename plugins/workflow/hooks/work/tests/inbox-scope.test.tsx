@@ -163,3 +163,18 @@ test('a pending reply of the watch is answerable also when another session holds
   expect(await hotkeys(ui)).toEqual(['1: 1 Approve', '2: 2 Skip', '0: Send'])
   await ui.unmount()
 })
+
+test('showing other work announces nothing that waited in it before, and an item that comes after is announced once', async ($, on) => {
+  const shown = { scope: SECOND_SCOPE }
+
+  on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ value: { value: shown.scope, version: 1 } }))
+
+  const { trace, ui } = await everyKind($, on, {}, { holder: 's2', isSecond: true })
+
+  await ask($, 'Which port?', { worktree: '/work/app/.claude/worktrees/feat+42-tz' })
+  trace.notifications.length = 0
+  shown.scope = OWNER_SCOPE
+  await ask($, 'Which host?', { worktree: '/work/app/.claude/worktrees/feat+42-tz' })
+  expect(trace.notifications).toEqual([expect.stringContaining('Which host?')])
+  await ui.unmount()
+})
