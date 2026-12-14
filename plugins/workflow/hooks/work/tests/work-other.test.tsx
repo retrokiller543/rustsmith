@@ -121,6 +121,14 @@ test('the watch of the attached work counts only the entries that wait for its p
   expect(planWork(toItem(MINE), NOTHING).watch).toBeNull()
 })
 
+test('an entry for a pull request the watch does not follow is counted only when nothing is attached', () => {
+  setBoard([MINE, THEIRS], CHECKOUTS)
+  board.watch = { pulls: [pullOn(1, 'feat/mine')], pending: 1, items: [pendingFor(9)], done: [], problems: [] }
+
+  expect(planWork(toItem(MINE), NOTHING).watch).toMatchObject({ pulls: [{ number: 1 }], pending: 0 })
+  expect(planWork(NONE, NOTHING).watch).toMatchObject({ pulls: [], pending: 1 })
+})
+
 test('work of another session can be taken over only when that session is gone and the work is not merged', () => {
   setBoard([THEIRS, MINE], CHECKOUTS)
   expect(planWork(toItem(THEIRS), NOTHING).attached?.takeOver).toBeNull()
