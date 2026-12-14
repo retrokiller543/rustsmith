@@ -1,12 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { BranchPullRequest } from './cli'
-import { runJson, succeeds } from './cli'
+import { CliError, runJson, succeeds } from './cli'
 import { originName, type Origin } from './origin'
 import type { CiState, ReviewState } from './state'
 
 const PUBLIC_HOST = 'github.com'
-const LIMIT = '100'
+const LIMIT = 20
+const WIDE_LIMIT = 100
 const FIELDS = 'number,state,isDraft,headRefName,headRefOid,comments,statusCheckRollup,url'
 const CHECK_STATE = [
   'if .__typename == "CheckRun"',
@@ -66,20 +67,30 @@ export async function isGitHub($: EngineInterface, host: string): Promise<boolea
   return host === PUBLIC_HOST || succeeds($, ['gh', 'auth', 'status', '--hostname', host])
 }
 
-export async function readGitHub($: EngineInterface, origin: Origin): Promise<BranchPullRequest[]> {
-  const repo = originName(origin)
-  const argv = ['gh', 'pr', 'list', '--repo', repo, '--author', '@me', '--state', 'all']
-  const raws = await runJson<GitHubPullRequest[]>($, [
-    ...argv,
-    '--limit',
-    LIMIT,
-    '--json',
-    FIELDS,
-    '--jq',
-    PROJECTION,
-  ])
+async function listBranch($: EngineInterface, repo: string, branch: string, limit: number): Promise<GitHubPullRequest[]> {
+  const argv = ['gh', 'pr', 'list', '--repo', repo, '--author', '@me', '--state', 'all', '--head', branch, '--limit', String(limit), '--json', FIELDS, '--jq', PROJECTION]
 
-  return raws.map(raw => ({
+  return runJson<GitHubPullRequest[]>($, argv)
+}
+
+/** The author's latest pull requests of one branch. With `--author`, `gh` turns `--head` into a search that matches every branch whose name begins with it, so other branches' pull requests are left out here, and a list that came back full without one of this branch is read again with a wider limit; when that is full too the answer is not known, and it rejects, since none must never be told from a list that was cut off. */
+async function readBranch($: EngineInterface, repo: string, branch: string): Promise<GitHubPullRequest[]> {
+  for (const limit of [LIMIT, WIDE_LIMIT]) {
+    const listed = await listBranch($, repo, branch, limit)
+    const own = listed.filter(raw => raw.branch === branch)
+
+    if (own.length > 0 || listed.length < limit) return own
+  }
+
+  throw new CliError('gh pr', `the pull request of ${branch} could not be told apart from those of the branches whose names begin with it`)
+}
+
+/** The author's latest pull requests of each named branch, one `gh pr list --head` read per distinct branch, since one list of every branch with its checks times out where there are many. Rejects when any read fails, so a missing answer is never taken for a missing pull request. */
+export async function readGitHub($: EngineInterface, origin: Origin, branches: readonly string[]): Promise<BranchPullRequest[]> {
+  const repo = originName(origin)
+  const lists = await Promise.all([...new Set(branches)].map(branch => readBranch($, repo, branch)))
+
+  return lists.flat().map(raw => ({
     branch: raw.branch,
     pullRequest: {
       number: raw.number,

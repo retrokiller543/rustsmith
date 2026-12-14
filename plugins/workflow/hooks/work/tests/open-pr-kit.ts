@@ -1,6 +1,7 @@
 import { BRANCH, fakeHost, TREE, WORKTREE_COMMANDS, type Reply, type TestEngine, type TestOn, RECORDS } from './fixtures'
 import { sha256 } from './session-kit'
 import { keptGate } from './gate-kit'
+import { ORIGIN_HEAD } from './git-kit'
 
 export const GATE = `${RECORDS}/gate.json`
 export const REVIEW = `${RECORDS}/review.json`
@@ -80,7 +81,7 @@ export async function openPrHost(on: TestOn, bash: Bash, setup: Setup = {}) {
     'git status --porcelain': { stdout: '' },
     'git diff HEAD --binary': { stdout: '' },
     'git ls-files --others': { stdout: '' },
-    'git symbolic-ref refs/remotes/origin/HEAD': { stdout: 'refs/remotes/origin/master\n' },
+    [ORIGIN_HEAD]: { stdout: 'refs/remotes/origin/master\n' },
     'git rev-parse --verify': { stdout: 'abc\n' },
     'git diff --numstat': { stdout: '10\t2\tsrc/a.ts\n3\t0\tREADME.md\n' },
     'git rev-list --count refs/remotes/origin/': { stdout: '2\n' },

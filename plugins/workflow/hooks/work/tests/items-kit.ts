@@ -3,7 +3,7 @@ import type { PlanItem, WorkBranch, WorkItem } from '../items/model'
 import { reviewsKey } from '../items/review'
 import { draftPath } from '../tasks/plan-path'
 import { COMMON_DIR_REPLY, fakeHost, lines, NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
-import { entry, LIST, listing } from './git-kit'
+import { entry, LIST, listing, ORIGIN_HEAD, STRICT_ORIGIN_HEAD } from './git-kit'
 import { sendPick } from './inbox-kit'
 import { sha256, startSession } from './session-kit'
 
@@ -43,7 +43,8 @@ export const PLAN = lines(
 export const GIT: Host['commands'] = {
   ...NO_FORGE,
   ...COMMON_DIR_REPLY,
-  'git symbolic-ref refs/remotes/origin/HEAD': { stdout: 'refs/remotes/origin/main\n' },
+  [ORIGIN_HEAD]: { stdout: 'refs/remotes/origin/main\n' },
+  [STRICT_ORIGIN_HEAD]: { stdout: 'refs/remotes/origin/main\n' },
   'git rev-parse --verify --quiet refs/remotes/origin/main^{commit}': { stdout: 'abc\n' },
   'git rev-parse --verify --quiet refs/remotes/origin/main:docs/plans/': { exitCode: 1, stderr: '' },
   'git check-ref-format --branch': {},

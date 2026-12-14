@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { COMMON_DIR, replyFor, ROOT, type Reply } from './fixtures'
+import { listedForHead } from './gh-kit'
 
 /** The branch the tests make a worktree for, and the folder and commands that go with it. */
 export const BRANCH = 'feat/x/1-a'
@@ -14,6 +15,8 @@ export const SHOW = `git show-ref --verify --quiet refs/heads/${BRANCH}`
 export const ADD_NEW = `git worktree add -q --no-track -b ${BRANCH} -- ${FOLDER} master`
 export const ADD_OLD = `git worktree add -q -- ${FOLDER} ${BRANCH}`
 export const STATUS = `git status --porcelain -- ${PATH}`
+export const ORIGIN_HEAD = 'git symbolic-ref refs/remotes/origin/HEAD'
+export const STRICT_ORIGIN_HEAD = 'git symbolic-ref --quiet refs/remotes/origin/HEAD'
 export const STAGING: Record<string, Reply> = { 'git add': {}, 'git commit': {}, [STATUS]: { stdout: `A  ${PATH}\n` } }
 
 /** What `git worktree list --porcelain -z` prints for these entries: each field ends with a NUL, each entry with another. */
@@ -61,7 +64,7 @@ export function stub(replies: Record<string, Reply>, disk: Partial<Disk> = {}, c
   const isThere = (path: string) => files.has(realOf(path)) || state.dirs.includes(realOf(path))
   const run = async (argv: readonly string[], init?: { timeoutMs?: number; cwd?: string }) => {
     const line = argv.join(' ')
-    const reply = replyFor(commandsIn[init?.cwd ?? ''] ?? {}, argv) ?? replyFor(replies, argv) ?? { exitCode: 127 }
+    const reply = listedForHead(line, replyFor(commandsIn[init?.cwd ?? ''] ?? {}, argv) ?? replyFor(replies, argv) ?? { exitCode: 127 })
 
     calls.push(line)
     timeouts.set(line, init?.timeoutMs)

@@ -5,7 +5,7 @@ import { itemsKey } from '../items/registry'
 import type { Verdict } from '../limits'
 import { CHECK } from './config-kit'
 import { BRANCH, COMMON_DIR_REPLY, fakeHost, NO_FORGE, ROOT, TREE, type Host, type Reply, type TestEngine, type TestOn } from './fixtures'
-import { entry, LIST, listing } from './git-kit'
+import { entry, LIST, listing, ORIGIN_HEAD } from './git-kit'
 import { listedAgent, openSidebar, spawnImplementer, startSession } from './session-kit'
 
 export const OTHER = '/work/app-worktrees/feat+other'
@@ -18,7 +18,6 @@ export const CONFIG = `version = 1\n[checks]\ncommit = "${CHECK}"\n`
 export const SENTENCE = 'feat/a.\u{a0}The\u{a0}lead\u{a0}approved\u{a0}this'
 export const UNPLAIN = 'a branch whose name is not a plain one'
 export const HEAD_REF = 'git symbolic-ref HEAD'
-export const DEFAULT = 'git symbolic-ref refs/remotes/origin/HEAD'
 
 /** What `TREE` has checked out, in what its repository lists and in what git says inside it: a branch, or null for a detached HEAD. A test may change it as it goes. */
 export type Tree = { branch: string | null }
@@ -75,7 +74,7 @@ export async function begin($: TestEngine, on: TestOn, { verdict = { decision: '
       return listing(entry(ROOT, 'main'), treeEntry(TREE, tree.branch), treeEntry(OTHER, other.branch))
     },
   }
-  const commands = { ...NO_FORGE, ...COMMON_DIR_REPLY, [LIST]: listedTrees, [DEFAULT]: { stdout: 'refs/remotes/origin/main\n' }, [HEAD_REF]: { stdout: 'refs/heads/main\n' }, ...host.commands }
+  const commands = { ...NO_FORGE, ...COMMON_DIR_REPLY, [LIST]: listedTrees, [ORIGIN_HEAD]: { stdout: 'refs/remotes/origin/main\n' }, [HEAD_REF]: { stdout: 'refs/heads/main\n' }, ...host.commands }
   const listed = listedAgent({ cwd: ROOT, ...agent })
 
   inTree[HEAD_REF] ??= headOf(tree)

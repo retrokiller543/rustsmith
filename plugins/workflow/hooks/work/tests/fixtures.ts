@@ -1,6 +1,7 @@
 import type { TestBody } from 'claude-code/testing'
 
 import { fakeFs } from './fake-fs'
+import { listedForHead } from './gh-kit'
 import { fakePanes, type FakePanes, whileAsked } from './pane-kit'
 
 /** The `on` a test body receives. */
@@ -328,7 +329,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     const canned = head === undefined
       ? (replyFor(host.commandsIn?.[cwd] ?? {}, e.argv) ?? replyFor(host.commands, e.argv) ?? { exitCode: 127 })
       : { stdout: `${head}\n` }
-    const reply = own ?? canned
+    const reply = listedForHead(line, own ?? canned)
 
     calls.push(line)
 
