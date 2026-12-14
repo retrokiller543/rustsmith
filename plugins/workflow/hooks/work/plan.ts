@@ -148,10 +148,23 @@ export function continuation(lines: readonly string[], from: number, indent: num
   return wrapped.join(' ')
 }
 
+/** Where the bold title of joined lines closes: the first `**` that follows a non-space character and closes no bold that opened inside the text, as Markdown reads it. A `**` that follows a space opens one, so the `**Note:**` of a line below an unclosed title does not close the title either. */
+function closingBold(text: string): { head: string; rest: string } | null {
+  let depth = 0
+
+  for (const { index } of text.matchAll(/\*\*/g)) {
+    if (/\s/.test(text[index - 1] ?? ' ')) depth += 1
+    else if (depth > 0) depth -= 1
+    else return { head: text.slice(0, index), rest: text.slice(index + 2) }
+  }
+
+  return null
+}
+
 /** One task line as the plan's readers find it: where it starts and where its bold text closes, its indent and mark, its bold text (null when it never closes), and the rest of the task after it, wrapped lines included. */
 export type TaskLine = { at: number; last: number; indent: number; mark: string; head: string | null; rest: string }
 
-/** Every task line of `lines`. A bold title joins the lines below it that are indented past the task line, not blank and no task line themselves, until it closes; one that never closes has a null `head`. */
+/** Every task line of `lines`. A bold title that closes on its own line is read as it stands. Otherwise it joins the lines below it that are indented past the task line, not blank and no task line themselves, until it closes (see `closingBold`); one that never closes has a null `head`. */
 export function scanTasks(lines: readonly string[]): TaskLine[] {
   const found: TaskLine[] = []
 
@@ -164,7 +177,8 @@ export function scanTasks(lines: readonly string[]): TaskLine[] {
     const indent = margin.length
     let text = opened
     let last = at
-    let closed = BOLD_CLOSE.exec(text)
+    const own = BOLD_CLOSE.exec(text)
+    let closed = own === null ? null : { head: own[1] ?? '', rest: own[2] ?? '' }
 
     while (closed === null) {
       const next = lines[last + 1] ?? ''
@@ -174,7 +188,7 @@ export function scanTasks(lines: readonly string[]): TaskLine[] {
 
       text = `${text} ${next.trim()}`
       last += 1
-      closed = BOLD_CLOSE.exec(text)
+      closed = closingBold(text)
     }
 
     found.push({
@@ -182,8 +196,8 @@ export function scanTasks(lines: readonly string[]): TaskLine[] {
       last,
       indent,
       mark,
-      head: closed === null ? null : (closed[1] ?? ''),
-      rest: closed === null ? '' : `${closed[2] ?? ''} ${continuation(lines, last, indent)}`,
+      head: closed?.head ?? null,
+      rest: closed === null ? '' : `${closed.rest} ${continuation(lines, last, indent)}`,
     })
   }
 

@@ -116,3 +116,23 @@ test('a bold title does not join a blank line, a line that is not indented past 
 
   expect(parsePlan('', text).tasks.map(task => task.id)).toEqual(['T3'])
 })
+
+test('a bold title does not join an unindented line that closes the bold', () => {
+  const text = lines('- [ ] **T1 — Open', 'closes** — done when: x', '- [ ] **T3 — Fine** — done when: y')
+
+  expect(parsePlan('', text).tasks.map(task => task.id)).toEqual(['T3'])
+})
+
+test('a bold title that never closes is not closed by the bold of the next line, whether that opens or also closes', () => {
+  for (const note of ['**Note:** done when: x', '**Note** done when: x', '**Note: done when: x']) {
+    const text = lines('- [ ] **T1 — Title; tier: junior; files: `a.ts`', `  ${note}`, '- [ ] **T2 — Next** — tier: senior; done when: y')
+
+    expect(parsePlan('', text).tasks.map(({ id, tier }) => ({ id, tier }))).toEqual([{ id: 'T2', tier: 'senior' }])
+  }
+})
+
+test('a bold title that wraps and has bold of its own below it closes at the first closing ** after a non-space', () => {
+  const text = lines('- [ ] **T1 — A title that', '  wraps** — tier: senior; done when: **x**')
+
+  expect(parsePlan('', text).tasks).toMatchObject([{ id: 'T1', title: 'A title that wraps', tier: 'senior' }])
+})

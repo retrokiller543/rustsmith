@@ -61,3 +61,9 @@ test('a bold title that wraps is read, and one that never closes is named', () =
   expect(checkPlan(wrapped)).toEqual([])
   expect(checkPlan(unclosed)).toEqual(expect.arrayContaining([expect.stringContaining('closing ** on the bold title of "- [ ] **T2 — B never closes — done when: x"')]))
 })
+
+test('a bold title that never closes is named when the next line has bold of its own', () => {
+  const unclosed = VALID.replace('- [ ] **T2 — B**', '- [ ] **T2 — B; tier: junior; files: `c.ts`\n  **Note:** done when: x')
+
+  expect(checkPlan(unclosed)).toEqual(expect.arrayContaining([expect.stringContaining('closing ** on the bold title of "- [ ] **T2 — B; tier: junior; files: `c.ts`')]))
+})
