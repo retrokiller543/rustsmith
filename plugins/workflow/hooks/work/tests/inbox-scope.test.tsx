@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { HELD_LINE } from '../view/inbox-card'
-import { CONSENT_DETAIL, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds } from './inbox-cards-kit'
+import { CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_ROW_KEY, HANDOFF_KEY, HELD, MANUAL_KEY, OWNER_SCOPE, QUESTION_KEY, SECOND_CONSENT_KEY, SECOND_HANDOFF_KEY, SECOND_SCOPE, stateHolds } from './inbox-cards-kit'
 import { ask, hotkeys, openItem, shownText, titles } from './inbox-kit'
 import { unreadableScope } from './scope-kit'
 import { bandRow } from './session-kit'
@@ -73,7 +73,6 @@ test('a consent about work that another session holds is answerable also while o
 })
 
 for (const { what, key } of [
-  { what: 'a question', key: QUESTION_KEY },
   { what: 'a review line', key: MANUAL_KEY },
   { what: 'a gate row', key: GATE_ROW_KEY },
 ]) {
@@ -132,5 +131,35 @@ test('a scope that cannot be read is told once in a toast, and the notice still 
   await ask($, 'Which port?')
   expect(trace.toasts.filter(toast => toast.startsWith('The scope could not be read'))).toHaveLength(1)
   expect(HANDOFF_KEY).not.toBe(SECOND_HANDOFF_KEY)
+  await ui.unmount()
+})
+
+test('a question that no record says this session asked is held when another session holds its work, and one it asked itself is not', async ($, on) => {
+  const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+
+  await openItem(ui, QUESTION_KEY)
+  expect(await shownText(ui)).not.toContain(HELD_LINE)
+  expect(await hotkeys(ui)).toContain('1: 1 --tz')
+  await ui.unmount()
+})
+
+test('a question whose asker is unknown counts as another session\'s when the work is', async ($, on) => {
+  on('state.get', { plugin: 'workflow', key: 'asked' } as object, () => ({ value: { value: [], version: 1 } }))
+
+  const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+
+  await openItem(ui, QUESTION_KEY)
+  expect(await shownText(ui)).toContain(HELD_LINE)
+  expect(await hotkeys(ui)).not.toContain('1: 1 --tz')
+  await ui.unmount()
+})
+
+test('a pending reply of the watch is answerable also when another session holds the work of its branch', async ($, on) => {
+  const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+  const reply = await heldKey(HELD)
+
+  await openItem(ui, reply)
+  expect(await shownText(ui)).not.toContain(HELD_LINE)
+  expect(await hotkeys(ui)).toEqual(['1: 1 Approve', '2: 2 Skip', '0: Send'])
   await ui.unmount()
 })

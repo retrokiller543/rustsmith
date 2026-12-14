@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { questionKey } from '../inbox/collect'
 import { fakeHost, TREE } from './fixtures'
+import { stateHolds } from './inbox-cards-kit'
 import { startSession } from './session-kit'
 import { ask, close, openInbox, pick, shownText, titles } from './inbox-kit'
 import { QUESTIONS, FILE, HOST, renumbered } from './questions-kit'
@@ -83,6 +84,15 @@ test('a question whose number was taken meanwhile gets a new one, and the person
 
   expect(JSON.stringify(next)).toContain(notice)
   expect(JSON.stringify(after)).not.toContain(notice)
+})
+
+test('the questions this session asked are kept in its state, and follow a new number', async ($, on) => {
+  const asked = stateHolds(on, 'asked', [])
+
+  await renumbered($, on)
+  expect(asked.kept).toEqual([`${TREE}\nQ6`])
+  await ask($, 'Another?', { worktree: TREE })
+  expect(asked.kept).toEqual([`${TREE}\nQ6`, `${TREE}\nQ7`])
 })
 
 test('the notice about a new number also rides on the next close_question reply', async ($, on) => {

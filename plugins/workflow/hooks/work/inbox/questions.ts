@@ -9,6 +9,7 @@ import { attached, refOf } from '../scope/model'
 import { readScopeOrTell } from '../scope/state'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
+import { followAsked, readAsked, rememberAsked } from './asked'
 import type { Settling } from './store'
 import { ANSWER_KINDS, readChoices, text } from './options'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
@@ -60,6 +61,8 @@ export const CLOSE_SCHEMA = {
 
 export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
   const book = await read($, questions)
+
+  await readAsked($)
 
   return { ...book, open: book.open.map(question => ({ ...question, ...readChoices(question.options, question.answer) })) }
 }
@@ -114,6 +117,7 @@ export async function askQuestion($: EngineInterface, input: Record<string, unkn
     const kept = written ?? { ...draft, unsaved: cause ?? lookupFailure ?? (worktree === null ? NO_REPOSITORY : undefined) }
 
     await update($, questions, current => ({ ...current, next: Math.max(current.next, numberOf(kept) + 1), open: [...current.open, kept] }))
+    await rememberAsked($, kept)
 
     return kept
   })
@@ -224,6 +228,8 @@ export async function syncQuestions($: EngineInterface, checkouts: readonly Chec
     for (const entry of renamed) $.ui.toast(renumberNotice(entry))
 
     if (JSON.stringify(book) !== JSON.stringify(stored)) await update($, questions, () => book)
+
+    await followAsked($, renamed, merged)
 
     return failures
   })

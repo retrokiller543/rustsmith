@@ -13,6 +13,7 @@ import type { Checkout } from '../state'
 import { board } from '../state'
 import type { Place } from '../view/card'
 import { doneKey, type PendingItem, pendingKey } from '../watch/model'
+import { isAskedHere } from './asked'
 import { approvalCard, blockedCard, consentCard, doneCard, gateCard, handoffCard, manualCard, planQuestionCard, questionCard, readyCard } from './cards'
 
 /** Where an item came from: an agent's question, a review line marked manual, an undecided gate row, a plan's open question, a watch draft awaiting approval, a finished plan awaiting approval, work to give up or take over, a gate that closed blocked, work handed over for review, or something the lead did under a grant. */
@@ -66,7 +67,7 @@ export type InboxItem = {
   consents?: Consent
   /** The registered work this item belongs to; null when it belongs to none. */
   work: WorkRef | null
-  /** Whether the work is another session's and so is the item, so that this session cannot answer an item whose answer goes to the lead that builds it. */
+  /** Whether the work is another session's and so is the item, so that this session cannot answer an item whose answer goes to the lead that builds it. A question this session asked itself is never held. */
   isHeld?: true
 }
 
@@ -290,10 +291,10 @@ function handoffItems(): InboxItem[] {
   }))
 }
 
-/** The item as it belongs to the registered work it names, none when that is no longer registered, and whether another session holds that work. */
-function ownedItem(item: InboxItem): InboxItem {
+/** The item as it belongs to the registered work it names, none when that is no longer registered, and whether it is held: another session holds that work, and the item is none that this session asked itself, as the keys in `own` are. */
+function ownedItem(item: InboxItem, own: ReadonlySet<string>): InboxItem {
   const entry = entryOf(item.work)
-  const isHeld = entry?.isMine === false && TO_LEAD.includes(item.kind)
+  const isHeld = entry?.isMine === false && TO_LEAD.includes(item.kind) && !own.has(item.key)
 
   return { ...item, work: entry === null ? null : item.work, ...(isHeld ? { isHeld: true as const } : {}) }
 }
@@ -318,7 +319,9 @@ export function collectInbox(book: QuestionBook): InboxItem[] {
   })
   const items = [...asked, ...readyItems(), ...consentItems(), ...approvalItems(), ...board.checkouts.flatMap(checkoutItems), ...handoffItems(), ...doneItems()].filter(item => !answered.has(item.key))
 
-  return items.map(ownedItem).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+  const own = new Set(book.open.filter(isAskedHere).map(questionKey))
+
+  return items.map(item => ownedItem(item, own)).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
 }
 
 /** How many manual review lines of a worktree still wait on the person. */
