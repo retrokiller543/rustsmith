@@ -6,7 +6,7 @@ import { refreshLocal } from '../local'
 import { syncCounts } from '../pane-titles'
 import { goalOf, type NeedsYouView, type Place, WORK_PANE } from '../panes'
 import { sha256Hex } from '../records'
-import { keysOutside, scopedInbox } from '../scope/inbox'
+import { scopedInbox } from '../scope/inbox'
 import { goTo, press } from '../seats'
 import { repaint } from '../state'
 import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox'
@@ -30,16 +30,16 @@ import { sendYolo } from './yolo'
 async function send($: EngineInterface, isYolo: boolean) {
   await hydrateSeen($)
 
-  const book = await readQuestions($)
-  const items = await scopedInbox($, book)
-  const kept = await keysOutside($, book)
+  const items = await scopedInbox($, await readQuestions($))
 
-  await (isYolo ? sendYolo($, items, kept) : sendAnswers($, items, kept))
+  await (isYolo ? sendYolo($, items) : sendAnswers($, items))
 }
 
-/** Drops the drafts of the shown work; those of other work stay. */
+/** Drops the drafts that the cards of the shown work show; every other draft stays, that of an item held here too, whose card shows none. */
 async function discardShown($: EngineInterface) {
-  await discardDrafts($, await keysOutside($, await readQuestions($)))
+  const items = await scopedInbox($, await readQuestions($))
+
+  await discardDrafts($, items.filter(item => item.isHeld !== true))
 }
 
 /** Sends as `send` does and shows what is left, which a failed send changes too. */

@@ -82,9 +82,11 @@ export async function readDrafts($: EngineInterface): Promise<Draft[]> {
   return loadDrafts(await read($, drafts))
 }
 
-/** Drops the unsent answers but those with a key in `kept`, which are the answers to items of other work. */
-export async function discardDrafts($: EngineInterface, kept: ReadonlySet<string> = new Set()) {
-  await update($, drafts, current => loadDrafts(current).filter(draft => kept.has(draft.key)))
+/** Drops the unsent answers to these items. Every other one stays, also when its item is not there just now, since that may come back. */
+export async function discardDrafts($: EngineInterface, items: readonly Pick<InboxItem, 'key'>[]) {
+  const dropped = new Set(items.map(item => item.key))
+
+  await update($, drafts, current => loadDrafts(current).filter(draft => !dropped.has(draft.key)))
 }
 
 /** The person's answer to an item: the whole text as sent, and the option picked and the note it was made from, when the tab took them. */
@@ -215,16 +217,16 @@ export async function settle($: EngineInterface, pairs: readonly Answered[]) {
 
 /**
  * Sends every drafted answer to one of `items` as one message from the person, records the decisions
- * that settle review lines and gate rows, closes answered questions and clears the drafts but those
- * with a key in `kept`. Answers how many went out.
+ * that settle review lines and gate rows, closes answered questions and clears the drafts it sent;
+ * every other draft stays. Answers how many went out.
  */
-export async function sendAnswers($: EngineInterface, items: readonly InboxItem[], kept: ReadonlySet<string> = new Set()): Promise<number> {
+export async function sendAnswers($: EngineInterface, items: readonly InboxItem[]): Promise<number> {
   const pairs = pairDrafts(items, await readDrafts($))
 
   if (pairs.length === 0) return 0
 
   await settle($, pairs)
-  await discardDrafts($, kept)
+  await discardDrafts($, pairs.map(pair => pair.item))
   await $.prompt.submit({ text: composeAnswers(pairs), asUser: true })
 
   return pairs.length

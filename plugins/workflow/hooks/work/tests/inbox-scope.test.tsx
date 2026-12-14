@@ -63,6 +63,47 @@ test('discarding drops the drafts of the work that is shown, and the drafts of t
   await ui.unmount()
 })
 
+for (const { button, shown, next, sent, kept } of [
+  { button: 'send', shown: SECOND_SCOPE, next: OWNER_SCOPE, sent: ['Give up second'], kept: [DRAFTS[0], DRAFTS[2]] },
+  { button: 'yolo', shown: OWNER_SCOPE, next: SECOND_SCOPE, sent: ['Give up old'], kept: [DRAFTS[1]] },
+  { button: 'discard', shown: SECOND_SCOPE, next: OWNER_SCOPE, sent: [], kept: [DRAFTS[0], DRAFTS[2]] },
+]) {
+  test(`pressing ${button} takes the work that is shown at the press, and keeps the drafts of the work that is shown right after it`, async ($, on) => {
+    const store = stateHolds(on, 'drafts', DRAFTS)
+    const scopes = [shown]
+
+    on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ value: { value: scopes.length > 1 ? scopes.shift() : scopes[0], version: 1 } }) as never)
+
+    const { trace, ui } = await everyKind($, on, {}, { isSecond: true })
+
+    scopes.push(next)
+    await ui.press({ key: button })
+    expect(trace.prompts).toEqual(sent.map(title => expect.stringContaining(title)))
+    expect(store.kept).toEqual(kept)
+    await ui.unmount()
+  })
+
+  test(`pressing ${button} keeps the draft of an item that is not there just now`, async ($, on) => {
+    const absent = { key: `${MANUAL_KEY} of a review being written`, choice: null, note: 'add a test' }
+    const store = stateHolds(on, 'drafts', [...DRAFTS, absent])
+    const { ui } = await everyKind($, on, {}, { isSecond: true, scope: shown })
+
+    await ui.press({ key: button })
+    expect(store.kept).toEqual([...kept, absent])
+    await ui.unmount()
+  })
+
+  test(`pressing ${button} keeps the draft of an item that another session holds, which its card does not show`, async ($, on) => {
+    const held = { key: MANUAL_KEY, choice: null, note: 'add a test' }
+    const store = stateHolds(on, 'drafts', [held, DRAFTS[0]])
+    const { ui } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
+
+    await ui.press({ key: button })
+    expect(store.kept).toEqual([held])
+    await ui.unmount()
+  })
+}
+
 test('a consent about work that another session holds is answerable also while other work is shown', async ($, on) => {
   const { ui } = await everyKind($, on, {}, { holder: 's2', isSecond: true, scope: SECOND_SCOPE })
 

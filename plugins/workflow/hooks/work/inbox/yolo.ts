@@ -44,16 +44,16 @@ export function composeYolo(answered: readonly { item: InboxItem; answer: string
 /**
  * One shot: sends the drafted answers and hands every other of `items` except approvals to the
  * agent to decide, as one message, marking them all answered. Items that arrive later wait for
- * the person again, and drafts with a key in `kept` stay. Answers how many items it settled.
+ * the person again, and the drafts of any item it did not settle stay. Answers how many items it settled.
  */
-export async function sendYolo($: EngineInterface, items: readonly InboxItem[], kept: ReadonlySet<string> = new Set()): Promise<number> {
+export async function sendYolo($: EngineInterface, items: readonly InboxItem[]): Promise<number> {
   const answered = pairDrafts(items, await readDrafts($))
   const left = items.filter(item => isYoloable(item) && !answered.some(pair => pair.item.key === item.key))
 
   if (left.length === 0 && answered.length === 0) return 0
 
   await settle($, [...answered, ...left.map(item => ({ item, answer: YOLO_ANSWER }))])
-  await discardDrafts($, kept)
+  await discardDrafts($, [...answered.map(pair => pair.item), ...left])
   await $.prompt.submit({ text: composeYolo(answered, left), asUser: true })
 
   return answered.length + left.length

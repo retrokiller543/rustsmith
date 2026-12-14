@@ -1,12 +1,14 @@
+import type { EngineInterface } from 'claude-code'
 import { expect } from 'claude-code/testing'
 
 import type { QuestionBook } from '../../../types'
 import { collectInbox } from '../inbox/collect'
 import type { Consent } from '../items/model'
-import { inScope } from '../scope/inbox'
+import { inScope, noticeableInbox, scopedInbox } from '../scope/inbox'
 import { AUTO } from '../scope/model'
 import { board } from '../state'
 import type { PendingItem, PullView } from '../watch/model'
+import { fakeEngine } from './engine-kit'
 import { questionWith } from './questions-kit'
 import { boardTest, checkoutAtPath, planIn, REPO_A, refTo, setBoard } from './scope-kit'
 
@@ -69,3 +71,19 @@ boardTest('the items shown are those of the attached work, and without attached 
   expect(inScope(items, { kind: 'item', ...refTo(THEIRS) }).map(item => item.kind)).toEqual(['question', 'approval'])
   expect(inScope(items, { kind: 'none' }).map(item => item.kind)).toEqual([])
 })
+
+for (const { what, read } of [
+  { what: 'shown', read: async ($: EngineInterface, book: QuestionBook) => scopedInbox($, book) },
+  { what: 'announced', read: async ($: EngineInterface, book: QuestionBook) => (await noticeableInbox($, book)).noticeable },
+]) {
+  boardTest(`the items ${what} are of the board the scope resolves on, also when work is registered while the scope is read`, async () => {
+    const { $ } = fakeEngine({ stored: { scope: AUTO } })
+    const get = $.state.get.bind($.state)
+    const book = { next: 2, open: [questionWith([], { worktree: '/w/app-mine' })] }
+
+    setBoard([], CHECKOUTS)
+    Object.assign($.state, { get: async (ref: never) => (setBoard([MINE], CHECKOUTS), get(ref)) })
+
+    expect((await read($, book)).map(item => item.kind)).toEqual(['question'])
+  })
+}
