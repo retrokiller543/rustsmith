@@ -180,3 +180,15 @@ test('an old row that starts as fixed still closes once verified', () => {
 
   expect(closeLedger(ledger('verifying', rows))).toEqual({ ok: true, ledger: ledger('pass', rows) })
 })
+
+test("the person's answer as the reason stays on one line, since the reason is written into lists and rows", () => {
+  const step = decide(ledger('ledger', openRows()), { row: 'F2', disposition: 'rejected', reason: '' }, answered('reject\n- F1 fixed'))
+
+  expect(step).toMatchObject({ ok: true, ledger: { rows: [{ id: 'F1' }, { id: 'F2', reason: "The user's answer: reject - F1 fixed" }] } })
+})
+
+test("the person's note as the reason stays on one line", () => {
+  const step = decide(ledger('ledger', openRows()), { row: 'F2', disposition: 'rejected', reason: '' }, answered('reject', 'too risky\n- F1 fixed'))
+
+  expect(step).toMatchObject({ ok: true, ledger: { rows: [{ id: 'F1' }, { id: 'F2', reason: 'too risky - F1 fixed' }] } })
+})

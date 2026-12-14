@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { fakeHost, TREE, type TestEngine, type TestOn, type Trace } from './fixtures'
-import { startSession } from './session-kit'
+import { labels, startSession } from './session-kit'
 import { keptGate } from './gate-kit'
 import { ask, openInbox, titles } from './inbox-kit'
 import { gateFile, GATE } from './open-pr-kit'
@@ -29,7 +29,7 @@ async function host(on: TestOn, { gate, head = 'abc', changes = 2, sealed = true
 /** The bold titles and the button labels of the Needs you tab, opened and closed again. */
 async function inboxOf($: TestEngine) {
   const ui = await openInbox($)
-  const shown = { titles: await titles(ui), buttons: (await ui.findAll({ type: 'Button' })).map(button => button.props.label) }
+  const shown = { titles: await titles(ui), buttons: await labels(ui) }
 
   await ui.unmount()
 

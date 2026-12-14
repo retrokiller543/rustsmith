@@ -42,15 +42,15 @@ export type SeenNotices = { version: 1; keys: string[] }
 /** The setup flow: closed, opened by `/work setup`, opened by the skill and waiting for the wake-up after its turn, or opened by the skill and woken. */
 export type SetupFlow = 'closed' | 'command' | 'skill' | 'woken'
 
-/** Where the person is: in the docked panes, or in a full seat, the Reader or the Workbench. */
+/** Where the sidebar's pane is: docked, or a full view, the Reader or the Workbench, that takes the whole window. */
 export type Seat = 'dock' | 'reader' | 'workbench'
 
-/** A pane of the sidebar, docked as a tab: what a full seat is opened from and goes back to. */
-export type DockedPane = 'workflow-inbox' | 'workflow-work' | 'workflow-review' | 'workflow-tasks'
+/** A tab of the sidebar's pane; `inbox` is Needs you. */
+export type Tab = 'work' | 'inbox' | 'tasks' | 'review'
 
 declare module 'claude-code' {
-  /** What the workflow plugin keeps in `$.state`. `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, `source` the keys of the items shown as their source text, `seat` the seat the person was last in and `seatFrom` the docked pane that a full seat goes back to. */
+  /** What the workflow plugin keeps in `$.state`. `setup` is the setup flow, in which `write_config` may be called while it is not closed. `expanded` holds the keys of the Needs you cards and the review lines the person unfolded, `parts` by key the part a long text was turned to, `focus` the key of the Needs you card that is open, `source` the keys of the items shown as their source text, `seat` the seat the person was last in and `tab` the tab they are on, which a full view goes back to. From before the one pane: the type `DockedPane` became `Tab`, the key `seatFrom` became `tab` (declared only so that the first run takes it over and retires it; do not use it), and the one pane is `workflow-work`. */
   interface PluginState {
-    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; seat: Seat; seatFrom: DockedPane; setup: SetupFlow }
+    workflow: { questions: QuestionBook; drafts: Draft[]; seen: SeenNotices; expanded: string[]; parts: Record<string, number>; focus: string | null; source: string[]; seat: Seat; tab: Tab; seatFrom?: string | null; setup: SetupFlow }
   }
 }

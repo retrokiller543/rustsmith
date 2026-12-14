@@ -1,12 +1,13 @@
 import type { InboxKind } from '../inbox/collect'
 import { sectioned } from '../inbox/sections'
 import { fitted } from './cells'
-import { type InboxActions, type InboxView, hintLine, leaveHint, sendBar, wideHint } from './inbox'
+import { type InboxActions, type InboxView, hintLine, sendBar } from './inbox'
 import { TONE, type HeadLook, type Opened, type Shown, bodyBlock, itemAnswer, itemHead, partOf, titleOf } from './inbox-card'
 import { codeId } from './finding-code'
 import type { Goal, Reading } from './reading'
 import type { Elements } from './shared'
 import { type SourceActions, viewHint, viewRow } from './source'
+import { type ViewKeys, viewHints } from './tab-bar'
 
 /** The columns from which the list stands beside the open item; under them a line says which item it is. */
 const LIST_FROM = 100
@@ -21,8 +22,8 @@ const HEADING_COLUMNS = 24
 /** What the controls of the Reader do: those of the tab, showing an item as it is stored, and going to a heading of its text. */
 export type ReaderActions = InboxActions & SourceActions & { jump: (shown: Shown, goal: Goal) => void }
 
-/** What the Reader is drawn from: what is unfolded, the open item's texts as they are drawn, the pane's columns, whether it has the keyboard, its items, the open one and that one as it is read, and where its window stands, as the first row it shows and the rows the pane has. */
-export type ReaderView = Pick<InboxView, 'unfolded' | 'texts' | 'columns' | 'hasKeyboard'> & { shown: readonly Shown[]; opened: Shown; reading: Reading; scroll: { offset: number; bodyRows: number } }
+/** What the Reader is drawn from: what is unfolded, what is typed in the answer field of the open item, its texts as they are drawn, the pane's columns, its items, the open one and that one as it is read, and where its window stands, as the first row it shows and the rows the pane has. */
+export type ReaderView = Pick<InboxView, 'unfolded' | 'typed' | 'texts' | 'columns'> & { shown: readonly Shown[]; opened: Shown; reading: Reading; scroll: { offset: number; bodyRows: number } }
 
 /** A row of the list: the heading of a section, the blank one before the next, or an item. */
 type Row = { kind: 'heading'; text: string } | { kind: 'blank' } | { kind: 'item'; shown: Shown }
@@ -152,15 +153,15 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
 }
 
 /**
- * The Reader in a full seat: the open item with the list of all beside it, or under 100 columns a
+ * The Reader at the full seat: the open item with the list of all beside it, or under 100 columns a
  * line that says which one it is. Both scroll in one box, since the engine allows no more, and the
  * list keeps its place. What sends the answers and the hints stay below, as on the tab.
  */
-export function drawReader(elements: Elements, { shown, opened, unfolded, texts, columns, hasKeyboard, reading, scroll }: ReaderView, actions: ReaderActions) {
+export function drawReader(elements: Elements, { shown, opened, unfolded, typed, texts, columns, reading, scroll }: ReaderView, actions: ReaderActions, keys: ViewKeys) {
   const { Box } = elements
   const hasList = columns >= LIST_FROM
   const at = shown.indexOf(opened)
-  const look = { unfolded, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }
+  const look = { unfolded, typed, texts, columns: itemColumns(columns), bodyRows: scroll.bodyRows, isReading: true, isExact: reading.stored?.isApproved ?? true }
 
   return (
     <Box flexDirection="column">
@@ -172,17 +173,7 @@ export function drawReader(elements: Elements, { shown, opened, unfolded, texts,
         </Box>
       </Box>
       {sendBar(elements, shown, actions)}
-      {hasKeyboard &&
-        hintLine(
-          elements,
-          opened.item,
-          actions,
-          <>
-            {viewHint(elements, opened, reading.isSource, actions)}
-            {wideHint(elements, actions)}
-            {leaveHint(elements)}
-          </>,
-        )}
+      {keys.hasKeyboard && hintLine(elements, opened.item, actions, [viewHint(elements, opened, reading.isSource, actions), ...viewHints(elements, keys)])}
     </Box>
   )
 }

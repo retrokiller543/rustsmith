@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { fakeHost, NO_FORGE, REQUEST, TREE } from './fixtures'
 import { seenStore, stateHolds } from './inbox-cards-kit'
 import { ask, askedTab, type InboxUi, listed, openInbox, openItem, request, requestHost, shownText, titles } from './inbox-kit'
-import { labels, links, mountBand, openSidebar, startSession, texts } from './session-kit'
+import { labels, links, mountBand, openSidebar, startSession, tabLabels, texts } from './session-kit'
 
 const REPLY = { number: 12, kind: 'reply', summary: 'rename to parse_offset', url: 'https://github.com/acme/app/pull/12#r9', at: '2026-12-12T10:00:00Z' }
 const FIX = { number: 12, kind: 'fix', summary: 'rename to parse_offset', at: '2026-12-12T10:05:00Z' }
@@ -133,14 +133,14 @@ test('an entry of an unknown kind or without a time is shown, since the list tel
   await ui.unmount()
 })
 
-test('Seen takes a notice off the count in the title of the tab', async ($, on) => {
-  const { trace, ui } = await askedTab($, on, [], { host: requestHost([REPLY, FIX]) })
+test('Seen takes a notice off the count of the tab', async ($, on) => {
+  const { ui } = await askedTab($, on, [], { host: requestHost([REPLY, FIX]) })
 
-  expect(trace.panes.get('workflow-inbox')).toBe('Needs you 2')
+  expect(await tabLabels(ui)).toContain('Needs you 2')
   await pressSeen(ui)
-  expect(trace.panes.get('workflow-inbox')).toBe('Needs you 1')
+  expect(await tabLabels(ui)).toContain('Needs you 1')
   await pressSeen(ui)
-  expect(trace.panes.get('workflow-inbox')).toBe('Needs you')
+  expect(await tabLabels(ui)).toContain('Needs you')
   await ui.unmount()
 })
 

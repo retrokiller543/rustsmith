@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { asked, FULL, hotkeys, markdown, mountInbox, shownText } from './inbox-kit'
+import { asked, hotkeys, markdown, mountInbox, openReader, shownText } from './inbox-kit'
 import { begin, DRAFT, PLAN, show } from './items-kit'
 import { texts } from './session-kit'
 import { mountWorkbench, openWorkbench, viewId } from './workbench-kit'
@@ -39,7 +39,7 @@ test('the Source choice made in the Workbench is drawn again by a Workbench moun
   expect((await again.find({ key: `source-${id}` }))?.props.variant).toBe('primary')
   await again.unmount()
 
-  const reader = await mountInbox($, FULL)
+  const reader = await openReader($)
 
   expect(await markdown(reader)).not.toContain(CONTEXT)
   expect(await shownText(reader)).toContain('It names the zone⟨U+202E⟩ of a time.')

@@ -58,8 +58,8 @@ test('every move of the ring is handed on as it came', async () => {
   await moveTo('send')
 
   expect(handed).toEqual([
-    { requestId: 'workflow-inbox', element: `answer-${idOf('Q1')}` },
-    { requestId: 'workflow-inbox', element: 'send' },
+    { requestId: 'workflow-work', element: `answer-${idOf('Q1')}` },
+    { requestId: 'workflow-work', element: 'send' },
   ])
 })
 

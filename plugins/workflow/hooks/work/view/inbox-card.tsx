@@ -5,19 +5,22 @@ import { draftText } from '../inbox/answers'
 import { CHIP } from '../inbox/cards'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Unfolded } from '../inbox/expanded'
+import { hanging, linesOf } from '../one-line'
 import { type CardTone, card, chip, choiceButtons, placeLink, pullLink, shownLabel } from './card'
 import { codeId } from './finding-code'
+import { type FieldRoom, rowsFor } from './field-rows'
 import type { DrawnText } from './markdown'
 import { partsOf, revealed, shownLine } from './plan-text'
 import type { Elements } from './shared'
 
-/** What the controls of a card do: open it, pick an option, write or undo the answer, read a plan or fold its text again, turn to another part of a long text, or put a notice away. */
+/** What the controls of a card do: open it, pick an option, take what is typed in the answer field with the room that has, keep or undo the answer, read a plan or fold its text again, turn to another part of a long text, or put a notice away. The press that reads a plan has to wait for it, since it may open the Reader. */
 export type CardActions = {
   open: (shown: Shown) => void
   choose: (shown: Shown, option: string) => void
+  type: (shown: Shown, text: string, room: FieldRoom) => void
   note: (shown: Shown, text: string) => void
   undo: (shown: Shown) => void
-  read: (shown: Shown) => void
+  read: (shown: Shown) => Promise<void>
   toggle: (shown: Shown) => void
   turn: (shown: Shown, part: number) => void
   seen: (shown: Shown) => void
@@ -26,8 +29,8 @@ export type CardActions = {
 /** One item as it is drawn: its element id, the key of its card, which no other card has even when two items share theirs, and the answer drafted for it. */
 export type Shown = { item: InboxItem; id: string; card: string; draft: Draft | undefined }
 
-/** What the open item needs besides: what is unfolded, its texts as they are drawn, by id, the columns it has for them, whether the pane is the Reader, which always shows the text of a plan, and whether an approval is for the stored text of a plan, which is false only once that was checked. */
-export type Opened = { unfolded: Unfolded; texts: ReadonlyMap<string, RenderElement>; columns: number; isReading: boolean; isExact: boolean }
+/** What the open item needs besides: what is unfolded, what is typed in its answer field, its texts as they are drawn, by id, the columns it has for them and the rows the pane may show at once, whether the pane is the Reader, which always shows the text of a plan, and whether an approval is for the stored text of a plan, which is false only once that was checked. */
+export type Opened = { unfolded: Unfolded; typed: string; texts: ReadonlyMap<string, RenderElement>; columns: number; bodyRows: number; isReading: boolean; isExact: boolean }
 
 /** The part of a body that is shown: its text, where that starts in the body, its index and how many parts there are. */
 export type Part = { text: string; start: number; at: number; count: number }
@@ -222,6 +225,11 @@ function offers(elements: Elements, shown: Shown, { texts, columns }: Opened, ac
   )
 }
 
+/** The answer so far, line by line, each drawn as a one-line text is, and those after the first under the arrow before it. */
+function shownAnswer(draft: Draft): string {
+  return hanging(linesOf(draftText(draft)).map(shownLine).join('\n'))
+}
+
 /** What the answer field asks for: an answer, a note to go with the choice, or a replacement of the note. */
 function placeholderFor(draft: Draft | undefined): string {
   if (draft === undefined) return 'Answer in your own words…'
@@ -229,14 +237,22 @@ function placeholderFor(draft: Draft | undefined): string {
   return draft.note === '' ? 'Add a note…' : 'Replace the note…'
 }
 
-/** The end of an open card: the field for an answer or a note, or Seen on a notice. */
-function closing({ Box, Button, Input }: Elements, shown: Shown, actions: CardActions) {
+/** The end of an open card: the field for an answer or a note, or Seen on a notice. The box is as wide as the room inside the card, `columns`, since the engine wraps what is typed at the width of the box that holds the field, and at that of the whole pane without one. The field is as tall as what is typed in it, as far as the window shows that, since the engine scrolls the top of a taller text out of sight. */
+function closing({ Box, Button, Input }: Elements, shown: Shown, { typed, columns, bodyRows }: Pick<Opened, 'typed' | 'columns' | 'bodyRows'>, actions: CardActions) {
   const { item, id, draft } = shown
+  const room = { columns, bodyRows }
 
   return (
-    <Box key={`closing-${id}`} marginTop={1}>
+    <Box key={`closing-${id}`} width={columns} marginTop={1}>
       {isAnswerable(item) ? (
-        <Input key={`answer-${id}`} placeholder={placeholderFor(draft)} submitLabel="Keep" onSubmit={value => actions.note(shown, value)} />
+        <Input
+          key={`answer-${id}`}
+          placeholder={placeholderFor(draft)}
+          submitLabel="Keep"
+          rows={rowsFor(typed, room)}
+          onInput={value => actions.type(shown, value, room)}
+          onSubmit={value => actions.note(shown, value)}
+        />
       ) : (
         <Button key={`seen-${id}`} label="Seen" onPress={() => actions.seen(shown)} />
       )}
@@ -283,13 +299,13 @@ export function itemAnswer(elements: Elements, shown: Shown, opened: Opened, act
       {opened.texts.get(codeId(id))}
       {draft !== undefined && (
         <Box flexWrap="wrap" columnGap={1} marginTop={1}>
-          <Text color="success">{`→ ${shownLine(draftText(draft))}`}</Text>
+          <Text color="success">{`→ ${shownAnswer(draft)}`}</Text>
           <Button key={`undo-${id}`} label="Undo" onPress={() => actions.undo(shown)} />
         </Box>
       )}
       {readingButtons(elements, shown, partOf(shown, opened), opened.isReading, actions)}
       {offers(elements, shown, opened, actions)}
-      {closing(elements, shown, actions)}
+      {closing(elements, shown, opened, actions)}
     </Box>
   )
 }

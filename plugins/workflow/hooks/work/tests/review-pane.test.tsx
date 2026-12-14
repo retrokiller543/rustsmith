@@ -144,14 +144,14 @@ test('pressing the way to a gate row that waits opens its card in Needs you and 
 
   await ui.press({ key: `answer-${rowKey}` })
   await settled()
+  await ui.unmount()
 
   const inbox = await mountInbox($)
 
-  expect(trace.opens.at(-1)).toMatchObject({ id: 'workflow-inbox', focus: true })
+  expect(trace.opens.at(-1)).toMatchObject({ id: 'workflow-work', focus: true })
   expect(await openCard(inbox)).toBe(slug(`g:${TREE}:${gateKey('F2', 'retry untested')}`))
   expect(trace.toasts).toEqual([])
   await inbox.unmount()
-  await ui.unmount()
 })
 
 test('when the engine does not place Needs you the person is told why', async ($, on) => {
@@ -168,16 +168,16 @@ test('an open manual finding that waits has a way to its card in Needs you, whic
   const { trace, ui } = await openReview($, on, { gate: null, results: [MANUAL], host: { files: { ...files } } })
   const key = `review:${TREE}:GENERAL-18:src/tz.rs:7`
 
+  expect(await ui.find({ type: 'Input' })).toBeUndefined()
   await ui.press({ key: `answer-${key}` })
   await settled()
+  await ui.unmount()
 
   const inbox = await mountInbox($)
 
   expect(await openCard(inbox)).toMatch(/^m-/)
   expect(trace.toasts).toEqual([])
-  expect(await ui.find({ type: 'Input' })).toBeUndefined()
   await inbox.unmount()
-  await ui.unmount()
 })
 
 test('the open finding shows the lines around its place, read from the worktree', async ($, on) => {
@@ -231,12 +231,12 @@ test('pressing the way of the second of two manual findings of one rule, file an
   await ui.press({ key: `review:${TREE}:GENERAL-18:src/tz.rs:70` })
   await ui.press({ key: `answer-review:${TREE}:GENERAL-18:src/tz.rs:70` })
   await settled()
+  await ui.unmount()
 
   const inbox = await mountInbox($)
 
   expect(await openCard(inbox)).toBe(slug(`m:${TREE}:${reviewKey('GENERAL-18', 'src/tz.rs')}:GENERAL-18 src/tz.rs:70 ${MANUAL.text}`))
   await inbox.unmount()
-  await ui.unmount()
 })
 
 test('a fix over the limits is not drawn in the tab, which shows the lines around the place and says the fix was too long', async ($, on) => {

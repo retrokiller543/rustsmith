@@ -2,12 +2,13 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { orTell, TOO_LONG } from '../errors'
-import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE, WORKBENCH_PANE } from '../panes'
+import { isNeedsYou, type NeedsYouView, readDrawn, type View, viewOf, WORK_PANE } from '../panes'
 import { cardKeys, elementIds } from '../view/inbox'
 import type { Shown } from '../view/inbox-card'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
 import { readQuestions } from './questions'
+import { keepTypedOf } from './typed'
 
 export const NO_FOCUS: string | null = null
 export const EMPTY_SOURCE: string[] = []
@@ -38,34 +39,55 @@ export async function isFocusGone($: EngineInterface, keys: readonly string[]): 
   return typeof held === 'string' && !keys.includes(held)
 }
 
-/** Moves the focus to the card with this key and answers whether it moved; nothing is written, and so nothing redrawn, when it is there already. */
+/** Moves the focus to the card with this key, whose field is then the only one with typed text, and answers whether it moved; nothing is written, and so nothing redrawn, when it is there already. */
 export async function focusOn($: EngineInterface, key: string): Promise<boolean> {
   if ((await read($, focus)) === key) return false
 
+  keepTypedOf(key)
   await update($, focus, () => key)
 
   return true
 }
 
-/** Goes to the start of what the Reader scrolls; the docked tab, which scrolls all its cards as one, stays where it is. The window only follows what was opened, which stands without it, so one that does not move is no failure. */
-export async function toStart($: EngineInterface, pane: NeedsYouPane) {
-  if (pane === READER_PANE) await $.ui.scroll({ in: pane, to: 'start' }).catch(() => undefined)
+/** Scrolls the pane to its start. The window only follows what was opened, which stands without it, so one that does not move is no failure. */
+async function scrollToStart($: EngineInterface) {
+  await $.ui.scroll({ in: WORK_PANE, to: 'start' }).catch(() => undefined)
 }
 
-/** Opens the card with this key in a pane: the focus moves there, and a Reader that showed another item goes to the start of this one. */
-export async function openIn($: EngineInterface, pane: NeedsYouPane, key: string) {
-  if (await focusOn($, key)) await toStart($, pane)
+/** Goes to the start of what the Reader scrolls; the other views, which scroll all their cards as one, stay where they are. */
+export async function toStart($: EngineInterface, view: NeedsYouView) {
+  if (view === 'reader') await scrollToStart($)
 }
 
-/** Moves the focus ring of a pane. It only follows what the person did, which stands without it, so a ring the engine does not move is no failure. */
-async function ringTo($: EngineInterface, pane: NeedsYouPane, key: string) {
-  await $.ui.focus({ requestId: pane, key }).catch(() => undefined)
+/** Opens the card with this key in a view: the focus moves there, and a Reader that showed another item goes to the start of this one. */
+export async function openIn($: EngineInterface, view: NeedsYouView, key: string) {
+  if (await focusOn($, key)) await toStart($, view)
 }
 
-/** Opens an item in a pane and puts the ring on an element of it, so that the window of the pane scrolls to it. */
-export async function openAt($: EngineInterface, pane: NeedsYouPane, { card }: Shown, element: string) {
-  await orTell($, OPEN_FAILED, openIn($, pane, card))
-  await ringTo($, pane, element)
+/** Moves the focus ring of the pane. It only follows what the person did, which stands without it, so a ring the engine does not move is no failure. */
+async function ringTo($: EngineInterface, key: string) {
+  await $.ui.focus({ requestId: WORK_PANE, key }).catch(() => undefined)
+}
+
+/** Opens an item in a view and puts the ring on an element of it, so that the window of the pane scrolls to it. */
+export async function openAt($: EngineInterface, view: NeedsYouView, { card }: Shown, element: string) {
+  await orTell($, OPEN_FAILED, openIn($, view, card))
+  await ringTo($, element)
+}
+
+/** The element id of the item whose card has the stored focus; undefined when none has or it is gone. */
+async function focusedId($: EngineInterface): Promise<string | undefined> {
+  const held = await read($, focus)
+  const items = collectInbox(await readQuestions($))
+
+  return elementIds(items)[cardKeys(items).findIndex(key => key === held)]
+}
+
+/** Moves the window of the pane, whose views share it, to where a view that just took the place of another is read from: the open card on the Needs you tab, and the start of any other. It only follows the change, which stands without it, so what cannot be read leaves the window at the start. */
+export async function settleOn($: EngineInterface, view: View) {
+  const id = view === 'inbox' ? await focusedId($).catch(() => undefined) : undefined
+
+  await (id === undefined ? scrollToStart($) : ringTo($, `open-${id}`))
 }
 
 /** The keys of the items shown as their source text. */
@@ -104,20 +126,24 @@ export function itemOfElement(element: string, ids: readonly string[]): string |
   return ids.find(id => (isIndexed ? isNumbered(body, id) : body === id)) ?? null
 }
 
-/** Opens the card of the item an element of a pane belongs to; an element of none leaves the focus where it is. */
-async function follow($: EngineInterface, pane: NeedsYouPane, element: string) {
+/** Opens the card of the item an element of the pane belongs to, when Needs you is drawn; an element of none leaves the focus where it is. */
+async function follow($: EngineInterface, element: string) {
+  const view = viewOf(await readDrawn($))
+
+  if (!isNeedsYou(view)) return
+
   const items = collectInbox(await readQuestions($))
   const ids = elementIds(items)
   const id = itemOfElement(element, ids)
   const card = id === null ? undefined : cardKeys(items)[ids.indexOf(id)]
 
-  if (card !== undefined) await openIn($, pane, card)
+  if (card !== undefined) await openIn($, view, card)
 }
 
-/** Follows the focus ring of the panes that draw Needs you, the Workbench among them: the item an element belongs to gets the focus, by the key of its card. The ring moves whatever becomes of that, and a failure is told to the person. */
+/** Follows the focus ring of the views that draw Needs you, the Workbench among them: the item an element belongs to gets the focus, by the key of its card. The ring moves whatever becomes of that, and a failure is told to the person. */
 export function registerFocusHooks(on: On) {
-  on('ui.focus', { requestId: [INBOX_PANE, READER_PANE, WORKBENCH_PANE] }, async ($, e, next) => {
-    if (e.element !== undefined) await orTell($, OPEN_FAILED, follow($, needsYouPane(e.requestId), e.element))
+  on('ui.focus', { requestId: WORK_PANE }, async ($, e, next) => {
+    if (e.element !== undefined) await orTell($, OPEN_FAILED, follow($, e.element))
 
     return next(e)
   }).catch(($, e, next) => {

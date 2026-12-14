@@ -1,6 +1,7 @@
 import type { TestBody } from 'claude-code/testing'
 
 import { fakeFs } from './fake-fs'
+import { fakePanes, type FakePanes, whileAsked } from './pane-kit'
 
 /** The `on` a test body receives. */
 export type TestOn = Parameters<TestBody>[1]
@@ -11,7 +12,7 @@ export type TestEngine = Parameters<TestBody>[0]
 /** A canned command result, keyed by the command line's leading words. */
 export type Reply = { stdout?: string; stderr?: string; exitCode?: number; /** Whether the engine dropped the output over its limit. */ isTruncated?: boolean }
 
-/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with, and `unplacedFull` the reason the engine places no pane that asks for a full seat: its open answers `isPlaced: false`, and the pane stays in the list, unplaced; `undocked` is the reason the engine places no docked tab: its open answers `isPlaced: false` for a pane that asks for no seat. */
+/** What the fake host answers for one test; `brokenPanes` is a message the open panes cannot be listed with, and `unplacedFull` the reason the engine places no pane that asks for a full seat: its open answers `isPlaced: false`, and the pane stays in the list, undrawn; `undocked` is the reason the engine places no docked tab: its open answers `isPlaced: false` for a pane that asks for no seat; `isDrawnLate` leaves a mounted pane as it was drawn when the plugin asks for a redraw, for a press that comes before it. */
 export type Host = {
   commands: Record<string, Reply>
   /** Asked for every command before the canned replies, so a test can keep a git or a forge that changes as commands run; undefined leaves it to them. */
@@ -100,6 +101,7 @@ export type Host = {
   brokenPanes?: string
   unplacedFull?: string
   undocked?: string
+  isDrawnLate?: boolean
   /** A message every store read fails with. */
   brokenStore?: string
   /** Another session's change to a store key: the first `times` (one) conditional writes to it miss, and the key then holds this value. */
@@ -108,8 +110,8 @@ export type Host = {
   concurrent?: { path: string; text: string; /** The write then rejects, as one that waited too long on another session's does, instead of answering a miss. */ rejects?: boolean }
 }
 
-/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the open panes with their titles by id, and every open of a pane in order with what it asked for. */
-export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: Map<string, string>; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true }[] }
+/** What the plugin left behind on the fake host: files it wrote, toasts, prompts, notifications, the prompts subagents started with, the panes as the engine holds them, every open of a pane in order with what it asked for, how often it asked for a redraw, and the commands it registered, as `registered`. */
+export type Trace = { files: Map<string, string>; toasts: string[]; prompts: string[]; notifications: string[]; spawned: string[]; spawns: { subagentType: string; description: string; prompt: string }[]; store: Map<string, unknown>; envs: Map<string, Record<string, string>>; stdin: Map<string, string>; sandboxed: string[]; panes: FakePanes; opens: { id: string; title?: string; focus?: true; placement?: string; closeOnEscape?: true; rows?: number }[]; repaints: number; registered: string[] }
 
 export const ROOT = '/work/app'
 export const TREE = '/work/app/.claude/worktrees/feat+42-tz'
@@ -216,13 +218,11 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   const kept = versionedStore(host.store, host.racedStore)
   const stored = kept.values
   const engineRepo = host.engineRepo === undefined ? ROOT : host.engineRepo
-  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [], panes: new Map(), opens: [] }
-
-  const unplaced = new Set<string>()
+  const trace: Trace = { files: new Map(Object.entries(host.files ?? {})), toasts: [], prompts: [], notifications: [], spawned: [], spawns: [], store: stored, envs: new Map(), stdin: new Map(), sandboxed: [], panes: fakePanes(() => ({ full: host.unplacedFull, docked: host.undocked })), opens: [], repaints: 0, registered: [] }
 
   fakeFs(on, host, trace)
 
-  on('command.register', () => ({ value: { command: 'work' } }))
+  on('command.register', (_, e) => (trace.registered.push(e.name), { value: { command: 'work' } }))
   on('tool.register', (_, e, next) => ((host.unregistrable ?? []).includes(e.name) ? next(e) : { value: { tool: `mcp__workflow__${e.name}` } }))
   if (host.isClockHeld !== true) {
     on('clock.now', () => {
@@ -255,29 +255,23 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.run', () => ({ text: '' }))
-  on('ui.invalidate', () => ({ value: undefined }))
+  on('ui.invalidate', (_, e, next) => {
+    trace.repaints += 1
+
+    return host.isDrawnLate === true ? { value: undefined } : next(e)
+  })
+  on('ui.press', { plugin: '*' }, (_, e, next) => whileAsked(() => next(e)))
   on('ui.open', (_, e) => {
-    trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape })
+    trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape, ...(e.rows === undefined ? {} : { rows: e.rows }) })
 
-    trace.panes.set(e.id, e.title ?? e.id)
-
-    if (e.placement === undefined && host.undocked !== undefined) return { value: { isPlaced: false as const, reason: host.undocked } }
-
-    if (e.placement === 'full' && host.unplacedFull !== undefined) {
-      unplaced.add(e.id)
-
-      return { value: { isPlaced: false as const, reason: host.unplacedFull } }
-    }
-
-    return { value: { isPlaced: true } }
+    return { value: trace.panes.open(e) }
   })
   on('ui.close', (_, e) => {
-    trace.panes.delete(e.id)
-    unplaced.delete(e.id)
+    trace.panes.close(e.id)
 
     return { value: undefined }
   })
-  on('ui.panes', () => (host.brokenPanes === undefined ? { value: [...trace.panes].map(([id, title]) => ({ id, title, isShown: true, isFocused: false, isPlaced: !unplaced.has(id) })) } : { deny: host.brokenPanes }))
+  on('ui.panes', () => (host.brokenPanes === undefined ? { value: trace.panes.list() } : { deny: host.brokenPanes }))
   on('ui.focus', { plugin: '*' }, () => ({}))
   on('agent.spawn', (_, e) => {
     trace.spawned.push(e.prompt)

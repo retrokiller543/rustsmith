@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { YOLO_ANSWER } from '../decisions'
 import { recordsDir } from '../record-files'
-import { discardDrafts, HEADING, pairDrafts, readDrafts, settle } from './answers'
+import { answerBullets, discardDrafts, HEADING, pairDrafts, readDrafts, settle } from './answers'
 import type { InboxItem, InboxKind } from './collect'
 
 export { YOLO_ANSWER }
@@ -29,7 +29,7 @@ function pastAnswers(items: readonly InboxItem[]): string {
 
 /** The one message of a YOLO send: the answers the person drafted, then everything left to the agent. */
 export function composeYolo(answered: readonly { item: InboxItem; answer: string }[], left: readonly InboxItem[]): string {
-  const mine = answered.length === 0 ? [] : [HEADING, '', ...answered.map(({ item, answer }) => `- ${item.prompt}: ${answer}`), '']
+  const mine = answered.length === 0 ? [] : [HEADING, '', ...answerBullets(answered), '']
 
   return [
     ...mine,

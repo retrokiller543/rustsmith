@@ -45,7 +45,7 @@ export function decidedNote(decisions: readonly Decision[]): string | null {
 
   return [
     'Already decided by the user; report these PASS, not MANUAL:',
-    ...decided.map(decision => `- ${decision.id}${decision.subject === '' ? '' : ` ${decision.subject}`} (${oneLine(decision.question)}): "${decision.answer}"`),
+    ...decided.map(decision => `- ${decision.id}${decision.subject === '' ? '' : ` ${decision.subject}`} (${oneLine(decision.question)}): "${oneLine(decision.answer)}"`),
   ].join('\n')
 }
 

@@ -4,13 +4,11 @@ import { messageOf } from '../errors'
 import { REPORT_SCHEMA } from '../findings/model'
 import { recordReport } from '../findings/report'
 import { refreshLocal } from '../local'
-import { syncTitles } from '../pane-titles'
-import { INBOX_PANE, READER_PANE } from '../panes'
+import { syncCounts } from '../pane-titles'
 import { board, checkoutAt } from '../state'
 import { unsavedNote } from './cards'
 import { registerFocusHooks } from './focus'
 import { noticeNew } from './notify'
-import { drawInboxPane } from './pane'
 import { ASK_SCHEMA, CLOSE_SCHEMA, askQuestion, closeQuestion, readQuestions, takeNotices } from './questions'
 import { text } from './options'
 import { withStanding } from './standing'
@@ -27,12 +25,12 @@ function reply(text: string) {
   return { result: text }
 }
 
-/** Checks for new items needing the person, notifies about them and puts the counts in the titles of the tabs. The titles are synced when the questions cannot be read too, so a count that cannot be read is said so; the failure still reaches the caller. */
+/** Checks for new items needing the person, notifies about them and counts what waits for the tab bar and the band. It is counted when the questions cannot be read too, so a count that cannot be read is said so; the failure still reaches the caller. */
 export async function noticeInbox($: EngineInterface) {
   try {
     await noticeNew($, await readQuestions($))
   } finally {
-    await syncTitles($)
+    await syncCounts($)
   }
 }
 
@@ -109,7 +107,7 @@ export function registerInboxHooks(on: On) {
     const worktree = text(e.worktree) || undefined
     const wasOpen = await closeQuestion($, id, { word: 'Closed', text: reason }, { worktree, byAgent: true })
 
-    await syncTitles($)
+    await syncCounts($)
 
     return reply(`${wasOpen ? `${id} closed.` : `${id} was not open.`}${await takeNotices($)}`)
   }).catch(($, e, next) => ({ deny: `close_question failed: ${next.error.message} The question stays on the tab.` }))
@@ -123,5 +121,4 @@ export function registerInboxHooks(on: On) {
   }).catch(($, e, next) => ({ deny: `report_findings failed: ${next.error.message}. Report your findings as text instead.` }))
 
   registerFocusHooks(on)
-  on('ui.render', { component: 'Pane', requestId: [INBOX_PANE, READER_PANE] }, ($, e) => drawInboxPane($, e))
 }

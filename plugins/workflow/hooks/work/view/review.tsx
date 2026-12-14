@@ -16,7 +16,7 @@ import { type Elements, ageOf, baseName, plural, reviewSummary } from './shared'
 export type ReviewActions = {
   open: (key: string) => void
   turn: (key: string, part: number) => void
-  answer: (key: string) => void
+  answer: (key: string) => Promise<void>
   tell: (message: LeadMessage) => void
 }
 

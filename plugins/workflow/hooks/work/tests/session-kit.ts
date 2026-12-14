@@ -2,6 +2,7 @@ import type { AgentInfo, AgentReportInput } from 'claude-code'
 
 import type { TestEngine } from './fixtures'
 import { PANE, TREE } from './fixtures'
+import { whileAsked } from './pane-kit'
 
 export async function startSession($: TestEngine, cwd = TREE) {
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
@@ -9,7 +10,7 @@ export async function startSession($: TestEngine, cwd = TREE) {
 
 /** Runs `/work` with the arguments in a full-screen composer; the text it answers. */
 export async function runWork($: TestEngine, args: string): Promise<string> {
-  const run = await $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
+  const run = await whileAsked(() => $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } }))
 
   return run.text ?? ''
 }
@@ -34,7 +35,7 @@ export function mountBand($: TestEngine, columns = 120) {
 export async function openTab($: TestEngine, tab: 'work' | 'review' | 'tasks', columns?: number) {
   await runWork($, tab)
 
-  return $.ui.mount({ ...PANE, requestId: `workflow-${tab}`, props: { ...PANE.props, title: tab, ...(columns === undefined ? {} : { bodyColumns: columns }) } })
+  return $.ui.mount({ ...PANE, props: { ...PANE.props, ...(columns === undefined ? {} : { bodyColumns: columns }) } })
 }
 
 /** What the band drew in `columns` as one row; the band is mounted again for each look, as the engine draws it on every prompt. */
@@ -55,14 +56,26 @@ export async function keysOf(ui: Mounted): Promise<string[]> {
   return (await ui.findAll({})).flatMap(element => (element.key === undefined ? [] : [element.key]))
 }
 
-/** What a tab drew, one entry per text, in order. */
-export async function texts(ui: Mounted): Promise<string[]> {
-  return (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
+/** The buttons the pane drew, in order, without those of the tab bar. */
+export async function viewButtons(ui: Mounted) {
+  return (await ui.findAll({ type: 'Button' })).filter(({ key }) => key?.startsWith('tab-') !== true)
 }
 
-/** The label of each button a tab drew, in order. */
-export async function labels(ui: Awaited<ReturnType<typeof openTab>>): Promise<unknown[]> {
-  return (await ui.findAll({ type: 'Button' })).map(button => button.props.label)
+/** The name of each tab in the tab bar with its count, in order; none in a full view. */
+export async function tabLabels(ui: Mounted): Promise<string[]> {
+  return (await ui.findAll({ type: 'Button' })).flatMap(({ key, props }) => (key?.startsWith('tab-') === true ? [String(props.label)] : []))
+}
+
+/** What a tab drew, one entry per text, in order, without the tab bar above it. */
+export async function texts(ui: Mounted): Promise<string[]> {
+  const drawn = (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
+
+  return drawn.slice((await tabLabels(ui)).length)
+}
+
+/** The label of each button a tab drew, in order, without those of the tab bar. */
+export async function labels(ui: Mounted): Promise<unknown[]> {
+  return (await viewButtons(ui)).map(button => button.props.label)
 }
 
 /** The label and the address of each link a tab drew, in order. */

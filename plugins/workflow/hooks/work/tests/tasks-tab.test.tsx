@@ -117,7 +117,7 @@ test('a plan of another session comes after the own plans under Other sessions, 
 
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
-  const after = (await ui.findAll({ type: 'Text' })).slice(drawn.indexOf('Other sessions'))
+  const after = (await ui.findAll({ type: 'Text' })).slice(drawn.indexOf('Other sessions') - drawn.length)
 
   expect(drawn.indexOf(SLUG)).toBeLessThan(drawn.indexOf('Other sessions'))
   expect(drawn.indexOf('Other sessions')).toBeLessThan(drawn.indexOf('other'))

@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { cellsOf } from '../view/cells'
 import { TWO_FROM, layoutOf } from '../view/workbench'
 import { hotkeys, pressedKeys } from './inbox-kit'
-import { keysOf, texts } from './session-kit'
+import { keysOf, labels, texts } from './session-kit'
 import { columnsOf, openWorkbench, WIDTHS, workbenchSession, wideTexts } from './workbench-kit'
 
 test('three columns stand side by side from 130 columns, each under its own heading and as wide as the layout says', async ($, on) => {
@@ -42,9 +42,10 @@ for (const columns of [24, 80, 99]) {
     const ui = await openWorkbench($, { columns })
     const drawn = await texts(ui)
 
-    expect(drawn).toEqual(['Workbench', `needs ${TWO_FROM} columns,`, `this pane has ${columns}.`])
+    expect(drawn).toEqual(['Workbench', `needs ${TWO_FROM} columns,`, `this pane has ${columns}.`, 'esc: leave'])
     expect(await columnsOf(ui)).toEqual([])
-    expect(await hotkeys(ui)).toEqual(['w: Dock w'])
+    expect(await hotkeys(ui)).toEqual(['f: dock', 'w: dock'])
+    expect(await labels(ui)).toContain('Dock')
     expect(drawn.filter(text => cellsOf(text) > columns)).toEqual([])
     await ui.unmount()
   })

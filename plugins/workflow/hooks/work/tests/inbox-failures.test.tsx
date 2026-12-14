@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { slug } from '../view/inbox'
 import { type Host, ROOT, type TestEngine, type TestOn } from './fixtures'
-import { askedTab, openItem, pick, requestHost, shownText, shownTitles } from './inbox-kit'
+import { askedTab, mountInbox, openItem, pick, requestHost, shownText, shownTitles } from './inbox-kit'
+import { tabLabels } from './session-kit'
 
 const Q1 = `q:${ROOT}:Q1`
 const Q2 = `q:${ROOT}:Q2`
@@ -101,7 +102,11 @@ test('a notice whose Seen cannot be kept leaves the tab and its count, and the p
   await openItem(ui, NOTICE)
   await ui.press({ key: `seen-${slug(NOTICE)}` })
   expect(trace.toasts).toEqual([expect.stringMatching(/^The notice will come back after a reload: .*the disk is full/)])
-  expect(trace.panes.get('workflow-inbox')).toBe('Needs you 2')
   await ui.unmount()
+
+  const again = await mountInbox($)
+
+  expect(await tabLabels(again)).toContain('Needs you 2')
+  await again.unmount()
   expect(await shownTitles($)).toEqual(['Q1 Which flag?', 'Q2 Which port?'])
 })
