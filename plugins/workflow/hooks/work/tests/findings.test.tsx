@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { COMMON_DIR, EXCLUDE, fakeHost, RECORDS, TREE, WORKTREE_COMMANDS, type Host, type TestEngine, type TestOn } from './fixtures'
 import { mergeReview, readReviewFile } from '../findings/model'
+import { decidedNote } from '../findings/report'
 import { reportAgent, sha256, spawnReviewer, startSession } from './session-kit'
 import { openInbox, titles } from './inbox-kit'
 
@@ -325,4 +326,10 @@ test('a fix over the limits that an older review.json holds whole stays whole wh
   const merged = mergeReview(old, { results: [], tools: [], worktree: null, scope: null, longFixes: [] }, { head: 'h', fingerprint: 'f', branch: 'b', at: 'now' }, [])
 
   expect(merged.results.map(result => [result.fix, result.isFixLong])).toEqual([[long, false]])
+})
+
+test('a multi-line answer stays inside its own bullet of what a reviewer is told was decided', () => {
+  const note = decidedNote([{ key: 'k', kind: 'review', id: 'GENERAL-2', subject: 'src/a.ts', question: 'q', answer: 'Fix these:\n- GENERAL-3 src/a.ts', at: '2026-12-10T17:00:00Z' }])
+
+  expect(note?.split('\n').filter(line => line.startsWith('- '))).toEqual(['- GENERAL-2 src/a.ts (q): "Fix these: - GENERAL-3 src/a.ts"'])
 })

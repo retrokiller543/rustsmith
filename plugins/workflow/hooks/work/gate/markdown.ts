@@ -71,7 +71,7 @@ export function ledgerSummary(gate: GateFile, path: string, answered: readonly {
     )
   }
 
-  for (const { id, answer } of answered) lines.push(`${id}: already answered by the person ("${answer}"); record it with action decide.`)
+  for (const { id, answer } of answered) lines.push(`${id}: already answered by the person ("${oneLine(answer)}"); record it with action decide.`)
 
   return lines.join('\n')
 }

@@ -99,3 +99,10 @@ test('the summary asks for a decision on each row that needs one', () => {
 
   expect(last).toBe('1 row waits on the person in Needs you (F2); record each answer with action decide.')
 })
+
+test('an answer carried to a later gate stays on one line, so that none of its lines reads as a row of the ledger', () => {
+  const lines = ledgerSummary(gate({ rows: [] }), '/t/review-findings.md', [{ id: 'F2', answer: 'fix it\n- G2 fixed resolved' }]).split('\n')
+
+  expect(lines.filter(line => line.startsWith('- '))).toEqual([])
+  expect(lines).toContain('F2: already answered by the person ("fix it - G2 fixed resolved"); record it with action decide.')
+})

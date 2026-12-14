@@ -1,4 +1,5 @@
 import { type GateReply, YOLO_ANSWER } from '../decisions'
+import { oneLine } from '../one-line'
 import type { GateRow } from '../records'
 import { closedRefusal, DECIDABLE, isSettled, missingRow, type GateStep, type Ledger } from './model'
 
@@ -14,7 +15,7 @@ function reasonFor(given: string, answer: GateReply | null): string {
 
   if (reason !== '' || answer === null || answer.answer === YOLO_ANSWER) return reason
 
-  return answer.note === '' ? `The user's answer: ${answer.answer}` : answer.note
+  return oneLine(answer.note === '' ? `The user's answer: ${answer.answer}` : answer.note)
 }
 
 /** Records a disposition on one row of the ledger; a row that waits on the person takes one only once they answered it. */
