@@ -66,10 +66,15 @@ export function isOwnWork(work: WorkRef | null): boolean {
   return entryOf(work)?.isMine === true
 }
 
+/** The worktrees that no work holds. */
+export function unheldCheckouts(): Checkout[] {
+  return board.checkouts.filter(checkout => ownerOfCheckout(checkout.path) === null)
+}
+
 /** The worktrees a scope shows: those of the attached work, and without any those that no work holds. */
 export function scopedCheckouts(scope: Scope): Checkout[] {
   const work = attached(scope)
   const held = work === null ? null : checkoutPathsOf(work.item)
 
-  return board.checkouts.filter(checkout => (held === null ? ownerOfCheckout(checkout.path) === null : held.has(checkout.path)))
+  return held === null ? unheldCheckouts() : board.checkouts.filter(checkout => held.has(checkout.path))
 }

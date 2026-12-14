@@ -105,6 +105,8 @@ export type Board = {
   items: BoardItem[]
   /** The repositories found whose work items were read at least once, by their `repo` path. Of any other nobody knows which session holds what. */
   itemsRead: Set<string>
+  /** The sessions that hold work and are gone, as the last refresh found them; a session that still runs, or that could not be told about, is not in it. */
+  gone: Set<string>
 }
 
 export const board: Board = {
@@ -118,6 +120,7 @@ export const board: Board = {
   consents: new Map(),
   items: [],
   itemsRead: new Set(),
+  gone: new Set(),
 }
 
 export function repaint($: EngineInterface) {

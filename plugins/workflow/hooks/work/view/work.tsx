@@ -1,18 +1,25 @@
 import type { WaitingCount } from '../pane-titles'
+import type { Scope } from '../scope/model'
 import { sectionRule } from './card'
 import { cellsOf, fit, LONG_CELLS } from './cells'
-import { type Elements, OTHER_SESSIONS, plural } from './shared'
+import { type Elements, plural } from './shared'
 import { type ItemActions, drawItem } from './work-item'
+import { FOLD_PREFIX } from './work-branches'
 import { labelRow, runLine } from './work-lines'
-import type { CheckoutLine, ForgeLine, PullLine, WatchLines, WorkPlan } from './work-plan'
+import type { CheckoutLine, ForgeLine, OtherItem, PullLine, WatchLines, WorkPlan } from './work-plan'
 
 /** What the tab is drawn from: what it holds, the keys that are unfolded, how many things wait in Needs you as last counted, and the columns of the pane. */
 export type WorkView = { plan: WorkPlan; unfolded: ReadonlySet<string>; waiting: WaitingCount; columns: number }
 
-/** What the tab's controls do: those of an item, and going to Needs you. */
-export type WorkActions = ItemActions & { openNeedsYou: () => Promise<void> }
+/** What the tab's controls do: those of an item, going to Needs you, and attaching the session to other work or to none. */
+export type WorkActions = ItemActions & { openNeedsYou: () => Promise<void>; attach: (scope: Scope) => void }
 
 const NEEDS_YOU = 'need you ›'
+const OTHER_WORK = 'Other work'
+const OTHER_FOLD = `${FOLD_PREFIX}other`
+const ATTACH = 'Attach'
+const SHOW = 'Show'
+const BUTTON_CHROME = '[  ]'.length
 
 /** The way into Needs you: how many things wait there, which is the whole tab's count, since the board cannot tell which item each belongs to. A count that is not known yet or could not be read is drawn as unknown; nothing is drawn when nothing waits. */
 function needsYou({ Box, Text, Button }: Elements, waiting: WaitingCount, actions: WorkActions) {
@@ -44,12 +51,10 @@ function checkoutRow(elements: Elements, line: CheckoutLine, columns: number) {
   )
 }
 
-/** The checkouts no item holds, or where the search for a repository looked when it found none. */
+/** The checkouts no item holds. */
 function checkoutSection(elements: Elements, plan: WorkPlan, columns: number) {
   const { Box, Text } = elements
-  const { checkouts, checkoutsLeftOut, searched } = plan
-
-  if (searched !== null) return <Text key="searched" dimColor>{`No git repository in ${searched} or the folders right below it.`}</Text>
+  const { checkouts, checkoutsLeftOut } = plan
 
   if (checkouts.length === 0) return null
 
@@ -135,21 +140,103 @@ function forgeRows({ Box, Text }: Elements, lines: readonly ForgeLine[], leftOut
   )
 }
 
-/** The Work tab: the way into Needs you, this session's items with the newest unmerged one open, the items of other sessions, the checkouts no item holds, the agents no worktree was found for, the watch, and the forge. Drawn from `view` alone, at the width it gives. */
-export function drawWork(elements: Elements, view: WorkView, actions: WorkActions) {
+/** Where the search for a repository looked when it found none. */
+function searchedLine({ Text }: Elements, searched: string | null) {
+  return searched === null ? null : <Text key="searched" dimColor>{`No git repository in ${searched} or the folders right below it.`}</Text>
+}
+
+/** A piece of work the session can attach to: its name, stage and repository when there are several, and the button. */
+function attachRow({ Box, Text, Button }: Elements, item: OtherItem, columns: number, actions: WorkActions) {
+  const label = [item.name, item.stage, item.repo].filter(part => part !== null).join(' · ')
+
+  return (
+    <Box key={item.key} justifyContent="space-between">
+      <Text dimColor={!item.isMine}>{fit(label, Math.max(1, columns - cellsOf(ATTACH) - BUTTON_CHROME - 1))}</Text>
+      <Button key={`attach-${item.key}`} label={ATTACH} onPress={() => actions.attach({ kind: 'item', ...item.ref })} />
+    </Box>
+  )
+}
+
+/** The row for what waits in Needs you and belongs to no work, with the button that shows it by attaching to none. */
+function noWorkRow({ Box, Text, Button }: Elements, count: number, columns: number, actions: WorkActions) {
+  return (
+    <Box key="attach-none" justifyContent="space-between">
+      <Text dimColor>{fit(`${count} waiting belong to no work`, Math.max(1, columns - cellsOf(SHOW) - BUTTON_CHROME - 1))}</Text>
+      <Button key="attach-none-button" label={SHOW} onPress={() => actions.attach({ kind: 'none' })} />
+    </Box>
+  )
+}
+
+/** The words of the line over the other work: its name, how many registered items it holds, and how many things wait in Needs you outside the shown work; a count that is zero is left out, and one that could not be read is a `?`. */
+function otherText({ other }: WorkPlan): string {
+  const needs = other.needYou === null ? '? need you' : other.needYou > 0 ? `${other.needYou} need you` : null
+
+  return [OTHER_WORK, other.total > 0 ? String(other.total) : null, needs].filter(part => part !== null).join(' · ')
+}
+
+/** What stands under the other work: the items to attach to, the row for what belongs to no work, and with work attached the checkouts no work holds and the agents without a worktree; the pull requests of the watch that are not the shown work's. */
+function otherRows(elements: Elements, plan: WorkPlan, columns: number, actions: WorkActions) {
   const { Box, Text } = elements
+  const { other, attached } = plan
+  const inside = columns - 2
+
+  return (
+    <Box key="other-rows" flexDirection="column" paddingLeft={2}>
+      {other.items.map(item => attachRow(elements, item, inside, actions))}
+      {other.itemsLeftOut > 0 && <Text dimColor>{`${other.itemsLeftOut} more ${other.itemsLeftOut === 1 ? 'item' : 'items'} not shown`}</Text>}
+      {attached !== null && other.unowned > 0 && noWorkRow(elements, other.unowned, inside, actions)}
+      {attached !== null && checkoutSection(elements, plan, inside)}
+      {attached !== null && runSection(elements, plan, inside)}
+      {plan.pullsElsewhere.map(pull => pullRow(elements, pull, inside))}
+      {plan.pullsElsewhereLeftOut > 0 && <Text dimColor>{`${plan.pullsElsewhereLeftOut} more not shown`}</Text>}
+    </Box>
+  )
+}
+
+/** Whether anything stands under the other work. */
+function hasOther(plan: WorkPlan): boolean {
+  const isAttached = plan.attached !== null
+
+  return plan.other.items.length > 0 || plan.pullsElsewhere.length > 0 || (isAttached && (plan.other.unowned > 0 || plan.checkouts.length > 0 || plan.runs.length > 0))
+}
+
+/** The other work as one dim line that folds, or, with no work attached, as the same line, open by itself, which nothing folds. */
+function otherWork(elements: Elements, view: WorkView, actions: WorkActions) {
+  const { Box, Text, Button } = elements
+  const { plan, columns } = view
+  const text = otherText(plan)
+  const isOpen = plan.attached === null || view.unfolded.has(OTHER_FOLD)
+
+  if (!hasOther(plan)) return null
+
+  return (
+    <Box key="other" flexDirection="column" marginTop={1}>
+      {plan.attached === null ? (
+        <Text dimColor>{fit(text, columns)}</Text>
+      ) : (
+        <Button key="toggle-other" plain label={`${isOpen ? 'Fold' : 'Unfold'} ${OTHER_WORK.toLowerCase()}`} onPress={() => actions.toggle(OTHER_FOLD)}>
+          <Text dimColor>{fit(`${isOpen ? '▾' : '▸'} ${text}`, columns)}</Text>
+        </Button>
+      )}
+      {isOpen && otherRows(elements, plan, columns, actions)}
+    </Box>
+  )
+}
+
+/** The Work tab: the way into Needs you, the attached item as a card, the other work as one dim line that folds, the watched pull requests of the attached work, and the forge. Without attached work the checkouts no work holds and the agents without a worktree stand in its place, and the other work is open. Drawn from `view` alone, at the width it gives. */
+export function drawWork(elements: Elements, view: WorkView, actions: WorkActions) {
+  const { Box } = elements
   const { plan, columns } = view
   const shown = { unfolded: view.unfolded, columns }
 
   return (
     <Box flexDirection="column">
       {needsYou(elements, view.waiting, actions)}
-      {plan.own.map(item => drawItem(elements, item, shown, actions))}
-      {plan.others.length > 0 && <Text bold dimColor>{OTHER_SESSIONS}</Text>}
-      {plan.others.map(item => drawItem(elements, item, shown, actions))}
-      {plan.itemsLeftOut > 0 && <Text dimColor>{`${plan.itemsLeftOut} more ${plan.itemsLeftOut === 1 ? 'item' : 'items'} not shown`}</Text>}
-      {checkoutSection(elements, plan, columns)}
-      {runSection(elements, plan, columns)}
+      {plan.attached !== null && drawItem(elements, plan.attached, shown, actions)}
+      {searchedLine(elements, plan.searched)}
+      {plan.attached === null && checkoutSection(elements, plan, columns)}
+      {plan.attached === null && runSection(elements, plan, columns)}
+      {otherWork(elements, view, actions)}
       {watchSection(elements, plan.watch, columns)}
       {forgeRows(elements, plan.forge, plan.forgeLeftOut)}
     </Box>

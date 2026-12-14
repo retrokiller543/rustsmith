@@ -159,8 +159,8 @@ function groupsOf(item: string, branches: readonly BranchLine[], key: string): T
   return groups
 }
 
-/** The stacks of an item with their branches. A card that is drawn open takes at most `budget.branches` branches in all off the budget and draws them, and how many were left out is counted; a card drawn closed takes none and draws none. `lines` are the lines of every branch of the item, drawn or not. */
-export function treeOf(entry: BoardItem, key: string, budget: { branches: number }, isDrawn: boolean): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
+/** The stacks of an item with their branches. The card takes at most `budget.branches` branches in all off the budget and draws them, and how many were left out is counted. `lines` are the lines of every branch of the item, drawn or not. */
+export function treeOf(entry: BoardItem, key: string, budget: { branches: number }): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
   const { item } = entry
   const stacks = item.kind === 'plan' ? item.stacks.map(stack => ({ name: stack.name, base: stack.base, branches: stack.branches })) : [{ name: '', base: '', branches: [item.branch] }]
   const names = uniqueKeys(stacks.flatMap(stack => stack.branches.map(branch => `${key}:${branch.name}`)))
@@ -170,14 +170,14 @@ export function treeOf(entry: BoardItem, key: string, budget: { branches: number
   let leftOut = 0
 
   const sections = stacks.map((stack, index): TreeSection => {
-    const kept = isDrawn ? Math.min(stack.branches.length, Math.max(0, budget.branches)) : 0
+    const kept = Math.min(stack.branches.length, Math.max(0, budget.branches))
     const all = stack.branches.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
     const lines = keepFirst(all, kept, line => (line.stage === 'merged' && !line.isHere ? 1 : 0))
 
     every.push(...all)
     at += stack.branches.length
     budget.branches -= kept
-    leftOut += isDrawn ? stack.branches.length - kept : 0
+    leftOut += stack.branches.length - kept
 
     return { key: sectionKeys[index] ?? `${key}-stack-${index}`, heading: item.kind === 'plan' && stacks.length > 1 ? `${shownLine(stack.name)} · on ${shownLine(stack.base)}` : null, groups: groupsOf(itemId(item), lines, sectionKeys[index] ?? key) }
   })

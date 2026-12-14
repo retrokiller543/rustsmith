@@ -19,6 +19,17 @@ export function inScope(items: readonly InboxItem[], scope: Scope): InboxItem[] 
   return items.filter(item => isConsentToOthers(item) || (ref === null ? item.work === null : isSameWork(item.work, ref)))
 }
 
+/** What waits in Needs you outside the shown work: how many items, and among them how many belong to no work. */
+export type Outside = { count: number; unowned: number }
+
+/** The items that a scope does not show, counted. */
+export function outsideOf(items: readonly InboxItem[], scope: Scope): Outside {
+  const shown = new Set(inScope(items, scope))
+  const rest = items.filter(item => !shown.has(item))
+
+  return { count: rest.length, unowned: rest.filter(item => item.work === null).length }
+}
+
 /** What waits on the person in the work the session shows. Every view of Needs you, its count, what is sent and what notifies reads this, never `collectInbox`, which answers every work. The scope is read before the items are collected, so that both are of the same board. Rejects when the scope cannot be read. */
 export async function scopedInbox($: EngineInterface, book: QuestionBook): Promise<InboxItem[]> {
   const scope = await readScope($)

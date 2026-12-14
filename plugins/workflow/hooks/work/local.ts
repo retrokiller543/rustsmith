@@ -8,6 +8,7 @@ import { sweepGoneBranches } from './inbox/cleanup'
 import { syncQuestions } from './inbox/questions'
 import { loadConsents } from './items/consent'
 import { readItems } from './items/progress'
+import { readGone } from './items/gone'
 import { loadReadyPlans } from './items/review'
 import { findPlan } from './plan'
 import { readRecords } from './records'
@@ -197,6 +198,7 @@ export async function refreshLocal($: EngineInterface) {
 
   await noticeStored($, repoPaths)
   await noticeItems($, repoPaths)
+  await readGone($)
   await noticeQuestions($, board.checkouts)
   repaint($)
 }

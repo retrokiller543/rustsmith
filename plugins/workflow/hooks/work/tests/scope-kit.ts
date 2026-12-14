@@ -12,13 +12,18 @@ import { bareBranch, planOf } from './items-kit'
 export const REPO_A = '/w/app'
 export const REPO_B = '/w/other'
 
+/** Empties the board, as a test that set it up leaves it. */
+export function clearBoard() {
+  Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set(), gone: new Set() })
+}
+
 /** A test of what a board that the test sets up shows, which is left empty after it. */
 export function boardTest(name: string, body: () => void | Promise<void>) {
   run(name, async () => {
     try {
       await body()
     } finally {
-      Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set() })
+      clearBoard()
     }
   })
 }

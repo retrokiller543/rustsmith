@@ -6,10 +6,10 @@ import { type Elements, plural } from './shared'
 import { countBar } from './task-row'
 import { labelRow, runLine } from './work-lines'
 import type { BranchLine, TreeGroup, TreeSection } from './work-branches'
-import { type ItemCard, isCardOpen } from './work-plan'
+import type { ItemCard } from './work-plan'
 
-/** What an item's controls do: unfold it or fold it by its key in the state of what is unfolded, and ask the lead to clean it up. */
-export type ItemActions = { toggle: (key: string) => void; cleanUp: (name: string) => void }
+/** What an item's controls do: unfold a run of its branches or fold it by its key in the state of what is unfolded, and ask the lead to clean it up or to take it over. */
+export type ItemActions = { toggle: (key: string) => void; cleanUp: (name: string) => void; takeOver: (name: string) => void }
 
 /** What an item is drawn from: the keys that are unfolded, and the columns of the pane. */
 export type ItemView = { unfolded: ReadonlySet<string>; columns: number }
@@ -19,6 +19,7 @@ const LAST = '└─ '
 const BRANCH_SIDE = '│  '
 const BLANK_SIDE = '   '
 const CLEAN_UP = 'Clean up'
+const TAKE_OVER = 'Take over'
 const BUTTON_CHROME = '[  ]'.length
 
 /** The colour of an item's chip and card: a stage that rests on facts that were not all read is never green. */
@@ -38,15 +39,13 @@ function toneOf({ stage, isSure }: Pick<ItemCard, 'stage' | 'isSure'>): CardTone
 }
 
 /** The issue of an item and its name, on one line that fits in what the chip leaves. */
-function head(elements: Elements, item: ItemCard, room: number, isOpened: boolean) {
+function head(elements: Elements, item: ItemCard, room: number) {
   const { Box, Text } = elements
-  const arrow = item.isDefault ? '' : isOpened ? '▾ ' : '▸ '
   const issue = item.issue === null ? '' : `${fit(item.issue, 12)} `
-  const name = fit(item.name, room - cellsOf(arrow) - cellsOf(issue))
+  const name = fit(item.name, room - cellsOf(issue))
 
   return (
     <Box key={`head-${item.key}`}>
-      {arrow !== '' && <Text dimColor>{arrow}</Text>}
       {issue !== '' && (
         <Text color={item.isMine ? 'claude' : undefined} dimColor={!item.isMine} bold>
           {issue}
@@ -62,43 +61,42 @@ function labelOf({ stage, isSure }: Pick<ItemCard, 'stage' | 'isSure'>): string 
   return `${stage.toUpperCase()}${isSure ? '' : ' ?'}`
 }
 
-/** The first line of an item: its name and, at the right, its stage. A card that is not open by itself is a button that unfolds it and folds it again. */
-function headLine(elements: Elements, item: ItemCard, view: ItemView, actions: ItemActions) {
-  const { Box, Text, Button } = elements
-  const isOpened = isCardOpen(item, view.unfolded)
+/** The first line of an item: its name and, at the right, its stage. */
+function headLine(elements: Elements, item: ItemCard, view: ItemView) {
+  const { Box, Text } = elements
   const label = labelOf(item)
   const room = Math.max(1, view.columns - cellsOf(label) - 3)
 
-  const line = (
+  return (
     <Box key={`line-${item.key}`} justifyContent="space-between">
-      {head(elements, item, room, isOpened)}
+      {head(elements, item, room)}
       {item.isMine ? chip(elements, label, toneOf(item)) : <Text dimColor>{label}</Text>}
     </Box>
   )
-
-  if (item.isDefault) return line
-
-  return (
-    <Button key={`toggle-${item.key}`} plain label={`${isOpened ? 'Fold' : 'Unfold'} ${fit(item.name, view.columns)}`} onPress={() => actions.toggle(item.fold)}>
-      {line}
-    </Button>
-  )
 }
 
-/** The sentence under the name, and Clean up beside it when the item is merged and its worktrees remain; under it when the line has no room. */
+/** The button an item offers: Clean up for merged work of this session whose worktrees remain, Take over for unmerged work whose session is gone. */
+function buttonOf({ cleanUp, takeOver, key }: ItemCard, actions: ItemActions): { key: string; label: string; press: () => void } | null {
+  if (cleanUp !== null) return { key: `clean-${key}`, label: CLEAN_UP, press: () => actions.cleanUp(cleanUp.name) }
+
+  return takeOver === null ? null : { key: `take-over-${key}`, label: TAKE_OVER, press: () => actions.takeOver(takeOver) }
+}
+
+/** The sentence under the name, and the item's button beside it; under it when the line has no room. */
 function statusLine(elements: Elements, item: ItemCard, columns: number, actions: ItemActions) {
   const { Box, Text, Button } = elements
-  const { cleanUp } = item
-  const button = cellsOf(CLEAN_UP) + BUTTON_CHROME
-  const isBeside = cleanUp !== null && columns - button - 1 >= 12
+  const offered = buttonOf(item, actions)
+  const button = offered === null ? 0 : cellsOf(offered.label) + BUTTON_CHROME
+  const isBeside = offered !== null && columns - button - 1 >= 12
+  const control = offered === null ? null : <Button key={offered.key} label={offered.label} onPress={offered.press} />
 
   return (
     <Box key={`status-${item.key}`} flexDirection="column">
       <Box justifyContent="space-between">
         <Text dimColor>{fit(item.status, isBeside ? columns - button - 1 : columns)}</Text>
-        {isBeside && <Button key={`clean-${item.key}`} label={CLEAN_UP} onPress={() => actions.cleanUp(cleanUp.name)} />}
+        {isBeside && control}
       </Box>
-      {cleanUp !== null && !isBeside && <Button key={`clean-${item.key}`} label={CLEAN_UP} onPress={() => actions.cleanUp(cleanUp.name)} />}
+      {!isBeside && control}
     </Box>
   )
 }
@@ -196,18 +194,17 @@ function body(elements: Elements, item: ItemCard, view: ItemView, actions: ItemA
   )
 }
 
-/** One item: its name and stage, its status, and when it is open its stages, progress, branches, agents and notes. This session's items are cards in the colour of their stage; another session's are plain and dim. A closed item that has notes says how many. */
+/** The attached item: its name and stage, its status, its stages, progress, branches, agents and notes. This session's item is a card in the colour of its stage; another session's is plain and dim. */
 export function drawItem(elements: Elements, item: ItemCard, view: ItemView, actions: ItemActions) {
-  const { Box, Text } = elements
-  const isOpened = isCardOpen(item, view.unfolded)
+  const { Box } = elements
   const inner = item.isMine ? innerColumns(view.columns) : view.columns
   const shown = { ...view, columns: inner }
 
   const children = (
     <Box flexDirection="column">
-      {headLine(elements, item, shown, actions)}
+      {headLine(elements, item, shown)}
       {statusLine(elements, item, inner, actions)}
-      {isOpened ? body(elements, item, shown, actions) : item.notes.length + item.notesLeftOut > 0 && <Text dimColor>{fit(`${plural(item.notes.length + item.notesLeftOut, 'note')}, open it to read them`, inner)}</Text>}
+      {body(elements, item, shown, actions)}
     </Box>
   )
 

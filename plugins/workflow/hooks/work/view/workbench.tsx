@@ -61,12 +61,12 @@ function column({ Box }: Elements, key: string, width: number, children: RenderC
 /** The Work tab's items under a heading. */
 function workPart(elements: Elements, view: WorkbenchView, width: number, actions: WorkbenchActions) {
   const { Box, Text } = elements
-  const { own, others } = view.work.plan
+  const { attached, other } = view.work.plan
 
   return (
     <Box key="part-work" flexDirection="column">
       {sectionRule(elements, 'WORK ITEMS', width)}
-      {own.length + others.length === 0 && <Text dimColor>No work item yet.</Text>}
+      {attached === null && other.total === 0 && <Text dimColor>No work item yet.</Text>}
       {drawWork(elements, { ...view.work, columns: width }, actions.work)}
     </Box>
   )

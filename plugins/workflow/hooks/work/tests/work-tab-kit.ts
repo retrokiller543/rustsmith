@@ -3,6 +3,7 @@ import { allMerged, BOTTOM, FOLDER, keptItems, unset, UPPER } from './items-kit'
 import { NO_FORGE, REQUEST, ROOT } from './fixtures'
 import type { TestEngine, TestOn } from './fixtures'
 import { gate, type Extra, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
+import { keptScope } from './scope-kit'
 import { openTab, texts } from './session-kit'
 import { TIP, tip } from './watch-kit'
 
@@ -20,6 +21,11 @@ export const OTHER = unset({ session: 's2', slug: 'their-plan', draft: `${ROOT}/
 
 /** The answers that let the watch read the threads of a pull request: its tip, its view and no threads. */
 export const READ_THREADS = { [TIP]: tip('m1'), 'gh pr view': { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'abc', checks: ['SUCCESS'] }) }, 'gh api --hostname github.com --paginate --slurp repos/acme/app/': { stdout: '[[]]' } }
+
+/** Attaches the session to the work with this id in the test repository, as if the person had pressed Attach before. */
+export function attachedTo(on: TestOn, id: string) {
+  keptScope(on, { kind: 'item', repo: ROOT, id })
+}
 
 /** The registered plan with every branch merged, as cleanup records it, and these worktrees left. */
 export function mergedPlan(worktrees: { bottom: string | null; upper: string | null } = { bottom: FOLDER, upper: null }): PlanItem {
