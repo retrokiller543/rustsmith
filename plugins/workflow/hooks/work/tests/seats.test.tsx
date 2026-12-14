@@ -337,3 +337,19 @@ for (const [seat] of VIEWS) {
     forgetDrawn()
   })
 }
+
+for (const [seat, , , tab] of VIEWS) {
+  test(`Escape in a ${seat} that the engine redraws inline while the close still reads state is refused, and docks the pane on the ${tab} tab`, async () => {
+    const { $, handed, held, opens } = seatSession({ stored: { seat, tab } })
+    const redrawing = { ...$, state: { ...$.state, get: (...args: Parameters<typeof $.state.get>) => (noteDrawn('inline'), $.state.get(...args)) } } as unknown as typeof $
+
+    noteDrawn('full')
+    const { hook } = closeHooks()
+
+    expect(await hook(redrawing, { id: WORK_PANE, origin: { kind: 'person' } }, async e => void handed.push(e))).toEqual({ value: undefined })
+    forgetDrawn()
+    expect(handed).toEqual([])
+    expect(opens).toEqual([DOCKS])
+    expect(held).toMatchObject({ seat: 'dock', tab })
+  })
+}

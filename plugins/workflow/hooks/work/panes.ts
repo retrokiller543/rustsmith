@@ -130,11 +130,12 @@ export function forgetDrawn() {
   isKept = false
 }
 
-/** The place that is drawn now, as the last drawing had it; before any, the one that is kept. */
+/** The place that is drawn now, as the last drawing had it; before any, the one that is kept. The placement is taken before the wait for the state, for the engine redraws the pane inline while a close of a full view is still waiting, and a placement read after it would answer the dock for the very close that is to go back to it. */
 export async function readDrawn($: EngineInterface): Promise<Place> {
+  const placement = drawnAt
   const [kept, isEnded] = await Promise.all([readPlace($), readEnded($)])
 
-  return placeAt(drawnAt, kept, isEnded)
+  return placeAt(placement, kept, isEnded)
 }
 
 /** Whether a view draws Needs you. */
