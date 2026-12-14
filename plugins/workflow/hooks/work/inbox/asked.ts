@@ -24,8 +24,9 @@ export function isAskedHere(question: Pick<Question, 'worktree' | 'id'>): boolea
 
 /** Keeps that this session asked the question. */
 export async function rememberAsked($: EngineInterface, question: Pick<Question, 'worktree' | 'id'>): Promise<void> {
-  await update($, asked, current => [...new Set([...current, questionIdentity(question)])])
   here = new Set([...here, questionIdentity(question)])
+
+  await update($, asked, current => [...new Set([...current, questionIdentity(question)])])
 }
 
 /** Follows the questions that were given a new number when they were saved, and forgets those that no longer exist among `open`. */
