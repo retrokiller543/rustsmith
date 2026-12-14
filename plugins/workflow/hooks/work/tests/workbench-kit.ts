@@ -1,3 +1,5 @@
+import type { RenderNode } from 'claude-code'
+
 import { recordsDir } from '../record-files'
 import type { TestEngine, TestOn } from './fixtures'
 import { ask, type InboxUi, mountInbox } from './inbox-kit'
@@ -6,6 +8,7 @@ import { gate, registeredPlan, UPPER_FOLDER } from './registered-kit'
 import { HEAD, GATE, REVIEW } from './review-kit'
 import { runWork } from './session-kit'
 import { cellsOf } from '../view/cells'
+import { sizeOf } from '../workbench/room'
 import { startWork } from './work-tab-kit'
 
 /** A mounted Workbench. */
@@ -103,4 +106,21 @@ export async function viewId(ui: WorkbenchUi): Promise<string> {
 /** The keys of the Source buttons the Workbench draws, one for each item that is open. */
 export async function viewKeys(ui: WorkbenchUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).flatMap(({ key = '' }) => (key.startsWith('source-') ? [key] : []))
+}
+
+/** About `length` characters of prose in paragraphs, each with `name` in it. */
+export function longProse(name: string, length: number): string {
+  const paragraph = `The ${name} names the zone of a time, and what it was before.\n\n`
+
+  return paragraph.repeat(Math.ceil(length / paragraph.length))
+}
+
+/** How many characters a pane draws, as the engine counts them. */
+export async function drawnSize(ui: WorkbenchUi): Promise<number> {
+  return sizeOf((await ui.drawn()) as unknown as RenderNode)
+}
+
+/** The lines of the Workbench that say a text is cut and where it is whole, in order. */
+export async function cutLines(ui: WorkbenchUi): Promise<string[]> {
+  return (await ui.findAll({ type: 'Text', text: /^(Cut|Left out) here\. / })).map(({ text }) => text)
 }

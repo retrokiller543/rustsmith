@@ -252,7 +252,8 @@ The pane also has two full views, which take the whole window. The Reader (`f` i
 `/work inbox full`) shows one item of Needs you at a time, with a list of the
 others and, for a plan, its outline. The Workbench (`w` in any tab, `f` in Work, Tasks and Review, or
 `/work wide`) shows Work, Tasks with Review, and Needs you side by side: three columns from 130
-columns, two from 100. Below 100 columns it says it needs more room and offers the dock.
+columns, two from 100. Below 100 columns it says it needs more room and offers the dock. Long texts
+share the room Claude Code gives a pane. One that does not fit is cut and says where it is shown whole.
 
 `f` or `w` in the view it opened goes back to the tab you came from, with the same item open. So does
 Escape, and a second Escape gives the keys back to the prompt and leaves the pane open.

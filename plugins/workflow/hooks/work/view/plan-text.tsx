@@ -86,12 +86,12 @@ function seamsOf(text: string): Seam[] {
   return seams
 }
 
-/** The farthest a part that starts at `from` may go: as many characters as `revealed` draws in the length of one part. */
-function reachFrom(text: string, from: number): number {
-  let end = Math.min(text.length, from + PART_LENGTH)
+/** The farthest a piece that starts at `from` may go: as many characters as `revealed` draws in `length`, that of one part unless told otherwise. */
+function reachFrom(text: string, from: number, length = PART_LENGTH): number {
+  let end = Math.min(text.length, from + length)
 
-  for (let drawn = revealed(text.slice(from, end)).length; drawn > PART_LENGTH; drawn = revealed(text.slice(from, end)).length) {
-    end = from + Math.floor(((end - from) * PART_LENGTH) / drawn)
+  for (let drawn = revealed(text.slice(from, end)).length; drawn > length; drawn = revealed(text.slice(from, end)).length) {
+    end = from + Math.floor(((end - from) * length) / drawn)
   }
 
   return end
@@ -131,6 +131,15 @@ export function partsOf(text: string): string[] {
   }
 
   return parts.length === 0 ? [''] : parts
+}
+
+/** The start of a text, at most `length` characters of it as `revealed` draws them: it ends where no block is open, and inside a block only when no whole one fits. */
+export function startOf(text: string, length: number): string {
+  const end = reachFrom(text, 0, length)
+
+  if (end === text.length) return text
+
+  return text.slice(0, seamsOf(text).findLast(({ at }) => at > 0 && at <= end)?.at ?? cutInside(text, 0, end))
 }
 
 /** The `##` headings of a text that stand in no fence and no HTML block, in order. */
