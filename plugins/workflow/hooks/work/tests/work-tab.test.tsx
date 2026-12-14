@@ -76,7 +76,7 @@ test("another session's plan that is attached is a dim card with no Clean up and
 
   const ui = await openTab($, 'work', 60)
 
-  expect((await ui.find({ type: 'Text', text: 'their-plan' }))?.props.dimColor).toBe(true)
+  expect((await ui.find({ type: 'Text', text: /^their-plan$/ }))?.props.dimColor).toBe(true)
   expect(await texts(ui)).toContain('▸ Other work · 1')
   expect((await keysOf(ui)).some(key => key.startsWith('clean-item-plan:their-plan'))).toBe(false)
   await ui.unmount()

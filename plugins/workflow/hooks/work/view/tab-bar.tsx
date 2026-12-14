@@ -2,6 +2,7 @@ import type { RenderChildren, RenderElement } from 'claude-code'
 
 import { TAB_NAMES, type WaitingCount } from '../pane-titles'
 import { goalOf, type Place, type Seat, type Tab, TABS, type ViewKey } from '../panes'
+import { fit } from './cells'
 import type { Elements } from './shared'
 
 /** The key of each tab, none of which another control of the pane takes. */
@@ -14,7 +15,7 @@ const LABELS: Readonly<Record<ViewKey, Readonly<Record<Seat, string>>>> = {
 }
 
 /** What the tab bar is drawn from: the tab that is shown, how many things wait in each, and whether the pane has the keyboard. */
-export type TabBarView = { tab: Tab; counts: Readonly<Record<Tab, WaitingCount>>; hasKeyboard: boolean }
+export type TabBarView = { tab: Tab; counts: Readonly<Record<Tab, WaitingCount>>; hasKeyboard: boolean; title: RenderElement }
 
 /** The keys of the full views: the place they are pressed in, whether the pane has the keyboard, and what a press does, which the press has to wait for: the engine gives the whole window only to an open made before the press is over. */
 export type ViewKeys = { place: Place; hasKeyboard: boolean; go: (key: ViewKey) => Promise<void> }
@@ -28,19 +29,31 @@ function labelOf(tab: Tab, count: WaitingCount): string {
   return count === null || count === 0 ? name : `${name} ${count}`
 }
 
-/** The tabs of the pane, the one that is shown bold, each a button; their keys work only while the pane has the keyboard. */
-export function tabBar({ Box, Text, Button }: Elements, { tab, counts, hasKeyboard }: TabBarView, show: (tab: Tab) => Promise<void>) {
+/** The name of the attached work, or why it could not be read, in one row cut to `columns`; `isProblem` draws it as an error. */
+export function titleRow({ Box, Text }: Elements, text: string, columns: number, isProblem = false) {
   return (
-    <Box key="tabs" flexWrap="wrap" columnGap={2} marginBottom={1}>
-      {TABS.map(one => {
-        const label = labelOf(one, counts[one])
+    <Box key="work-title">
+      <Text bold={!isProblem} color={isProblem ? 'error' : undefined}>{fit(text, columns)}</Text>
+    </Box>
+  )
+}
 
-        return (
-          <Button key={`tab-${one}`} plain hotkey={hasKeyboard ? TAB_KEYS[one] : undefined} label={label} onPress={() => show(one)}>
-            <Text bold={one === tab} color={one === tab ? 'claude' : undefined} dimColor={one !== tab}>{label}</Text>
-          </Button>
-        )
-      })}
+/** The tabs of the pane, the one that is shown bold, each a button, and directly under them the name of the attached work; their keys work only while the pane has the keyboard. */
+export function tabBar({ Box, Text, Button }: Elements, { tab, counts, hasKeyboard, title }: TabBarView, show: (tab: Tab) => Promise<void>) {
+  return (
+    <Box key="tabs" flexDirection="column" marginBottom={1}>
+      <Box key="tab-row" flexWrap="wrap" columnGap={2}>
+        {TABS.map(one => {
+          const label = labelOf(one, counts[one])
+
+          return (
+            <Button key={`tab-${one}`} plain hotkey={hasKeyboard ? TAB_KEYS[one] : undefined} label={label} onPress={() => show(one)}>
+              <Text bold={one === tab} color={one === tab ? 'claude' : undefined} dimColor={one !== tab}>{label}</Text>
+            </Button>
+          )
+        })}
+      </Box>
+      {title}
     </Box>
   )
 }

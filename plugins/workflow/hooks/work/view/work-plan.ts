@@ -1,7 +1,7 @@
 import { waitingInReview } from '../inbox/collect'
 import { checkoutPathsOf, isStageRead, isUnmerged, itemStage } from '../items/facts'
 import type { WorkItem } from '../items/model'
-import { branchesIn, itemId, itemName } from '../items/model'
+import { branchesIn, itemId, itemName, workName } from '../items/model'
 import { type Stage, stageName } from '../items/stages'
 import { attached, isSameWork, ownerOfBranch, refOf, type Scope, unheldCheckouts, type WorkRef } from '../scope/model'
 import type { Outside } from '../scope/inbox'
@@ -119,11 +119,6 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
     case 'merged':
       return 'merged'
   }
-}
-
-/** The name the work tool knows an item by: a plan's slug, an act's branch. */
-function workName(item: WorkItem): string {
-  return item.kind === 'plan' ? item.slug : item.branch.name
 }
 
 /** One item of the tab. */

@@ -226,7 +226,7 @@ for (const args of ['inbox full now', 'work full', 'full', 'wide now', 'wide ful
   test(`\`/work ${args}\` opens nothing and says how to use it`, async ($, on) => {
     const trace = await askedTwo($, on)
 
-    expect(await runWork($, args)).toBe('Usage: /work [work | inbox | tasks | review | inbox full | wide | setup]')
+    expect(await runWork($, args)).toBe('Usage: /work [work | inbox | tasks | review | inbox full | wide | attach <name | none> | setup]')
     expect(trace.opens).toEqual([])
   })
 }
