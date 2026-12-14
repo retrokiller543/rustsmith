@@ -1,6 +1,7 @@
 import type { RenderElement } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
+import type { Option } from '../../../types'
 import type { InboxItem } from '../inbox/collect'
 import { openCard } from '../view/inbox-card'
 import { partsOf, startOf } from '../view/plan-text'
@@ -19,6 +20,8 @@ const FINDING = `review:${FOLDER}:GENERAL-18:src/tz.rs:`
 /** How many characters #81 measured in a pane with long texts open. */
 const MEASURED = 138_297
 const QUESTION = 'Which zone?'
+/** How many options the held question has, so that the share of each text falls below the size of the first part of its body. */
+const HELD_OPTIONS = 12
 const READER = 'Cut here. The Reader shows it whole.'
 const REVIEW = 'Cut here. The Review tab shows it whole.'
 
@@ -65,11 +68,11 @@ async function fitted(long: readonly LongText[], room: number): Promise<Record<s
 }
 
 /** Expects that the engine drew all the Workbench holds: nothing left undrawn, what sends the answers and the hints. */
-async function expectWhole(ui: InboxUi) {
+async function expectWhole(ui: InboxUi, keys = ['0', 'j', 'k', 'n', 'v', 'f', 'w'], hints = ['0: send', 'esc: leave']) {
   expect(await undrawnSize(ui)).toBe(0)
   expect(await ui.find({ key: 'send' })).toBeDefined()
-  expect(await pressedKeys(ui)).toEqual(expect.arrayContaining(['0', 'j', 'k', 'n', 'v', 'f', 'w']))
-  expect(await texts(ui)).toEqual(expect.arrayContaining(['0: send', 'esc: leave']))
+  expect(await pressedKeys(ui)).toEqual(expect.arrayContaining(keys))
+  expect(await texts(ui)).toEqual(expect.arrayContaining(hints))
 }
 
 test('with more text open than the engine draws, the send bar and the hints are drawn and each cut text says where it is whole', async ($, on) => {
@@ -127,21 +130,47 @@ test('an answer of invisible characters, which draw as eight each, is cut though
   await ui.unmount()
 })
 
-test('the option details of a held question take no room, so that its other texts are not cut for them', async ($, on) => {
+/** The Workbench with the question `Q8`, held by another session, open; its options are `options` and its title is `title`. */
+async function openHeld($: TestEngine, on: TestOn, options: Option[], title: string) {
   const { trace, ui: docked } = await everyKind($, on, {}, { holder: 's2', scope: OWNER_SCOPE })
-  const question = questionWith(LONG.options.map(option => ({ ...option, isRecommended: false })), { id: 'Q8', text: 'Which port?', context: LONG.context, askedAt: Date.parse('2026-12-10'), worktree: TREE })
+  const question = questionWith(options.map(option => ({ ...option, isRecommended: false })), { id: 'Q8', text: title, context: LONG.context, askedAt: Date.parse('2026-12-10'), worktree: TREE })
 
   await writtenElsewhere($, trace, formatQuestion(question))
   await docked.unmount()
 
   const ui = await openWorkbench($)
-  const [first = ''] = partsOf(LONG.context)
 
-  await ui.press({ key: `open-${await cardOf(ui, 'Which port?')}` })
-  expect((await markdown(ui)).join('')).toContain(first)
-  expect((await markdown(ui)).join('')).not.toContain('detail-a')
+  await ui.press({ key: `open-${await cardOf(ui, 'Which port')}` })
+
+  return ui
+}
+
+/** Expects that the first part of the context is drawn whole and no detail of an option is drawn. */
+async function expectBodyWithoutDetails(ui: InboxUi) {
+  const [first = ''] = partsOf(LONG.context)
+  const drawn = (await markdown(ui)).join('')
+
+  expect(drawn).toContain(first)
+  expect(drawn).not.toContain('detail-')
+}
+
+test('the option details of a held question take no room, so that its other texts are not cut for them', async ($, on) => {
+  const ui = await openHeld($, on, LONG.options, 'Which port?')
+
+  await expectBodyWithoutDetails(ui)
   expect(await undrawnSize(ui)).toBe(0)
   expect(await texts(ui)).toContain('esc: leave')
+  expect(await cutLines(ui)).toEqual([])
+  await ui.unmount()
+})
+
+test('in a Workbench over its room, the body of a held question is drawn whole, and its option details, which are not drawn, take no share', async ($, on) => {
+  const options = Array.from({ length: HELD_OPTIONS }, (_, at) => ({ label: `o${at}`, detail: longProse(`detail-${at}`, 26_000) }))
+  const ui = await openHeld($, on, options, `Which port ${'of them '.repeat(8_000)}?`)
+
+  await expectBodyWithoutDetails(ui)
+  await expectWhole(ui, ['0', 'j', 'k', 'v', 'f', 'w'], ['esc: leave'])
+  expect(await shownText(ui)).toContain('cut here, the Reader shows it whole')
   expect(await cutLines(ui)).toEqual([])
   await ui.unmount()
 })
