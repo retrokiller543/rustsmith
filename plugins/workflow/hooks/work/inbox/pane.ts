@@ -69,7 +69,7 @@ export function viewKeys($: EngineInterface, place: Place, hasKeyboard: boolean,
     go: key => {
       const goal = goalOf(key, place)
 
-      void (goal === 'reader' && opened !== undefined ? readIn($, opened) : press($, goal))
+      return goal === 'reader' && opened !== undefined ? readIn($, opened) : press($, goal)
     },
   }
 }
@@ -96,7 +96,7 @@ function waitingFirst(shown: readonly Shown[]): string[] {
   return [...shown.filter(waits), ...shown.filter(one => !waits(one))].map(({ card }) => card)
 }
 
-/** What the controls of a view that draws Needs you do. Nothing waits for them, so each tells the person itself when it fails. In the Reader an item is opened to be read, so the ring stays on its title, and another text of it is read from its start. */
+/** What the controls of a view that draws Needs you do. Each tells the person itself when it fails, and only a press that opens the pane is waited for. In the Reader an item is opened to be read, so the ring stays on its title, and another text of it is read from its start. */
 export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonly Shown[], opened: Shown | undefined): ReaderActions {
   const onItem = (one: Shown, change: () => Promise<void>) => void changeItem($, one, change)
   const onText = (one: Shown, change: () => Promise<void>) => onItem(one, () => change().then(() => toStart($, view)))
@@ -119,7 +119,7 @@ export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonl
     },
     undo: one => onItem(one, () => clearDraft($, one.item.key)),
     toggle: one => onItem(one, () => toggleExpanded($, one.card)),
-    read: one => void readIn($, one),
+    read: one => readIn($, one),
     turn: (one, part) => onText(one, () => turnTo($, one.card, part)),
     source: one => onText(one, () => toggleSource($, one.card)),
     jump: (one, goal) => void orTell($, 'The heading could not be shown', jumpTo($, one, goal)),

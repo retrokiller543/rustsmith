@@ -75,14 +75,14 @@ async function answerIn($: EngineInterface, itemKey: string, isBeside: boolean) 
   await goTo($, 'dock', 'inbox')
 }
 
-/** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
+/** What the controls of the tab do. Each tells the person itself when it fails, and only the press that opens the pane is waited for. */
 export function actionsOn($: EngineInterface, plan: ReviewPlan, waits: ReadonlyMap<string, string>, isBeside = false): ReviewActions {
   const keys = openableKeys(plan)
 
   return {
     open: key => void orTell($, 'The finding could not be opened', keepOnly($, key, keys)),
     turn: (key, part) => void orTell($, 'The text could not be turned', turnTo($, key, part)),
-    answer: key => void orTell($, 'Needs you could not be shown', answerIn($, waits.get(key) ?? '', isBeside)),
+    answer: key => orTell($, 'Needs you could not be shown', answerIn($, waits.get(key) ?? '', isBeside)),
     tell: message => void orTell($, 'The lead could not be told', tellLead($, message)),
   }
 }

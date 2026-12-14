@@ -8,11 +8,11 @@ import { goTo } from '../seats'
 import type { WorkActions, WorkView } from '../view/work'
 import { planWork } from '../view/work-plan'
 
-/** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. Clean up only asks the lead, in the person's name; it runs nothing. */
+/** What the controls of the tab do. Each tells the person itself when it fails, and only the press that opens the pane is waited for. Clean up only asks the lead, in the person's name; it runs nothing. */
 export function actionsOn($: EngineInterface): WorkActions {
   return {
     toggle: key => void orTell($, 'The item could not be folded', toggleExpanded($, key)),
-    openNeedsYou: () => void orTell($, 'Needs you could not be shown', goTo($, 'dock', 'inbox')),
+    openNeedsYou: () => orTell($, 'Needs you could not be shown', goTo($, 'dock', 'inbox')),
     cleanUp: name => void orTell($, 'The lead could not be told', tellLead($, { kind: 'clean-up', name })),
   }
 }

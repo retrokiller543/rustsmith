@@ -2,6 +2,7 @@ import type { AgentInfo, AgentReportInput } from 'claude-code'
 
 import type { TestEngine } from './fixtures'
 import { PANE, TREE } from './fixtures'
+import { whileAsked } from './pane-kit'
 
 export async function startSession($: TestEngine, cwd = TREE) {
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
@@ -9,7 +10,7 @@ export async function startSession($: TestEngine, cwd = TREE) {
 
 /** Runs `/work` with the arguments in a full-screen composer; the text it answers. */
 export async function runWork($: TestEngine, args: string): Promise<string> {
-  const run = await $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
+  const run = await whileAsked(() => $.command.run({ command: 'work', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } }))
 
   return run.text ?? ''
 }

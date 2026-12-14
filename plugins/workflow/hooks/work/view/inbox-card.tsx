@@ -13,14 +13,14 @@ import type { DrawnText } from './markdown'
 import { partsOf, revealed, shownLine } from './plan-text'
 import type { Elements } from './shared'
 
-/** What the controls of a card do: open it, pick an option, take what is typed in the answer field in a box so many columns wide, keep or undo the answer, read a plan or fold its text again, turn to another part of a long text, or put a notice away. */
+/** What the controls of a card do: open it, pick an option, take what is typed in the answer field in a box so many columns wide, keep or undo the answer, read a plan or fold its text again, turn to another part of a long text, or put a notice away. The press that reads a plan has to wait for it, since it may open the Reader. */
 export type CardActions = {
   open: (shown: Shown) => void
   choose: (shown: Shown, option: string) => void
   type: (shown: Shown, text: string, columns: number) => void
   note: (shown: Shown, text: string) => void
   undo: (shown: Shown) => void
-  read: (shown: Shown) => void
+  read: (shown: Shown) => Promise<void>
   toggle: (shown: Shown) => void
   turn: (shown: Shown, part: number) => void
   seen: (shown: Shown) => void

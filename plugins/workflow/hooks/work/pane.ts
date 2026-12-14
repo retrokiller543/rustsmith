@@ -48,7 +48,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<Ren
 
   const place = placeAt(placement, await readPlace($))
   const { seat, tab } = place
-  const bar = seat === 'dock' ? tabBar(elements, { tab, counts: tabCounts(), hasKeyboard }, to => void press($, 'dock', to)) : null
+  const bar = seat === 'dock' ? tabBar(elements, { tab, counts: tabCounts(), hasKeyboard }, to => press($, 'dock', to)) : null
 
   return drawView($, e, place, bar).catch((error: unknown) =>
     drawFailed(elements, bar, `${seat === 'dock' ? TAB_NAMES[tab] : 'This view'} could not be drawn: ${messageOf(error)}`, viewKeys($, place, hasKeyboard)),

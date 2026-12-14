@@ -81,7 +81,7 @@ export async function goTo($: EngineInterface, seat: Seat, tab?: Tab) {
   void settleOn($, viewOf(place))
 }
 
-/** Goes to a seat for a control, which nothing waits for, so the person is told when it does not open. */
+/** Goes to a seat for a control, and tells the person when it does not open. The control returns this promise from its press: an open made once the press is over counts as unasked, and the engine docks a full view then and still answers that it is placed. */
 export async function press($: EngineInterface, seat: Seat, tab?: Tab) {
   await orTell($, seat === 'dock' ? 'The tab could not be shown' : `The ${VIEW_NAMES[seat]} was not opened`, goTo($, seat, tab))
 }

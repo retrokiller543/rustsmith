@@ -99,7 +99,7 @@ export function noted() {
   const actions: ReviewActions = {
     open: key => void pressed.push(['open', key]),
     turn: (key, part) => void pressed.push(['turn', key, part]),
-    answer: key => void pressed.push(['answer', key]),
+    answer: async key => void pressed.push(['answer', key]),
     tell: message => void pressed.push(['tell', message]),
   }
 

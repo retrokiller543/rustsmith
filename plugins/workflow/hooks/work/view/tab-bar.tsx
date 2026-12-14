@@ -16,8 +16,8 @@ const LABELS: Readonly<Record<ViewKey, Readonly<Record<Seat, string>>>> = {
 /** What the tab bar is drawn from: the tab that is shown, how many things wait in each, and whether the pane has the keyboard. */
 export type TabBarView = { tab: Tab; counts: Readonly<Record<Tab, WaitingCount>>; hasKeyboard: boolean }
 
-/** The keys of the full views: the place they are pressed in, whether the pane has the keyboard, and what a press does. */
-export type ViewKeys = { place: Place; hasKeyboard: boolean; go: (key: ViewKey) => void }
+/** The keys of the full views: the place they are pressed in, whether the pane has the keyboard, and what a press does, which the press has to wait for: the engine gives the whole window only to an open made before the press is over. */
+export type ViewKeys = { place: Place; hasKeyboard: boolean; go: (key: ViewKey) => Promise<void> }
 
 /** The name of a tab with its count, when there is one; a count that could not be read is a `?`. */
 function labelOf(tab: Tab, count: WaitingCount): string {
@@ -29,7 +29,7 @@ function labelOf(tab: Tab, count: WaitingCount): string {
 }
 
 /** The tabs of the pane, the one that is shown bold, each a button; their keys work only while the pane has the keyboard. */
-export function tabBar({ Box, Text, Button }: Elements, { tab, counts, hasKeyboard }: TabBarView, show: (tab: Tab) => void) {
+export function tabBar({ Box, Text, Button }: Elements, { tab, counts, hasKeyboard }: TabBarView, show: (tab: Tab) => Promise<void>) {
   return (
     <Box key="tabs" flexWrap="wrap" columnGap={2} marginBottom={1}>
       {TABS.map(one => {

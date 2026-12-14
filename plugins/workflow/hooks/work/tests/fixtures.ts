@@ -1,7 +1,7 @@
 import type { TestBody } from 'claude-code/testing'
 
 import { fakeFs } from './fake-fs'
-import { fakePanes, type FakePanes } from './pane-kit'
+import { fakePanes, type FakePanes, whileAsked } from './pane-kit'
 
 /** The `on` a test body receives. */
 export type TestOn = Parameters<TestBody>[1]
@@ -260,6 +260,7 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
 
     return host.isDrawnLate === true ? { value: undefined } : next(e)
   })
+  on('ui.press', { plugin: '*' }, (_, e, next) => whileAsked(() => next(e)))
   on('ui.open', (_, e) => {
     trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape })
 

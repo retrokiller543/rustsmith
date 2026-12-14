@@ -10,7 +10,7 @@ import type { CheckoutLine, ForgeLine, PullLine, WatchLines, WorkPlan } from './
 export type WorkView = { plan: WorkPlan; unfolded: ReadonlySet<string>; waiting: WaitingCount; columns: number }
 
 /** What the tab's controls do: those of an item, and going to Needs you. */
-export type WorkActions = ItemActions & { openNeedsYou: () => void }
+export type WorkActions = ItemActions & { openNeedsYou: () => Promise<void> }
 
 const NEEDS_YOU = 'need you ›'
 

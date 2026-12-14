@@ -9,7 +9,7 @@ import { NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } f
 import { idOf, keyOf, open as question, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
 import { asked, fields, mountInbox, openInbox, openItem, openReader, titles } from './inbox-kit'
-import { fakePanes } from './pane-kit'
+import { fakePanes, whileAsked } from './pane-kit'
 import { openRows } from './reader-kit'
 import { closeHooks, seatSession } from './seats-kit'
 import { runWork } from './session-kit'
@@ -243,12 +243,24 @@ test('`/work` opens its pane although the open ones cannot be listed, and says s
   expect(trace.toasts).toContainEqual(expect.stringMatching(/^A pane of an earlier version could not be closed: .*no panes here/))
 })
 
-test('the engine of the tests hides another pane that asks for the whole window, as Claude Code does', () => {
+test('the engine of the tests docks a pane that asks for the whole window when no press or command is running, as Claude Code does', async () => {
+  const panes = fakePanes(() => ({}))
+  const full = { id: 'tab', focus: true, placement: 'full' } as const
+
+  expect(panes.open(full)).toEqual({ isPlaced: true })
+  expect(panes.seated).toEqual({ id: 'tab', isFull: false })
+  await whileAsked(async () => panes.open(full))
+  expect(panes.seated).toEqual({ id: 'tab', isFull: true })
+  panes.open(full)
+  expect(panes.seated).toEqual({ id: 'tab', isFull: true })
+})
+
+test('the engine of the tests hides another pane that asks for the whole window, as Claude Code does', async () => {
   const panes = fakePanes(() => ({}))
 
   panes.open({ id: 'tab', focus: true })
   expect(panes.open({ id: 'reader', focus: true, placement: 'full' })).toEqual({ isPlaced: true })
   expect(panes.list()).toMatchObject([{ id: 'tab', isShown: true, isFocused: true }, { id: 'reader', isShown: false, isFocused: false, isPlaced: true }])
-  panes.open({ id: 'tab', focus: true, placement: 'full' })
+  await whileAsked(async () => panes.open({ id: 'tab', focus: true, placement: 'full' }))
   expect(panes.seated).toEqual({ id: 'tab', isFull: true })
 })
