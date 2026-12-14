@@ -252,7 +252,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     are shown as marks, with the first line. `v` switches Rendered | Source.
   - Approve, Ask for changes and the note are the docked drafts; Send is still what sends them.
   - `f` and Read open it on the focused item. A new item's toast ends with `/work inbox full`.
-- [ ] **T6 — A finding carries its code** (GENERAL-7, GENERAL-21) — tier: standard; depends on: T3;
+- [x] **T6 — A finding carries its code** (GENERAL-7, GENERAL-21) — tier: standard; depends on: T3;
   files: `findings/model.ts`, `findings/excerpt.ts`, `records.ts`, `inbox/collect.ts`,
   `inbox/register.tsx`, `plugins/rules/agents/reviewer.md`, `plugins/rust-core/agents/reviewer.md`,
   `tests/findings*.test.tsx`, `tests/excerpt.test.ts`; done when: the checks pass.
@@ -263,7 +263,7 @@ pins the old look changes with the look; what it checks about behaviour stays.
     `Excerpt = { kind: 'lines'; start: number; text: string } | { kind: 'none'; reason: string }`:
     three lines each side, at most 1 MB read. Refused: an absolute path, one that leaves the
     worktree, and a link that leads out of it. A stale review says that the lines may have moved.
-- [ ] **T7 — Review as cards** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T6;
+- [x] **T7 — Review as cards** (GENERAL-1, GENERAL-18) — tier: standard; depends on: T6;
   files: `view/review.tsx`, `view/shared.tsx`, `lead-message.ts`, `register.tsx`,
   `tests/review-tab.test.tsx`, `tests/tabs.test.tsx`; done when: the checks pass and the mounted tab
   matches `After-Review.dc.html`.
@@ -379,3 +379,22 @@ pins the old look changes with the look; what it checks about behaviour stays.
   that is not open no longer says "exact text kept", since nothing was checked for it.
 - T5, after the review: three older test files (`config-setup`, `commit-record`, `items-guard`) now use the
   hook recorder of `tests/engine-kit.ts` instead of their own copies.
+- T6: a gate row finds its fix through `sameFinding` and then the text it was opened with: the finding with
+  its text, else the only finding of the rule and file, else no fix. By rule and file alone it could show
+  the fix of another finding. Without a fix the card shows the lines around the place.
+- T6: the code is drawn on the open Needs you card and in the Reader (`view/finding-code.tsx`,
+  `inbox/pane.ts`). A fix or an excerpt over 4,000 characters and a path over 500 are left out, since the
+  engine skips a whole pane that draws more than 100,000 characters.
+- T7: one finding of the tab is open at a time. Every open gate row is a card in a section of its own,
+  not a line on the finding's card, so a row without a finding shows too. A row or a manual finding that
+  waits links to its card in Needs you.
+- T7: the board's "2 files moved" and "failed to start" are left out, since no record holds them. The tab
+  draws at most 10 reviewed branches and 30 findings and gate rows, and counts the rest.
+- T7: the render hook is `findings/pane.ts`, the data `view/review-plan.ts`, and the code of a finding is
+  shared with Needs you through `findings/code.ts`; these files are not in the task's list.
+- The person decided on 2026-12-13 that only findings about how the panel behaves hold up a branch.
+  Tidying of tests and comments is deferred and done in one pass before the last pull request.
+- T7: from the review of branch 4, a last seat that cannot be read is told in a toast (`seats.ts`).
+- T6: a fix over 20 lines or 4,000 characters in a `review.json` is marked `isFixLong`, and the card says
+  so. The file stays at version 2, and `skills/review/references/records.md` describes `fix`.
+- T7: a gate row opens like a finding, and one finding or gate row of the tab is open at a time.

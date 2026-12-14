@@ -38,7 +38,7 @@ function tool(overrides: Partial<ToolRun>): ToolRun {
 }
 
 function result(overrides: Partial<ReviewResult>): ReviewResult {
-  return { id: 'GENERAL-2', by: 'reviewer', status: 'pass', file: null, line: null, summary: '', text: '', ...overrides }
+  return { id: 'GENERAL-2', by: 'reviewer', status: 'pass', file: null, line: null, summary: '', text: '', fix: '', isFixLong: false, ...overrides }
 }
 
 function row(overrides: Partial<GateRow>): GateRow {
@@ -179,7 +179,7 @@ test('the ask names the repository, and for Forgejo the login', () => {
 })
 
 test('a review whose results all do not apply is counted as such', () => {
-  const results = [{ id: 'RUST-1', by: 'r', status: 'not-applicable' as const, file: null, line: null, summary: '', text: '' }]
+  const results = [{ id: 'RUST-1', by: 'r', status: 'not-applicable' as const, file: null, line: null, summary: '', text: '', fix: '', isFixLong: false }]
 
   expect(buildBody(facts({ results }))).toContain('- Review: 1 not applicable (rules reviewed: RUST)')
 })

@@ -5,7 +5,7 @@ import { readDecisions } from '../decisions'
 import { oneLine } from '../one-line'
 import { captureLine, foreignWorktree, headOf, readJson, recordsDir, writeRecord } from '../record-files'
 import { queue } from '../queue'
-import { fingerprint } from '../records'
+import { fingerprint, MAX_FIX_LINES } from '../records'
 import { checkoutAt } from '../state'
 import type { Report, ReviewFile } from './model'
 import { isDecided, mergeReview, readReport, readReviewFile, workOrder } from './model'
@@ -84,6 +84,13 @@ async function land($: EngineInterface, report: Report, worktree: string): Promi
   return { worktree, branch, review, decisions }
 }
 
+/** What the reply says of fixes that were left out for their length; empty when none was. */
+function leftOut(findings: readonly string[]): string {
+  if (findings.length === 0) return ''
+
+  return `The fix of ${findings.join(', ')} was left out for its length: report one unified-diff hunk of at most ${MAX_FIX_LINES} lines.`
+}
+
 /**
  * Records one `report_findings` call in the worktree's `review.json` and answers with what the
  * caller should know. A reviewer's later report to the orchestrator becomes the work order.
@@ -104,14 +111,15 @@ export async function recordReport($: EngineInterface, input: Record<string, unk
   const landed = await serially(() => land($, report, worktree))
   const order = workOrder(by, landed.branch, report.results, landed.decisions)
   const waiting = report.results.filter(result => result.status === 'manual' && !isDecided(result, landed.decisions)).length
+  const note = leftOut(report.longFixes)
 
   if (reviewer !== undefined) {
     reviewer.order = order
 
-    return `Recorded ${report.results.length} findings${waiting > 0 ? `; ${waiting} sent to the user` : ''}. Your report is replaced by a work order for the orchestrator: end with one short line.`
+    return `Recorded ${report.results.length} findings${waiting > 0 ? `; ${waiting} sent to the user` : ''}.${note === '' ? '' : ` ${note}`} Your report is replaced by a work order for the orchestrator: end with one short line.`
   }
 
-  return order
+  return note === '' ? order : `${order}\n\n${note}`
 }
 
 /** The work order that replaces a reviewer's own report, once it reported through the tool. */

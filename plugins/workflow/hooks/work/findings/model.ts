@@ -1,8 +1,9 @@
 import type { Decision } from '../decisions'
 import { reviewKey } from '../decisions'
-import { findingText, where } from '../gate/model'
-import type { ResultStatus, ReviewResult } from '../records'
-import { isReadableVersion, readResult, RECORD_VERSION, STATUSES } from '../records'
+import { hasSameText } from '../gate/match'
+import { findingText, sameFinding, where } from '../gate/model'
+import type { GateRow, ResultStatus, ReviewResult } from '../records'
+import { isReadableVersion, isTooLong, MAX_FIX_LINES, readWholeResult, RECORD_VERSION, STATUSES } from '../records'
 
 /** How a verification tool fared: it ran, it could not run, or the project has none. */
 export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
@@ -10,8 +11,11 @@ export type ToolStatus = 'ran' | 'failed-to-run' | 'absent'
 /** One verification tool of a review, as `review.json` lists it. */
 export type ToolRun = { name: string; command: string | null; status: ToolStatus; text: string | null }
 
-/** One call of `report_findings`: the lines it reports, the tools it ran, and which worktree it is about. */
-export type Report = { results: ReviewResult[]; tools: ToolRun[]; worktree: string | null; scope: string | null }
+/**
+ * One call of `report_findings`: the lines it reports, the tools it ran, and which worktree it is
+ * about. `longFixes` names the findings whose fix was left out for its length.
+ */
+export type Report = { results: ReviewResult[]; tools: ToolRun[]; worktree: string | null; scope: string | null; longFixes: string[] }
 
 /** `review.json` as the mod writes it. */
 export type ReviewFile = {
@@ -48,6 +52,7 @@ export const REPORT_SCHEMA = {
             description: 'One line, at most 60 characters: the problem alone, no fix and no reasoning, e.g. "question text written to the file unescaped"',
           },
           text: { type: 'string', description: 'For fail: what is wrong and the concrete fix. For manual: the question a person must decide' },
+          fix: { type: 'string', description: `Optional: the fix as one unified-diff hunk of at most ${MAX_FIX_LINES} lines; a longer one is left out` },
           by: { type: 'string', description: 'Only for tool findings: tool:<name>' },
         },
         required: ['id', 'status'],
@@ -87,20 +92,45 @@ function readTool(raw: unknown): ToolRun | null {
   }
 }
 
-/** Reads the tool's input; each finding without its own `by` is credited to `by`. */
+/** Reads the tool's input; each finding without its own `by` is credited to `by`, and a fix that is too long is left out and named in `longFixes`. */
 export function readReport(input: Record<string, unknown>, by: string): Report {
   const findings = Array.isArray(input.findings) ? input.findings : []
-  const results = findings
-    .map(readResult)
+  const read = findings
+    .map(readWholeResult)
     .filter(result => result !== null)
     .map(result => (result.by === '' ? { ...result, by } : result))
+  const results = read.map(result => (isTooLong(result) ? { ...result, fix: '', isFixLong: true } : result))
 
   return {
     results,
+    longFixes: read.filter(isTooLong).map(result => `${result.id}${where(result)}`),
     tools: Array.isArray(input.tools) ? input.tools.map(readTool).filter(tool => tool !== null) : [],
     worktree: typeof input.worktree === 'string' && input.worktree !== '' ? input.worktree : null,
     scope: typeof input.scope === 'string' && input.scope !== '' ? input.scope : null,
   }
+}
+
+/**
+ * The review line that stands for a gate row: of its rule and file (`sameFinding`), and of the
+ * text the row was opened with when exactly one has it, else the only line of that rule and file.
+ * Null when none can be told to stand for it.
+ */
+function standingFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): ReviewResult | null {
+  const same = results.filter(result => sameFinding(row, result.id, result.file))
+  const equal = same.filter(result => hasSameText(row, { rule: result.id, file: result.file, line: result.line, status: 'manual', text: result.text }))
+  const standing = equal.length > 0 ? equal : same
+
+  return standing.length === 1 ? (standing[0] ?? null) : null
+}
+
+/** The fix of the review line that stands for a gate row (`standingFor`); empty when none does, or its fix is empty. */
+export function fixFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): string {
+  return standingFor(row, results)?.fix ?? ''
+}
+
+/** Whether the review line that stands for a gate row (`standingFor`) had a fix that was left out for its length. */
+export function isFixLongFor(row: Pick<GateRow, 'rule' | 'file' | 'finding'>, results: readonly ReviewResult[]): boolean {
+  return standingFor(row, results)?.isFixLong ?? false
 }
 
 /** Whether the person answered this manual finding: a decision of its rule and file whose question is the finding's text or its whole one-line finding. */
@@ -155,7 +185,8 @@ export function readReviewFile(raw: unknown): ReviewFile | null {
 
   if (file === null || !isReadableVersion(file.version) || typeof file.head !== 'string' || typeof file.fingerprint !== 'string') return null
 
-  const report = readReport({ findings: file.results, tools: file.tools }, '')
+  const report = readReport({ findings: [], tools: file.tools }, '')
+  const results = (Array.isArray(file.results) ? file.results : []).map(readWholeResult).filter(result => result !== null)
 
   return {
     version: RECORD_VERSION,
@@ -165,7 +196,7 @@ export function readReviewFile(raw: unknown): ReviewFile | null {
     at: typeof file.at === 'string' ? file.at : '',
     scope: typeof file.scope === 'string' ? file.scope : DEFAULT_SCOPE,
     verdict: 'empty',
-    results: report.results,
+    results,
     tools: report.tools,
   }
 }

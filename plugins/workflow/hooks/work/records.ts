@@ -8,7 +8,7 @@ import { untrackedFreshness } from './untracked'
 /** How one rule or tool finding of a review came out. */
 export type ResultStatus = 'fail' | 'manual' | 'pass' | 'not-checked' | 'not-applicable'
 
-/** One line of a review: a rule or tool finding and where it points. */
+/** One line of a review: a rule or tool finding and where it points. `fix` is the unified-diff hunk that mends it, empty when there is none; a `review.json` written before it existed reads as empty. `isFixLong` says a fix was left out for its length, so `fix` is empty though there was one. */
 export type ReviewResult = {
   id: string
   by: string
@@ -17,6 +17,8 @@ export type ReviewResult = {
   line: number | null
   summary: string
   text: string
+  fix: string
+  isFixLong: boolean
 }
 
 /** The last `workflow:review` of a worktree, as `review.json` records it. */
@@ -111,7 +113,18 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | nul
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : null
 }
 
-export function readResult(raw: unknown): ReviewResult | null {
+/** The most lines a fix may have; a longer one is left out, as is one over `MAX_FIX_CHARACTERS`. */
+export const MAX_FIX_LINES = 20
+/** The most characters a fix may have. */
+export const MAX_FIX_CHARACTERS = 4000
+
+/** Whether a fix is longer than a card shows: over `MAX_FIX_LINES` lines or `MAX_FIX_CHARACTERS` characters. */
+export function isTooLong({ fix }: Pick<ReviewResult, 'fix'>): boolean {
+  return fix.length > MAX_FIX_CHARACTERS || fix.replace(/\n$/, '').split('\n').length > MAX_FIX_LINES
+}
+
+/** A line of a review as it is stored, its fix whole whatever its length; null when it is no line of a review. */
+export function readWholeResult(raw: unknown): ReviewResult | null {
   const status = isRecord(raw) ? oneOf(raw.status, STATUSES) : null
 
   if (!isRecord(raw) || status === null || typeof raw.id !== 'string') return null
@@ -124,7 +137,16 @@ export function readResult(raw: unknown): ReviewResult | null {
     line: Number.isInteger(raw.line) ? (raw.line as number) : null,
     summary: text(raw.summary),
     text: text(raw.text),
+    fix: text(raw.fix),
+    isFixLong: raw.isFixLong === true,
   }
+}
+
+/** A line of a review as the mod draws it: a fix over the limits is left out and marked by `isFixLong`, so no drawing holds it; null when it is no line of a review. */
+export function readResult(raw: unknown): ReviewResult | null {
+  const whole = readWholeResult(raw)
+
+  return whole !== null && isTooLong(whole) ? { ...whole, fix: '', isFixLong: true } : whole
 }
 
 export function parseReview(raw: unknown): ReviewRecord | null {

@@ -1,5 +1,6 @@
 import type { Option, Question } from '../../../types'
 import type { RememberedDecision } from '../decisions'
+import { fixFor, isFixLongFor } from '../findings/model'
 import { sameAsBefore } from '../findings/similar'
 import { isSettled, where } from '../gate/model'
 import { REVIEW_TASK } from '../items/checks'
@@ -20,7 +21,7 @@ import type { InboxItem, InboxKind } from './collect'
 const BRIEF_LENGTH = 100
 
 /** What a card says of its item and offers as answers: the words, without where an answer goes. */
-export type CardText = Pick<InboxItem, 'title' | 'meta' | 'body' | 'options' | 'isExact' | 'place' | 'url'>
+export type CardText = Pick<InboxItem, 'title' | 'meta' | 'body' | 'options' | 'isExact' | 'place' | 'url' | 'fix' | 'isFixLong' | 'isStale'>
 
 /** The word on the chip of each kind of item; null for a question, which a mark tells. */
 export const CHIP: Record<InboxKind, string | null> = {
@@ -36,8 +37,8 @@ export const CHIP: Record<InboxKind, string | null> = {
   done: 'DONE',
 }
 
-/** What a card has when its kind says nothing else: no Markdown, no options, no place, no address. */
-const BARE = { meta: '', body: '', options: [], isExact: false, place: null, url: null } satisfies Partial<CardText>
+/** What a card has when its kind says nothing else: no Markdown, no options, no place, no address, no fix. */
+const BARE = { meta: '', body: '', options: [], isExact: false, place: null, url: null, fix: '', isFixLong: false, isStale: false } satisfies Partial<CardText>
 
 /** The mod's own answers as options: none has a detail or is recommended. */
 function offered(...labels: readonly string[]): Option[] {
@@ -61,6 +62,11 @@ function placeIn(checkout: Checkout, { file, line }: Pick<ReviewResult, 'file' |
   return file === null ? null : { worktree: checkout.path, file, line }
 }
 
+/** Whether the last review of a checkout is stale, so that the lines it names may have moved. */
+function isStaleIn(checkout: Checkout): boolean {
+  return checkout.records.review?.freshness === 'stale'
+}
+
 /** Why a question is only in memory, in the words the tab and the agent's reply share. */
 export function unsavedNote(question: Question): string {
   return question.unsaved === undefined ? 'not saved: lost if the session restarts' : `not saved: ${question.unsaved}; lost if the session restarts`
@@ -81,7 +87,8 @@ export function questionCard(question: Question, branch: string | null): CardTex
 
 /** A review line that needs a person, with the answer they gave the same rule before offered first and recommended. */
 export function manualCard(checkout: Checkout, branch: string, result: ReviewResult, similar: RememberedDecision | null): CardText {
-  const staleNote = checkout.records.review?.freshness === 'stale' ? ' (stale review)' : ''
+  const isStale = isStaleIn(checkout)
+  const staleNote = isStale ? ' (stale review)' : ''
   const before = similar === null ? [] : [{ label: sameAsBefore(similar.answer), detail: oneLine(`Same rule on ${similar.branch ?? 'detached HEAD'}: "${similar.question}"`), isRecommended: true }]
 
   return {
@@ -90,12 +97,24 @@ export function manualCard(checkout: Checkout, branch: string, result: ReviewRes
     meta: oneLine(`${result.by} on ${branch} needs your call${staleNote}`),
     options: [...before, ...offered('fix it', 'ignore')],
     place: placeIn(checkout, result),
+    fix: result.fix,
+    isFixLong: result.isFixLong,
+    isStale,
   }
 }
 
-/** A gate row that waits on the person. */
+/** A gate row that waits on the person, with the fix the review gave for its finding. */
 export function gateCard(checkout: Checkout, branch: string, row: GateRow): CardText {
-  return { ...BARE, ...findingCard(row.id, { text: row.finding, summary: '' }), meta: `gate of ${branch}`, options: offered('fix it', 'defer', 'reject'), place: placeIn(checkout, row) }
+  return {
+    ...BARE,
+    ...findingCard(row.id, { text: row.finding, summary: '' }),
+    meta: `gate of ${branch}`,
+    options: offered('fix it', 'defer', 'reject'),
+    place: placeIn(checkout, row),
+    fix: fixFor(row, checkout.records.review?.results ?? []),
+    isFixLong: isFixLongFor(row, checkout.records.review?.results ?? []),
+    isStale: isStaleIn(checkout),
+  }
 }
 
 /** An open question of a plan, answered in the person's own words. */

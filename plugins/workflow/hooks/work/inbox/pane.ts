@@ -1,6 +1,7 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import { messageOf, orTell } from '../errors'
+import { withCode } from '../findings/code'
 import { refreshLocal } from '../local'
 import { syncTitles } from '../pane-titles'
 import { INBOX_PANE, type NeedsYouPane, needsYouPane, READER_PANE } from '../panes'
@@ -135,7 +136,7 @@ type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown
 async function drawCards($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, actions: ReaderActions): Promise<RenderElement> {
   const elements = $.ui.resolve(e)
   const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
-  const texts = await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const texts = await withCode($, elements, opened.id, opened.item, await prepareTexts($, { surface: e.surface, elements }, wanted))
   const stored = await storedOf(opened)
 
   return drawInbox(elements, { ...view, texts, isExact: stored?.isApproved ?? true }, actions)
@@ -147,7 +148,8 @@ async function drawFull($: EngineInterface, e: RenderInput<'Pane'>, { view, show
   const isSource = (await readSource($)).includes(opened.card)
   const look = { columns: itemColumns(view.columns), isSource, stored: await storedOf(opened) }
   const { reading, texts: wanted } = readingOf(opened, partOf(opened, view), look)
-  const texts = isSource ? sourceTexts(elements, wanted) : await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const drawn = isSource ? sourceTexts(elements, wanted) : await prepareTexts($, { surface: e.surface, elements }, wanted)
+  const texts = await withCode($, elements, opened.id, opened.item, drawn)
 
   return drawReader(elements, { ...view, shown, opened, texts, reading, scroll: e.props.scroll }, actions)
 }

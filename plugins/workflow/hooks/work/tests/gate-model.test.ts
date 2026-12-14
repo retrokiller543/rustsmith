@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { fixFor } from '../findings/model'
 import { findingText, newRow } from '../gate/model'
 import { parseGate, parseReview } from '../records'
 import { finding } from './gate-kit'
@@ -84,4 +85,28 @@ test('a row left open and a result that does not apply read back as written', ()
 
   expect(gate?.rows[0]).toMatchObject({ id: 'F1', status: 'fail', disposition: 'open' })
   expect(review?.results[0]).toMatchObject({ id: 'GENERAL-2', status: 'not-applicable' })
+})
+
+const found = (id: string, file: string, text: string, fix: string) => ({ id, by: 'r', status: 'fail' as const, file, line: 1, summary: '', text, fix, isFixLong: false })
+const FIRST = found('GENERAL-2', 'src/a.rs', 'flush dropped', '@@ -1 +1 @@\n-a\n+b')
+const SECOND = found('GENERAL-2', 'src/a.rs', 'open dropped', '@@ -9 +9 @@\n-c\n+d')
+const FLUSH_ROW = { rule: 'GENERAL-2', file: 'src/a.rs', finding: 'GENERAL-2 src/a.rs:1 flush dropped' }
+
+test('a gate row takes the fix of the finding with its text, whichever order the findings come in', () => {
+  expect(fixFor(FLUSH_ROW, [FIRST, SECOND])).toBe(FIRST.fix)
+  expect(fixFor(FLUSH_ROW, [SECOND, FIRST])).toBe(FIRST.fix)
+})
+
+test('a gate row whose text no finding has takes a fix only from the only finding of its rule and file', () => {
+  const moved = { ...FLUSH_ROW, finding: 'GENERAL-2 src/a.rs:1 reworded' }
+
+  expect(fixFor(moved, [FIRST])).toBe(FIRST.fix)
+  expect(fixFor(moved, [FIRST, SECOND])).toBe('')
+  expect(fixFor(moved, [SECOND, FIRST])).toBe('')
+})
+
+test('a gate row has no fix from another file, from no rule, or from two findings with its text', () => {
+  expect(fixFor({ ...FLUSH_ROW, file: 'src/c.rs' }, [FIRST])).toBe('')
+  expect(fixFor({ ...FLUSH_ROW, rule: null }, [FIRST])).toBe('')
+  expect(fixFor(FLUSH_ROW, [FIRST, { ...FIRST, fix: 'other' }])).toBe('')
 })

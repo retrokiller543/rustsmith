@@ -99,6 +99,8 @@ export type Host = {
   store?: Record<string, unknown>
   brokenPanes?: string
   unplacedFull?: string
+  /** The reason the engine places no docked tab: its open answers `isPlaced: false` for a pane that asks for no seat. */
+  undocked?: string
   /** A message every store read fails with. */
   brokenStore?: string
   /** Another session's change to a store key: the first `times` (one) conditional writes to it miss, and the key then holds this value. */
@@ -256,6 +258,8 @@ export function fakeHost(on: TestOn, host: Host, calls: string[] = []): Trace {
     trace.opens.push({ id: e.id, title: e.title, focus: e.focus, placement: e.placement, closeOnEscape: e.closeOnEscape })
 
     trace.panes.set(e.id, e.title ?? e.id)
+
+    if (e.placement === undefined && host.undocked !== undefined) return { value: { isPlaced: false as const, reason: host.undocked } }
 
     if (e.placement === 'full' && host.unplacedFull !== undefined) {
       unplaced.add(e.id)

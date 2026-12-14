@@ -43,7 +43,7 @@ export function choices(values: readonly string[]): string {
 }
 
 /** Whether a row stands for the finding of a rule in a file; a row without a rule stands for none. */
-export function sameFinding(row: GateRow, rule: string, file: string | null): boolean {
+export function sameFinding(row: Pick<GateRow, 'rule' | 'file'>, rule: string, file: string | null): boolean {
   return row.rule === rule && row.file === file
 }
 

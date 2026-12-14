@@ -2,12 +2,12 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { registerConfigHooks, registerConfigTool, startSetup, wakeSetup } from './config/register'
 import { messageOf, TOO_LONG } from './errors'
+import { drawReviewPane } from './findings/pane'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
 import { registerGateHooks } from './gate/register'
 import { registerGateTool } from './gate/tool'
-import { readExpanded, toggleExpanded } from './inbox/expanded'
 import { noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
 import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
@@ -24,7 +24,6 @@ import { deliverReport, forgetHandBack, trackHandBack } from './tasks/report'
 import { forgetAgent } from './tasks/started'
 import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
-import { drawReview } from './view/review'
 import { drawTasks } from './view/tasks'
 import { drawPane } from './view/work'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
@@ -191,7 +190,7 @@ export const register: Register = on => {
   registerConfigHooks(on)
   registerSeatHooks(on)
   on('ui.render', { component: 'Pane', requestId: WORK_PANE }, ($, e) => drawPane($.ui.resolve(e)))
-  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, async ($, e) => drawReview($.ui.resolve(e), await readExpanded($), key => void toggleExpanded($, key)))
+  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, drawReviewPane)
   on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, ($, e) => drawTasks($.ui.resolve(e)))
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {

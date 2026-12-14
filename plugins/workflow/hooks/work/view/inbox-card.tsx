@@ -6,6 +6,7 @@ import { CHIP } from '../inbox/cards'
 import type { InboxItem, InboxKind } from '../inbox/collect'
 import type { Unfolded } from '../inbox/expanded'
 import { type CardTone, card, chip, choiceButtons, placeLink, pullLink, shownLabel } from './card'
+import { codeId } from './finding-code'
 import type { DrawnText } from './markdown'
 import { partsOf, revealed, shownLine } from './plan-text'
 import type { Elements } from './shared'
@@ -279,6 +280,7 @@ export function itemAnswer(elements: Elements, shown: Shown, opened: Opened, act
 
   return (
     <Box key={`answering-${id}`} flexDirection="column">
+      {opened.texts.get(codeId(id))}
       {draft !== undefined && (
         <Box flexWrap="wrap" columnGap={1} marginTop={1}>
           <Text color="success">{`→ ${shownLine(draftText(draft))}`}</Text>
