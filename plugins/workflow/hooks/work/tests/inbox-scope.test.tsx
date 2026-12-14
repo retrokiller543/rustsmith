@@ -9,7 +9,7 @@ import { ask, hotkeys, listed, openInbox, openItem, request, shownText, titles }
 import { refOf } from '../scope/model'
 import { board } from '../state'
 import { checkoutAtPath, planIn, REPO_A, REPO_B, setBoard, unreadableScope, watchedPull } from './scope-kit'
-import { bandRow } from './session-kit'
+import { bandRow, runWork } from './session-kit'
 
 const OWNER_TITLES = ['Approve this plan: CSV export', 'Give up old', '#12 reply: rename it', 'F1 handle leaks', 'GENERAL-18 src/tz.rs:7 decide whether the retry path needs a test', 'Q1 Name the flag?', 'Load on create?', 'Gate blocked on main', 'Ready for your review: 2026-12-12-export', '#12 fix: typo fixed']
 const SECOND_TITLES = ['Give up second', 'Ready for your review: 2026-12-01-old']
@@ -278,8 +278,22 @@ test('a question this session asked itself is answered here, also when another s
   await ui.unmount()
 })
 
+test('a question this session asked is answered here after a refresh when the write that kept it as asked was refused, also when another session holds its work', async ($, on) => {
+  on('state.set', { plugin: 'workflow', key: 'asked' } as object, () => ({ deny: 'asked is locked' }))
+
+  const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
+
+  await runWork($, 'inbox')
+  await runWork($, 'inbox')
+  await openItem(ui, QUESTION_KEY)
+  expect(await shownText(ui)).not.toContain(HELD_LINE.elsewhere)
+  expect(await hotkeys(ui)).toContain('1: 1 --tz')
+  await ui.unmount()
+})
+
 test('a question whose asker is unknown counts as another session\'s when the work is', async ($, on) => {
   on('state.get', { plugin: 'workflow', key: 'asked' } as object, () => ({ value: { value: [], version: 1 } }))
+  on('state.set', { plugin: 'workflow', key: 'asked' } as object, () => ({ value: { isSet: true as const, version: 2 } }))
 
   const { ui } = await everyKind($, on, { isFocused: true }, { holder: 's2', scope: OWNER_SCOPE })
 
