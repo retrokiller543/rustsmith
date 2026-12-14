@@ -5,7 +5,7 @@ import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
 import { FEWEST_ROWS } from '../view/field-rows'
 import { fakeHost, ROOT, TREE } from './fixtures'
-import { asked, askedTab, FULL, type InboxSize, type InboxUi, mountInbox, openInbox, openItem, shownText, titles, write } from './inbox-kit'
+import { asked, askedTab, fields, FULL, type InboxSize, type InboxUi, mountInbox, openInbox, openItem, shownText, titles, write } from './inbox-kit'
 import { FILE, HOST, QUESTIONS } from './questions-kit'
 import { runWork, startSession } from './session-kit'
 import { openWorkbench, workbenchSession } from './workbench-kit'
@@ -22,7 +22,7 @@ async function fieldRows(ui: InboxUi): Promise<unknown> {
 
 /** Types a text in the answer field of the open item, without Enter. */
 async function type(ui: InboxUi, text: string) {
-  const { key = '' } = (await ui.find({ type: 'Input' })) ?? {}
+  const [key = ''] = await fields(ui)
 
   await ui.input({ key, text, kind: 'change' })
 }

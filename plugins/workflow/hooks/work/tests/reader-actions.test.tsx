@@ -13,6 +13,7 @@ import { stateHolds } from './inbox-cards-kit'
 import { askedFlags, askedTab, FULL, hotkeys, listed, markdown, mountInbox, openReader, moveRing, shownText } from './inbox-kit'
 import { whileAsked } from './pane-kit'
 import { openRows } from './reader-kit'
+import { OPENS } from './seats-kit'
 
 const START = { in: WORK_PANE, to: 'start' }
 const READER = { tab: 'inbox', seat: 'reader' }
@@ -33,7 +34,7 @@ test('Read opens the Reader on the item, at its start', async () => {
   await whileAsked(() => actions.read(plan))
   await settled()
   expect(panes.seated).toEqual({ id: WORK_PANE, isFull: true })
-  expect(opens).toEqual([{ id: WORK_PANE, title: 'Needs you', focus: true, placement: 'full', closeOnEscape: true }])
+  expect(opens).toEqual([OPENS.reader])
   expect(scrolls).toEqual([START])
   expect(held.focus).toBe(plan.card)
   expect(held.expanded).toBeUndefined()

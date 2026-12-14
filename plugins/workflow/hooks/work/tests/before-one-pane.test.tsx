@@ -1,62 +1,65 @@
 import { expect, test } from 'claude-code/testing'
 
 import { TABS, type Tab, WORK_PANE } from '../panes'
-import { fakeHost, NO_FORGE } from './fixtures'
+import { fakeHost, NO_FORGE, type TestEngine, type TestOn } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { startSession } from './session-kit'
 
 /** The docked panes of before the one pane, and the tab each one stood for. */
 const OLD: readonly (readonly [string, Tab])[] = [['workflow-inbox', 'inbox'], ['workflow-work', 'work'], ['workflow-review', 'review'], ['workflow-tasks', 'tasks']]
 
+/** What a failing state is told as when the session starts. */
+const TOLD = /^The place of an earlier version could not be taken over: .*the state is broken/
+
 /** What a session of before the one pane left in `$.state`: the seat, the pane a full view went back to, and a tab that only this version writes. */
 function leftBehind(on: Parameters<typeof stateHolds>[0], { seat = 'reader', seatFrom, tab }: { seat?: string; seatFrom?: unknown; tab?: Tab }) {
   return { seat: stateHolds(on, 'seat', seat), seatFrom: stateHolds(on, 'seatFrom', seatFrom), tab: stateHolds(on, 'tab', tab) }
 }
 
+/** A session that starts over what an earlier version left; the values it left, as the state keeps them. */
+async function startedOver($: TestEngine, on: TestOn, left: Parameters<typeof leftBehind>[1]) {
+  const state = leftBehind(on, left)
+
+  fakeHost(on, { commands: NO_FORGE })
+  await startSession($)
+
+  return state
+}
+
 for (const [pane, tab] of OLD) {
   test(`the ${pane} that a full view went back to is taken over as the ${tab} tab, once`, async ($, on) => {
-    const state = leftBehind(on, { seatFrom: pane })
+    const state = await startedOver($, on, { seatFrom: pane })
 
-    fakeHost(on, { commands: NO_FORGE })
-    await startSession($)
     expect(state.tab.kept).toBe(tab)
     expect(state.seatFrom.kept).toBeNull()
   })
 }
 
 test('a pane that no tab stands for gives the Work tab', async ($, on) => {
-  const state = leftBehind(on, { seatFrom: 'workflow-reader' })
+  const state = await startedOver($, on, { seatFrom: 'workflow-reader' })
 
-  fakeHost(on, { commands: NO_FORGE })
-  await startSession($)
   expect(state.tab.kept).toBeUndefined()
   expect(state.seatFrom.kept).toBeNull()
 })
 
 for (const tab of TABS) {
   test(`the ${tab} tab the new version stored wins over the old pane`, async ($, on) => {
-    const state = leftBehind(on, { seatFrom: 'workflow-review', tab })
+    const state = await startedOver($, on, { seatFrom: 'workflow-review', tab })
 
-    fakeHost(on, { commands: NO_FORGE })
-    await startSession($)
     expect(state.tab.kept).toBe(tab)
     expect(state.seatFrom.kept).toBeNull()
   })
 }
 
 test('the old pane is not taken over when the person was not in a full view', async ($, on) => {
-  const state = leftBehind(on, { seat: 'dock', seatFrom: 'workflow-review' })
+  const state = await startedOver($, on, { seat: 'dock', seatFrom: 'workflow-review' })
 
-  fakeHost(on, { commands: NO_FORGE })
-  await startSession($)
   expect(state.tab.kept).toBeUndefined()
 })
 
 test('the old value does not come back over a tab chosen later', async ($, on) => {
-  const state = leftBehind(on, { seatFrom: 'workflow-review' })
+  const state = await startedOver($, on, { seatFrom: 'workflow-review' })
 
-  fakeHost(on, { commands: NO_FORGE })
-  await startSession($)
   state.tab.kept = 'tasks'
   await startSession($)
   expect(state.tab.kept).toBe('tasks')
@@ -78,8 +81,6 @@ test('panes that cannot be listed when the session starts are told, and the sess
   await startSession($)
   expect(trace.toasts).toContainEqual(expect.stringMatching(/^A pane of an earlier version could not be closed: .*no panes here/))
 })
-
-const TOLD = /^The place of an earlier version could not be taken over: .*the state is broken/
 
 for (const [what, key] of [['read', 'seatFrom'], ['written', 'tab']] as const) {
   test(`a state that cannot be ${what} is told when the session starts, which goes on and closes the old panes`, async ($, on) => {

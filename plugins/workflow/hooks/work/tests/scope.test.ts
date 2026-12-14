@@ -1,12 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 
 import { tabCounts } from '../pane-titles'
-import { AUTO, attached, isOwnWork, isSameWork, ownerOfBranch, ownerOfCheckout, scopedCheckouts } from '../scope/model'
+import { AUTO, attached, isOwnWork, isSameWork, ownerOfBranch, ownerOfCheckout, scopedCheckouts, refOf } from '../scope/model'
 import { attach } from '../scope/attach'
 import { lastScope, readScope } from '../scope/state'
 import type { ReviewResult } from '../records'
 import { fakeEngine } from './engine-kit'
-import { boardTest, checkoutAtPath, planIn, refTo, REPO_A, REPO_B, setBoard } from './scope-kit'
+import { boardTest, checkoutAtPath, planIn, REPO_A, REPO_B, setBoard } from './scope-kit'
 
 const OLDER = planIn('older', '/w/app-older')
 const NEWER = planIn('newer', '/w/app-newer')
@@ -31,8 +31,8 @@ boardTest('auto is no work while this session registered none', () => {
 boardTest('an attached item is the work shown, also when it is another session\'s', () => {
   setBoard([OLDER, NEWER, THEIRS])
 
-  expect(attached({ kind: 'item', ...refTo(THEIRS) })).toBe(THEIRS)
-  expect(attached({ kind: 'item', ...refTo(OLDER) })).toBe(OLDER)
+  expect(attached({ kind: 'item', ...refOf(THEIRS) })).toBe(THEIRS)
+  expect(attached({ kind: 'item', ...refOf(OLDER) })).toBe(OLDER)
 })
 
 boardTest('an item that is no longer registered reads as auto', () => {
@@ -50,10 +50,10 @@ boardTest('none shows no work, whatever this session registered', () => {
 boardTest('a slug that two repositories hold names two works', () => {
   setBoard([OLDER, SAME_IN_B], [...CHECKOUTS, OTHER_CHECKOUT])
 
-  expect(isSameWork(refTo(OLDER), refTo(SAME_IN_B))).toBe(false)
-  expect(attached({ kind: 'item', ...refTo(SAME_IN_B) })).toBe(SAME_IN_B)
-  expect(attached({ kind: 'item', ...refTo(OLDER) })).toBe(OLDER)
-  expect(ownerOfCheckout('/w/other-older')).toEqual(refTo(SAME_IN_B))
+  expect(isSameWork(refOf(OLDER), refOf(SAME_IN_B))).toBe(false)
+  expect(attached({ kind: 'item', ...refOf(SAME_IN_B) })).toBe(SAME_IN_B)
+  expect(attached({ kind: 'item', ...refOf(OLDER) })).toBe(OLDER)
+  expect(ownerOfCheckout('/w/other-older')).toEqual(refOf(SAME_IN_B))
   expect(ownerOfBranch('feat/older')).toBeNull()
 })
 
@@ -65,12 +65,12 @@ boardTest('no work is the same as no other work', () => {
 boardTest('the work that holds a worktree or a branch is told, and none for one that no work holds', () => {
   setBoard([OLDER, THEIRS], CHECKOUTS)
 
-  expect(ownerOfCheckout('/w/app-theirs')).toEqual(refTo(THEIRS))
-  expect(ownerOfBranch('feat/older')).toEqual(refTo(OLDER))
+  expect(ownerOfCheckout('/w/app-theirs')).toEqual(refOf(THEIRS))
+  expect(ownerOfBranch('feat/older')).toEqual(refOf(OLDER))
   expect(ownerOfCheckout('/w/app-stray')).toBeNull()
   expect(ownerOfBranch('feat/stray')).toBeNull()
-  expect(isOwnWork(refTo(OLDER))).toBe(true)
-  expect(isOwnWork(refTo(THEIRS))).toBe(false)
+  expect(isOwnWork(refOf(OLDER))).toBe(true)
+  expect(isOwnWork(refOf(THEIRS))).toBe(false)
   expect(isOwnWork(null)).toBe(false)
 })
 
@@ -78,7 +78,7 @@ boardTest('the worktrees shown are those of the attached work, and without any t
   setBoard([OLDER, NEWER, THEIRS], CHECKOUTS)
 
   expect(scopedCheckouts(AUTO).map(({ path }) => path)).toEqual(['/w/app-newer'])
-  expect(scopedCheckouts({ kind: 'item', ...refTo(THEIRS) }).map(({ path }) => path)).toEqual(['/w/app-theirs'])
+  expect(scopedCheckouts({ kind: 'item', ...refOf(THEIRS) }).map(({ path }) => path)).toEqual(['/w/app-theirs'])
   expect(scopedCheckouts({ kind: 'none' }).map(({ path }) => path)).toEqual(['/w/app-stray'])
 })
 
@@ -134,7 +134,7 @@ boardTest('the Review tab counts the failed findings of the worktrees of the sho
   setBoard([OLDER, THEIRS], reviewed)
 
   try {
-    for (const [name, scope] of [['older', { kind: 'item', ...refTo(OLDER) }], ['theirs', { kind: 'item', ...refTo(THEIRS) }], ['none', { kind: 'none' }]] as const) {
+    for (const [name, scope] of [['older', { kind: 'item', ...refOf(OLDER) }], ['theirs', { kind: 'item', ...refOf(THEIRS) }], ['none', { kind: 'none' }]] as const) {
       await attach($, scope)
       counts[name] = tabCounts().review
     }

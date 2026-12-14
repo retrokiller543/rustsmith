@@ -9,6 +9,7 @@ import { stateHolds } from './inbox-cards-kit'
 import { openInbox, shownText, shownTitles, titles } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, planItem, registered, SLUG, unset, UPPER, work } from './items-kit'
 import { UPPER_FOLDER } from './registered-kit'
+import { keptScope } from './scope-kit'
 
 const OTHER = bothBranches({ session: 's2' })
 const GONE: Reply = { exitCode: 1, stderr: '' }
@@ -280,7 +281,7 @@ test('taking a plan over sets the scope back to auto, so that the work taken ove
 })
 
 test('a scope that cannot be kept after a take-over is told in a toast, and the take-over stands', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ value: { value: { kind: 'none' }, version: 1 } }))
+  keptScope(on, { kind: 'none' })
   on('state.set', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: 'the store is full' }))
 
   const trace = await beside($, on, sessionFile('s1', 10))

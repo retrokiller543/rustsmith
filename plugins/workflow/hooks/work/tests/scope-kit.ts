@@ -1,6 +1,6 @@
 import { test as run } from 'claude-code/testing'
 
-import type { Scope, WorkRef } from '../../../types'
+import type { Scope } from '../../../types'
 import type { WorkItem } from '../items/model'
 import { refOf } from '../scope/model'
 import type { BoardItem, Checkout } from '../state'
@@ -41,11 +41,6 @@ export function planIn(slug: string, worktree: string | null, repo = REPO_A, isM
 /** A checkout of a repository at a path, on a branch. */
 export function checkoutAtPath(path: string, repo = REPO_A, branch: string | null = 'main'): Checkout {
   return { path, repo, branch, head: 'abc', isCurrent: false, changed: 0, unpushed: 0, plan: null, records: { review: null, gate: null, decisions: [] } }
-}
-
-/** The reference of the work an entry is. */
-export function refTo(entry: BoardItem): WorkRef {
-  return refOf(entry)
 }
 
 /** Puts these items and checkouts on the board, as a refresh that read the work items of their repositories does. */

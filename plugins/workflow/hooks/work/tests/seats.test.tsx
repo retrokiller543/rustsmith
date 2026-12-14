@@ -11,20 +11,11 @@ import { stateHolds } from './inbox-cards-kit'
 import { asked, fields, mountInbox, openInbox, openItem, openReader, titles } from './inbox-kit'
 import { fakePanes, whileAsked } from './pane-kit'
 import { openRows } from './reader-kit'
-import { closeHooks, seatSession } from './seats-kit'
+import { closeHooks, DOCKS, OPENS, seatSession } from './seats-kit'
 import { runWork } from './session-kit'
 
 const SECOND = `q:${ROOT}:Q2`
 const TOO_NARROW = 'the terminal is too narrow'
-
-/** What the mod asks the engine for to dock the pane with the keyboard, tall enough for a card where it stands above the prompt. */
-const DOCKS = { id: WORK_PANE, title: 'Work', focus: true, rows: 24 }
-
-/** What it asks for to open each full view. */
-const OPENS = {
-  reader: { id: WORK_PANE, title: 'Needs you', focus: true, placement: 'full', closeOnEscape: true },
-  workbench: { id: WORK_PANE, title: 'Workbench', focus: true, placement: 'full', closeOnEscape: true },
-} as const
 
 /** The full views, the `/work` arguments that open each, its name in what `/work` answers and the tab it goes back to then. */
 const VIEWS: readonly (readonly [FullSeat, string, string, Tab, string])[] = [['reader', 'inbox full', 'Needs you', 'inbox', 'Needs you'], ['workbench', 'wide', 'Workbench', 'work', 'Work']]

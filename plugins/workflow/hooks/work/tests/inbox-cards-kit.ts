@@ -87,6 +87,7 @@ async function everyKindHost({ holder = 's1', isOwnerGone = false, isSecond = fa
 /** A session with one item of every kind waiting, and the tab open on them in a pane of `size`; the host and the key of the plan's item. */
 export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {}, setup: EveryKindSetup = {}) {
   const question = { worktree: TREE, context: CONTEXT, options: [{ label: '--tz', detail: 'shorter', recommended: true }, '--zone'] }
+
   if (setup.scope !== undefined) keptScope(on, setup.scope)
 
   const tab = await askedTab($, on, [['Name the flag?', question]], { ...size, host: await everyKindHost(setup) })

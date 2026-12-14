@@ -6,6 +6,7 @@ import { settled } from './focus-kit'
 import { hotkeys, moveRing, shownText } from './inbox-kit'
 import { begin, DRAFT, FOLDER, PLAN, show } from './items-kit'
 import { tamper } from './reader-kit'
+import { DOCKS } from './seats-kit'
 import { keysOf, runWork, startSession } from './session-kit'
 import { columnsOf, mountWorkbench, openWorkbench, viewId, workbenchSession } from './workbench-kit'
 
@@ -43,9 +44,6 @@ test('the ring moving to an element of Work, Tasks or Review in the Workbench le
   expect(await viewId(again)).toBe(before)
   await again.unmount()
 })
-
-/** What the mod asks the engine for to dock the pane. */
-const DOCKS = { id: 'workflow-work', title: 'Work', focus: true, placement: undefined, closeOnEscape: undefined, rows: 24 }
 
 for (const key of ['narrow-dock', 'hint-f', 'hint-w']) {
   test(`${key} in a pane too narrow for columns shows the docked tab it came from, with the keyboard`, async ($, on) => {

@@ -6,9 +6,10 @@ import { board } from '../state'
 import type { PullView } from '../watch/model'
 import { type WorkActions, drawWork } from '../view/work'
 import { planWork } from '../view/work-plan'
+import { refOf } from '../scope/model'
 import { drawingPane } from './drawing-kit'
 import type { TestEngine, TestOn } from './fixtures'
-import { clearBoard, checkoutAtPath, planIn, refTo, REPO_A, REPO_B, setBoard } from './scope-kit'
+import { clearBoard, checkoutAtPath, planIn, REPO_A, REPO_B, setBoard } from './scope-kit'
 import { keysOf, labels, texts } from './session-kit'
 import { onPressOf } from './view-card-kit'
 
@@ -36,8 +37,8 @@ function pullOn(number: number, branch: string): PullView {
 }
 
 /** The scope that attaches to an item. */
-function toItem(entry: Parameters<typeof refTo>[0]): Scope {
-  return { kind: 'item', ...refTo(entry) }
+function toItem(entry: Parameters<typeof refOf>[0]): Scope {
+  return { kind: 'item', ...refOf(entry) }
 }
 
 /** The tab as it is drawn from `scope` at 60 columns with nothing unfolded but `unfolded`, in the pane of the test, and what its controls were asked. The pane belongs to the test, so a button is pressed by calling the `onPress` of the last tree drawn. */
