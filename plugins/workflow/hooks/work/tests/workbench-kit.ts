@@ -39,7 +39,7 @@ export async function workbenchSession($: TestEngine, on: TestOn, manual = REVIE
 
 /** The Workbench as a pane `columns` wide, 130 unless told otherwise, with the keyboard unless told otherwise. */
 export async function mountWorkbench($: TestEngine, { columns = 130, isFocused = true }: WorkbenchSize = {}): Promise<WorkbenchUi> {
-  return mountInbox($, { columns, isFocused, requestId: 'workflow-workbench', title: 'Workbench', placement: 'full' })
+  return mountInbox($, { columns, isFocused, placement: 'full' })
 }
 
 /** Opens the Workbench with `/work wide` and mounts it. */

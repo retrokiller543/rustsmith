@@ -1,11 +1,12 @@
 import type { RenderChildren } from 'claude-code'
 
 import { sectionRule } from './card'
-import { type InboxActions, type InboxView, emptyLine, hintLine, inboxCards, leaveHint, openedItem, sendBar, shownItems } from './inbox'
+import { type InboxActions, type InboxView, emptyLine, hintLine, inboxCards, openedItem, sendBar, shownItems } from './inbox'
 import type { Shown } from './inbox-card'
 import { type ReviewActions, type ReviewView, drawReview } from './review'
 import type { Elements } from './shared'
 import { type SourceActions, type ViewLook, viewHint, viewRow } from './source'
+import { hintRow, type ViewKeys, viewHints } from './tab-bar'
 import { type TasksActions, type TasksView, drawTasks } from './tasks'
 import { type WorkActions, type WorkView, drawWork } from './work'
 
@@ -18,18 +19,17 @@ export type Wide = Exclude<Layout, { kind: 'narrow' }>
 /** What the Needs you column is drawn from, and what its controls do: the cards of the tab, with the look of the open one's two views, or why they could not be read. */
 export type Needs = { kind: 'read'; view: InboxView; look: ViewLook | null; actions: InboxActions & SourceActions } | { kind: 'unread'; reason: string }
 
-/** What the Workbench is drawn from: the columns of the pane, whether it has the keyboard, and what each tab is drawn from at the width its column gets. */
+/** What the Workbench is drawn from: the columns of the pane, and what each tab is drawn from at the width its column gets. */
 export type WorkbenchView = {
   columns: number
-  hasKeyboard: boolean
   work: Omit<WorkView, 'columns'>
   tasks: Omit<TasksView, 'columns'>
   review: Omit<ReviewView, 'columns'>
   needs: Needs
 }
 
-/** What the Workbench's controls do: those of Work, Tasks and Review, and going back to the docked tab it came from; those of Needs you are drawn with it. */
-export type WorkbenchActions = { work: WorkActions; tasks: TasksActions; review: ReviewActions; dock: () => void }
+/** What the Workbench's controls do: those of Work, Tasks and Review; those of Needs you are drawn with it. */
+export type WorkbenchActions = { work: WorkActions; tasks: TasksActions; review: ReviewActions }
 
 /** The columns from which two columns stand side by side, and from which there are three. */
 export const TWO_FROM = 100
@@ -125,49 +125,32 @@ function columnsOf(elements: Elements, view: WorkbenchView, opened: Shown | unde
   return [column(elements, 'work', first, workPart(elements, view, first, actions)), column(elements, 'review', second, reviewParts(elements, view, second, actions)), column(elements, 'needs', third, needsPart(elements, view, opened, third))]
 }
 
-/** The keys that work while the pane has the keyboard: those of the open item, its two views and the Reader, and the way back to the dock; with no item open, only the way back. */
-function hints(elements: Elements, needs: Needs, opened: Shown | undefined, dock: () => void) {
-  const { Box, Button } = elements
-  const back = <Button key="hint-dock" plain dimColor hotkey="w" label="dock" onPress={dock} />
+/** The keys that work while the pane has the keyboard: those of the open item and its two views, and those of the full views; with no item open, only the latter. */
+function hints(elements: Elements, needs: Needs, opened: Shown | undefined, keys: ViewKeys) {
+  if (needs.kind === 'unread' || opened === undefined) return hintRow(elements, viewHints(elements, keys))
 
-  if (needs.kind === 'unread' || opened === undefined) {
-    return (
-      <Box key="hints" columnGap={2}>
-        {back}
-        {leaveHint(elements)}
-      </Box>
-    )
-  }
-
-  return hintLine(
-    elements,
-    opened.item,
-    needs.actions,
-    <>
-      {viewHint(elements, opened, needs.look?.isSource ?? false, needs.actions)}
-      <Button key="hint-reader" plain dimColor hotkey="f" label="reader" onPress={() => needs.actions.read(opened)} />
-      {back}
-      {leaveHint(elements)}
-    </>,
-  )
+  return hintLine(elements, opened.item, needs.actions, [viewHint(elements, opened, needs.look?.isSource ?? false, needs.actions), ...viewHints(elements, keys)])
 }
 
-/** The pane when it is too narrow for the columns: what it needs, and the way back to the docked tabs. */
-export function drawTooNarrow({ Box, Text, Button }: Elements, columns: number, dock: () => void) {
+/** The pane when it is too narrow for the columns: what it needs, and the way back to the docked tab. */
+export function drawTooNarrow(elements: Elements, columns: number, keys: ViewKeys) {
+  const { Box, Text, Button } = elements
+
   return (
     <Box flexDirection="column">
       <Text bold>Workbench</Text>
       <Text>{`needs ${TWO_FROM} columns,`}</Text>
       <Text>{`this pane has ${columns}.`}</Text>
-      <Button key="narrow-dock" label="Dock w" hotkey="w" variant="primary" onPress={dock} />
+      <Button key="narrow-dock" label="Dock" variant="primary" onPress={() => keys.go('w')} />
+      {keys.hasKeyboard && hintRow(elements, viewHints(elements, keys))}
     </Box>
   )
 }
 
 /**
- * The Workbench in a full seat: work items, tasks with their review, and Needs you side by side, scrolling as one, with what sends the answers and the hints below. The layout is that of the pane, which is wide enough for columns; a narrower one is `drawTooNarrow`.
+ * The Workbench at the full seat: work items, tasks with their review, and Needs you side by side, scrolling as one, with what sends the answers and the hints below. The layout is that of the pane, which is wide enough for columns; a narrower one is `drawTooNarrow`.
  */
-export function drawWorkbench(elements: Elements, view: WorkbenchView, layout: Wide, actions: WorkbenchActions) {
+export function drawWorkbench(elements: Elements, view: WorkbenchView, layout: Wide, actions: WorkbenchActions, keys: ViewKeys) {
   const { Box } = elements
   const { needs } = view
   const shown = needs.kind === 'read' ? shownItems(needs.view.items, needs.view.drafts) : []
@@ -179,7 +162,7 @@ export function drawWorkbench(elements: Elements, view: WorkbenchView, layout: W
         <Box columnGap={GAP}>{columnsOf(elements, view, opened, layout, actions)}</Box>
       </Box>
       {needs.kind === 'read' && sendBar(elements, shown, needs.actions)}
-      {view.hasKeyboard && hints(elements, needs, opened, actions.dock)}
+      {keys.hasKeyboard && hints(elements, needs, opened, keys)}
     </Box>
   )
 }

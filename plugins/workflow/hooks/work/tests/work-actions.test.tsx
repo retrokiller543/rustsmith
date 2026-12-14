@@ -1,7 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
+import { slug } from '../view/inbox'
+import { ROOT } from './fixtures'
 import { settled } from './focus-kit'
-import { ask } from './inbox-kit'
+import { ask, openCard } from './inbox-kit'
 import { SLUG } from './items-kit'
 import { registeredPlan, UPPER_FOLDER } from './registered-kit'
 import { labels, openTab, texts } from './session-kit'
@@ -41,7 +43,8 @@ test('what waits in Needs you is one line that opens it, whatever the number of 
   trace.opens.length = 0
   await ui.press({ key: 'open-needs-you' })
   await settled()
-  expect(trace.opens.map(open => open.id)).toEqual(['workflow-inbox'])
+  expect(trace.opens.map(open => open.id)).toEqual(['workflow-work'])
+  expect(await openCard(ui)).toBe(slug(`q:${ROOT}:Q1`))
   await ui.unmount()
 })
 

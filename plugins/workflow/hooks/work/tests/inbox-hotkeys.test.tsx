@@ -63,7 +63,7 @@ test('the ring goes to the title on j and k, to the field on n, and to the first
   const items = [itemOf('Q1'), itemOf('Q2', { options: [{ label: 'a', detail: '', isRecommended: false }] }), itemOf('Q3', { kind: 'done' })]
   const shown = shownItems(items, [])
   const [first, second, third] = shown.map(one => one.id)
-  const actions = actionsOn($, 'workflow-inbox', shown, shown[1])
+  const actions = actionsOn($, 'inbox', shown, shown[1])
 
   for (const act of [() => actions.move(1), () => actions.move(-1), actions.write, ...shown.map(one => () => actions.open(one))]) {
     act()
@@ -77,7 +77,7 @@ test('opening a plan puts the ring on its Read button', async () => {
   const { $, rings } = focusSession()
   const [one] = shownItems([itemOf('Q1', { approves: READY })], [])
 
-  actionsOn($, 'workflow-inbox', [one as Shown], one).open(one as Shown)
+  actionsOn($, 'inbox', [one as Shown], one).open(one as Shown)
   await settled()
   expect(rings).toEqual([`more-${one?.id}`])
 })

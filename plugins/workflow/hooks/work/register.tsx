@@ -2,35 +2,32 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { registerConfigHooks, registerConfigTool, startSetup, wakeSetup } from './config/register'
 import { messageOf, TOO_LONG } from './errors'
-import { drawReviewPane } from './findings/pane'
 import { projectRulesFor } from './findings/project-rules'
 import { decidedNote, isReviewer, reviewerStarted, takeOrder } from './findings/report'
 import { refreshForge } from './forge'
 import { registerGateHooks } from './gate/register'
 import { registerGateTool } from './gate/tool'
 import { noticeInbox, registerInboxHooks, registerInboxTools } from './inbox/register'
-import { drawWorkPane } from './items/pane'
 import { registerFreezeHooks, registerWorkHooks, registerWorkTool } from './items/register'
 import { commandOf, limitVerdict } from './limits'
 import { refreshLocal, rememberStart } from './local'
-import { openingTitles, TABS } from './pane-titles'
-import { REVIEW_PANE, TASKS_PANE, WORK_PANE, WORKBENCH_PANE } from './panes'
-import { COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
+import { registerPane } from './pane'
+import { syncCounts } from './pane-titles'
+import { TABS } from './panes'
+import { closeOldPanes, COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
 import { checkoutAt } from './state'
 import { checkoutIn, forgetFinishedRuns, isImplementer, namesUnknown, runEnded, runStarted, runUsedTool, tierOf } from './runs'
 import { commitVerdict, leftTo, registerCommitHooks } from './tasks/commit-check'
-import { drawTasksPane } from './tasks/pane'
 import { deliverReport, forgetHandBack, trackHandBack } from './tasks/report'
 import { forgetAgent } from './tasks/started'
 import { checkWrittenPlan, registerTaskHooks, registerTaskTools } from './tasks/tool'
 import { drawBand, isBandWanted } from './view/band'
-import { drawWorkbenchPane } from './workbench/pane'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const SETUP_ARG = 'setup'
-const ARGUMENTS = `[${[...Object.keys(TABS), ...SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
+const ARGUMENTS = `[${[...TABS, ...SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -101,9 +98,8 @@ export const register: Register = on => {
 
     await refreshEverything($).catch(ignore)
 
-    const titles = await openingTitles($)
-
-    for (const { id } of Object.values(TABS)) await $.ui.open({ id, title: titles[id] })
+    await syncCounts($)
+    await closeOldPanes($)
 
     return { text: await showSeat($, asked) }
   }).catch(($, e, next) => ({ text: `/${COMMAND} failed: ${next.error.message ?? TOO_LONG}` }))
@@ -190,10 +186,7 @@ export const register: Register = on => {
   registerShipHooks(on)
   registerConfigHooks(on)
   registerSeatHooks(on)
-  on('ui.render', { component: 'Pane', requestId: WORK_PANE }, drawWorkPane)
-  on('ui.render', { component: 'Pane', requestId: REVIEW_PANE }, drawReviewPane)
-  on('ui.render', { component: 'Pane', requestId: TASKS_PANE }, drawTasksPane)
-  on('ui.render', { component: 'Pane', requestId: WORKBENCH_PANE }, drawWorkbenchPane)
+  registerPane(on)
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey || !isBandWanted()) return next(e)

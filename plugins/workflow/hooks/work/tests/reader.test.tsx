@@ -7,11 +7,11 @@ import { everyKind, QUESTION_KEY, stateHolds } from './inbox-cards-kit'
 import { ask, askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, mountInbox, openCard, openItem, requestHost, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
 import { PLAN, readyKey } from './items-kit'
 import { afterTamper, openRows, planReader, rows, sourceShown } from './reader-kit'
-import { sha256 } from './session-kit'
+import { sha256, tabLabels } from './session-kit'
 
 const LONG = `${PLAN}\n## Notes\n\n${'A line of a paragraph that goes on for a while.\n\n'.repeat(900)}## End\n\nThe \u202eend.\n`
 /** The docked tab, where `planReader` draws the Reader. */
-const DOCKED = { placement: 'dock', requestId: 'workflow-inbox' } as const
+const DOCKED = { placement: 'dock', isReader: false } as const
 const PAGER = /^\d+ of \d+$/
 
 /** The labels of the outline, in order. */
@@ -89,7 +89,7 @@ test('a plan is shown unfolded with its answers, its outline and what is known o
   expect(await outline(ui)).toEqual(['Acceptance criteria', 'Stacks', 'Tasks'])
   expect(await ui.find({ key: `more-${id}` })).toBeUndefined()
   expect(await fields(ui)).toEqual([`answer-${id}`])
-  expect(await hotkeys(ui)).toEqual(['a: Approve a', 'c: Changes needed c', '0: Send', 'j: next', 'k: previous', 'n: note', 'v: source', 'w: workbench'])
+  expect(await hotkeys(ui)).toEqual(['a: Approve a', 'c: Changes needed c', '0: Send', 'j: next', 'k: previous', 'n: note', 'v: source', 'f: dock', 'w: workbench'])
   await ui.unmount()
 })
 
@@ -108,7 +108,7 @@ test('a stored text that changed under the digest of the plan is not called the 
   await reader.unmount()
 })
 
-for (const [name, size] of [['the docked tab', {}], ['a Reader in the dock', { requestId: 'workflow-reader' }], ['an inline Reader', { requestId: 'workflow-reader', placement: 'inline' }]] as const) {
+for (const [name, size] of [['the docked tab', {}], ['a Reader that a dialog docked', { isReader: true }], ['an inline Reader', { isReader: true, placement: 'inline' }]] as const) {
   test(`the card of ${name} does not call a stored text that changed the one to approve either`, async ($, on) => {
     const planKey = await readyKey(PLAN)
 
@@ -251,11 +251,8 @@ test('an answer given in the Reader is the draft of the tab, and is sent from th
   await reader.input({ key: `answer-${first?.id}`, text: 'shorter' })
   expect(await shownText(reader)).toContain('1/2')
 
-  const docked = await mountInbox($)
-
-  expect(await docked.find({ key: `undo-${first?.id}` })).toBeDefined()
-  expect(await shownText(docked)).toContain('1/2')
-  await docked.unmount()
+  expect(await reader.find({ key: `undo-${first?.id}` })).toBeDefined()
+  await reader.press({ key: 'hint-f' })
   await reader.press({ key: 'send' })
   expect(trace.prompts).toHaveLength(1)
   expect(trace.prompts[0]).toContain('--zone')
@@ -264,20 +261,29 @@ test('an answer given in the Reader is the draft of the tab, and is sent from th
   await reader.unmount()
 })
 
-for (const [placement, label] of [['dock', 'f: full seat'], ['inline', null]] as const) {
-  test(`a Reader the engine gave the ${placement} seat draws the cards of the tab with the text of the plan`, async ($, on) => {
-    const { ui, id } = await planReader($, on, PLAN, { placement, columns: 60 })
-    const keys = await hotkeys(ui)
+test('a Reader the engine drew inline draws the cards of the tab with the text of the plan, and the keys of the Reader', async ($, on) => {
+  const { ui, id } = await planReader($, on, PLAN, { placement: 'inline', columns: 60 })
 
-    expect((await cards(ui)).map(card => card.id)).toEqual([id])
-    expect(await markdown(ui)).toEqual([PLAN])
-    expect(await ui.find({ key: `more-${id}` })).toBeUndefined()
-    expect(await ui.find({ key: 'list' })).toBeUndefined()
-    expect(keys.filter(key => /^[fvw]/.test(key))).toEqual(label === null ? ['w: workbench'] : [label, 'w: workbench'])
-    expect(await shownText(ui)).not.toContain('esc: leave')
-    await ui.unmount()
-  })
-}
+  expect((await cards(ui)).map(card => card.id)).toEqual([id])
+  expect(await markdown(ui)).toEqual([PLAN])
+  expect(await ui.find({ key: `more-${id}` })).toBeUndefined()
+  expect(await ui.find({ key: 'list' })).toBeUndefined()
+  expect(await tabLabels(ui)).toEqual([])
+  expect((await hotkeys(ui)).filter(key => /^[fvw]/.test(key))).toEqual(['f: dock', 'w: workbench'])
+  expect(await shownText(ui)).toContain('esc: leave')
+  await ui.unmount()
+})
+
+test('a Reader that a dialog docked draws the docked tab, and f gives it the whole window back', async ($, on) => {
+  const { trace, ui, id } = await planReader($, on, PLAN, { placement: 'dock', columns: 60 })
+
+  expect(await tabLabels(ui)).toEqual(['Work', 'Needs you 1', 'Tasks', 'Review'])
+  expect(await ui.find({ key: `more-${id}` })).toBeDefined()
+  trace.opens.length = 0
+  await ui.press({ key: 'hint-f' })
+  expect(trace.opens).toMatchObject([{ id: 'workflow-work', placement: 'full' }])
+  await ui.unmount()
+})
 
 test('a long text of a question is read part by part', async ($, on) => {
   const { ui: reader } = await askedTab($, on, [['Which zone?', { context: THREE_PARTS }]], FULL)
@@ -298,15 +304,15 @@ test('a notice is put away in the Reader, which says so when nothing is left', a
   await reader.unmount()
 })
 
-test('a full Reader with nothing left to read still says w opens the Workbench and Escape leaves, and w opens it', async ($, on) => {
+test('a full Reader with nothing left to read still says f and Escape leave and w opens the Workbench, and w opens it', async ($, on) => {
   const { trace, ui: reader } = await askedTab($, on, [], { ...FULL, host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]) })
   const [one] = await listed(reader)
 
   await reader.press({ key: `seen-${one?.id}` })
-  expect(await hotkeys(reader)).toEqual(['w: workbench'])
+  expect(await hotkeys(reader)).toEqual(['f: dock', 'w: workbench'])
   expect(await shownText(reader)).toContain('esc: leave')
   trace.opens.length = 0
-  await reader.press({ key: 'hint-wide' })
-  expect(trace.opens.map(({ id }) => id)).toEqual(['workflow-workbench'])
+  await reader.press({ key: 'hint-w' })
+  expect(trace.opens).toMatchObject([{ id: 'workflow-work', title: 'Workbench', placement: 'full' }])
   await reader.unmount()
 })

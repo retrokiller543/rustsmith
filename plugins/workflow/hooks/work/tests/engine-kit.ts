@@ -1,5 +1,7 @@
 import type { EngineInterface, On, PaneOpenArgs } from 'claude-code'
 
+import { fakePanes } from './pane-kit'
+
 /** A hook of the mod, or the handler of its failures, as the engine calls it on an event `E`. */
 type Hook<E> = ($: EngineInterface, e: E, next: (e: unknown) => Promise<unknown>) => Promise<unknown>
 
@@ -18,7 +20,7 @@ export const WENT_ON = 'the call went on'
 /** The ways a hook fails: what happened, the message the engine has for it, and the cause the person is told. */
 export const FAILURES = [['that failed', 'worker ended', 'worker ended'], ['the engine stopped', undefined, STOPPED]] as const
 
-/** What a fake engine holds and refuses: its state and why that cannot be read, the panes it lists, why it places no full seat and no docked tab, why a close fails, and why it does not scroll. */
+/** What a fake engine holds and refuses: its state and why that cannot be read, the panes it lists, why it places no full view and no docked pane, why a close fails, and why it does not scroll. */
 export type EngineSetup = { stored?: Record<string, unknown>; brokenState?: string; listed?: readonly string[]; unplaced?: string; undocked?: string; brokenClose?: string; unscrolled?: string }
 
 /** The hooks `register` registers, in order, with the handlers of their failures, which a test cannot raise through `$`. */
@@ -53,8 +55,8 @@ export function failedNext(handed: unknown[], message: string | undefined, calle
   return Object.assign(async (e: unknown) => (handed.push(e), WENT_ON), { error: { kind: message === undefined ? 'timeout' : 'throw', message, budget: 1 }, called })
 }
 
-/** An engine as `setup` says, with what it was asked: the state written, the panes opened and closed, the ring moved, the scrolls and the toasts. What is drawn with it draws as nothing. The test engine does none of these for a mod. */
-export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-inbox'], unplaced, undocked, brokenClose, unscrolled }: EngineSetup = {}) {
+/** An engine as `setup` says, with the panes it holds and what it was asked: the state written, the panes opened and closed, the ring moved, the scrolls and the toasts. What is drawn with it draws as nothing. The test engine does none of these for a mod. */
+export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-work'], unplaced, undocked, brokenClose, unscrolled }: EngineSetup = {}) {
   const held: Record<string, unknown> = { questions: { next: 1, open: [] }, ...stored }
   const writes: { key: string; value: unknown }[] = []
   const opens: PaneOpenArgs[] = []
@@ -62,6 +64,7 @@ export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-inbox
   const rings: string[] = []
   const scrolls: unknown[] = []
   const toasts: string[] = []
+  const panes = fakePanes(() => ({ full: unplaced, docked: undocked }), listed)
   const $ = {
     state: {
       get: async (ref: { key: string }) => {
@@ -87,19 +90,19 @@ export function fakeEngine({ stored = {}, brokenState, listed = ['workflow-inbox
       open: async (pane: PaneOpenArgs) => {
         opens.push(pane)
 
-        const reason = pane.placement === 'full' ? unplaced : undocked
-
-        return reason === undefined ? { isPlaced: true } : { isPlaced: false, reason }
+        return panes.open(pane)
       },
       close: async ({ id }: { id: string }) => {
         closes.push(id)
 
         if (brokenClose !== undefined) throw new Error(brokenClose)
+
+        panes.close(id)
       },
-      panes: async () => listed.map(id => ({ id, title: id, isShown: true, isFocused: false, isPlaced: true })),
+      panes: async () => panes.list(),
       toast: (text: string) => void toasts.push(text),
     },
   } as unknown as EngineInterface
 
-  return { $, held, writes, opens, closes, rings, scrolls, toasts }
+  return { $, held, panes, writes, opens, closes, rings, scrolls, toasts }
 }

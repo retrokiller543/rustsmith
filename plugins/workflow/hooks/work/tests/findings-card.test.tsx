@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { fakeHost, NO_FORGE, RECORDS } from './fixtures'
 import { seededGate, WAITING } from './gate-kit'
-import { mountReader, openInbox } from './inbox-kit'
+import { openReader, openInbox } from './inbox-kit'
 import { manualReview, reviewHost } from './remembered-kit'
 import { startSession } from './session-kit'
 import { TREE, type TestEngine, type TestOn } from './fixtures'
@@ -26,7 +26,7 @@ async function cardWith($: TestEngine, on: TestOn, { finding = {}, files = { [`$
 
   await tab.unmount()
 
-  return mountReader($)
+  return openReader($)
 }
 
 async function codes(ui: Awaited<ReturnType<typeof openInbox>>) {

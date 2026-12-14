@@ -1,6 +1,5 @@
 import { expect, test } from 'claude-code/testing'
 
-import { READER_PANE, WORKBENCH_PANE } from '../panes'
 import { fakeHost, NO_FORGE } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { settled } from './focus-kit'
@@ -17,7 +16,7 @@ test('the ring moving to an element of another card of Needs you in the Workbenc
   const before = await viewId(ui)
   const other = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).find(key => key.startsWith('open-q-') && key !== `open-${before}`)
 
-  await moveRing($, other ?? '', WORKBENCH_PANE)
+  await moveRing($, other ?? '')
   await ui.unmount()
 
   const again = await mountWorkbench($)
@@ -34,7 +33,7 @@ test('the ring moving to an element of Work, Tasks or Review in the Workbench le
   const before = await viewId(ui)
   const elements = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).filter(key => /^(run|review|fold|toggle)/.test(key))
 
-  for (const element of elements) await moveRing($, element, WORKBENCH_PANE)
+  for (const element of elements) await moveRing($, element)
 
   await ui.unmount()
 
@@ -45,45 +44,23 @@ test('the ring moving to an element of Work, Tasks or Review in the Workbench le
   await again.unmount()
 })
 
-test('the dock button of a pane too narrow for columns shows the docked tab it came from, with the keyboard, and closes the Workbench', async ($, on) => {
-  const trace = await workbenchSession($, on)
+/** What the mod asks the engine for to dock the pane. */
+const DOCKS = { id: 'workflow-work', title: 'Work', focus: true, placement: undefined, closeOnEscape: undefined }
 
-  await runWork($, 'wide')
-  trace.opens.length = 0
+for (const key of ['narrow-dock', 'hint-f', 'hint-w']) {
+  test(`${key} in a pane too narrow for columns shows the docked tab it came from, with the keyboard`, async ($, on) => {
+    const trace = await workbenchSession($, on)
 
-  const ui = await mountWorkbench($, { columns: 80 })
+    await runWork($, 'wide')
+    trace.opens.length = 0
 
-  await ui.press({ key: 'narrow-dock' })
-  expect(trace.opens).toHaveLength(1)
-  expect(trace.opens[0]).toMatchObject({ id: 'workflow-work', title: 'Work', focus: true })
-  expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
-  await ui.unmount()
-})
+    const ui = await mountWorkbench($, { columns: 80 })
 
-test('the dock button of a Workbench with columns shows the docked tab it came from, with the keyboard, and closes the Workbench', async ($, on) => {
-  const trace = await workbenchSession($, on)
-  const ui = await openWorkbench($)
-
-  trace.opens.length = 0
-  await ui.press({ key: 'hint-dock' })
-  expect(trace.opens).toEqual([{ id: 'workflow-work', title: 'Work', focus: true, placement: undefined, closeOnEscape: undefined }])
-  expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
-  await ui.unmount()
-})
-
-test('the reader hint opens the Reader in place of the Workbench, which keeps the docked tab the Workbench came from for Escape to go back to', async ($, on) => {
-  const from = stateHolds(on, 'seatFrom', 'workflow-review')
-  const trace = await workbenchSession($, on)
-  const ui = await openWorkbench($)
-
-  expect(from.kept).toBe('workflow-work')
-  trace.opens.length = 0
-  await ui.press({ key: 'hint-reader' })
-  expect(trace.opens.map(({ id }) => id)).toEqual([READER_PANE])
-  expect(trace.panes.has(WORKBENCH_PANE)).toBe(false)
-  expect(from.kept).toBe('workflow-work')
-  await ui.unmount()
-})
+    await ui.press({ key })
+    expect(trace.opens).toEqual([DOCKS])
+    await ui.unmount()
+  })
+}
 
 test('a failing read of the source state is told under the Needs you heading while Work, Tasks and Review are drawn', async ($, on) => {
   let isBroken = false
@@ -165,13 +142,13 @@ test('a plan whose stored text changed under its approval says so in red in the 
   await ui.unmount()
 })
 
-test('Answer in Needs you of a review line in the Workbench opens that card there and not the docked tab', async ($, on) => {
+test('Answer in Needs you of a review line in the Workbench opens that card there and not the tab', async ($, on) => {
   const trace = await workbenchSession($, on)
   const ui = await openWorkbench($)
   const finding = await viewId(ui)
   const question = (await ui.findAll({ type: 'Button' })).map(({ key = '' }) => key).find(key => key.startsWith('open-q-'))
 
-  await moveRing($, question ?? '', WORKBENCH_PANE)
+  await moveRing($, question ?? '')
   expect(await viewId(ui)).not.toBe(finding)
   trace.opens.length = 0
   await ui.press({ key: `review:${FOLDER}:GENERAL-18:src/tz.rs:` })

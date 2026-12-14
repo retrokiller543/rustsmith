@@ -211,9 +211,11 @@ kept out of git through `.git/info/exclude`.
 
 ### The `/work` sidebar
 
-The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. The argument (`inbox`,
-`work`, `review` or `tasks`) opens the four docked tabs with that one in front. Without an argument,
-`/work` opens the last seat of the session, and, when the session has none yet, the Work tab.
+The plugin ships a hooks module (`hooks/work/`) that adds a `/work` command. It opens one pane with
+four tabs inside it: Work, Needs you, Tasks and Review. The bar at the top names them, with how many
+things wait in Needs you and how many findings failed in Review. Click a tab or press its key to
+switch. The argument (`work`, `inbox`, `tasks` or `review`) says which tab to open. Without an
+argument, `/work` opens the full view you were last in, and otherwise the Work tab.
 
 | Tab | Shows, per worktree of the session's repository |
 |---|---|
@@ -233,29 +235,31 @@ The marks of a task:
 | `↻` | fixing what a review found |
 | `✓` | complete |
 
-Besides the docked tabs there are two full seats. Each takes the whole window, and Escape leaves it.
-The Reader (`f`, or `/work inbox full`) shows one item of Needs you at a time, with a list of the
-others and, for a plan, its outline. The Workbench (`w` in Needs you, or `/work wide`) shows Work,
-Tasks with Review, and Needs you side by side: three columns from 130 columns, two from 100. Below
-100 columns it says it needs more room and offers the dock. In the Workbench `f` opens the Reader and
-`w` goes back to the dock. In the Reader `w` opens the Workbench. Escape in either view goes back to
-the docked tab it came from.
+The pane also has two full views, which take the whole window. The Reader (`f` in Needs you, or
+`/work inbox full`) shows one item of Needs you at a time, with a list of the
+others and, for a plan, its outline. The Workbench (`w` in any tab, `f` in Work, Tasks and Review, or
+`/work wide`) shows Work, Tasks with Review, and Needs you side by side: three columns from 130
+columns, two from 100. Below 100 columns it says it needs more room and offers the dock.
+
+`f` or `w` in the view it opened goes back to the tab you came from, with the same item open. So does
+Escape, and a second Escape gives the keys back to the prompt and leaves the pane open.
 
 These keys work while the pane has the keyboard:
 
 | Key | Does |
 |---|---|
+| `o` / `i` / `t` / `r` | show Work / Needs you / Tasks / Review |
+| `f` | open the full view of the tab: the Reader in Needs you, the Workbench in the others. In a full view, go back to the tab; in a Workbench opened from Needs you, open the Reader |
+| `w` | open the Workbench, or go back to the tab from it |
 | `j` / `k` | next / previous item |
 | `1`-`9` | pick an answer of the open item |
 | `a` / `c` | approve a plan / ask for changes |
 | `n` | write a note |
 | `0` | send the answers |
-| `f` | open the Reader |
-| `w` | open the Workbench, from a docked tab or from the Reader, or go back to the dock from the Workbench |
-| `v` | in a full seat, switch between Rendered and Source |
+| `v` | in a full view, switch between Rendered and Source |
 
 Texts are drawn by the prismantis plugin when it is installed, and by Claude Code's own Markdown when
-it is not. prismantis is not needed. The stored text is never changed. A full seat also shows the
+it is not. prismantis is not needed. The stored text is never changed. A full view also shows the
 Source of an item: the text exactly as stored, with invisible characters named.
 
 Some buttons message the lead as if you had typed it, and start nothing themselves: "Run review" or

@@ -6,7 +6,7 @@ import { type ItemActions, drawItem } from './work-item'
 import { labelRow, runLine } from './work-lines'
 import type { CheckoutLine, ForgeLine, PullLine, WatchLines, WorkPlan } from './work-plan'
 
-/** What the tab is drawn from: what it holds, the keys that are unfolded, how many things wait in Needs you as the titles last counted, and the columns of the pane. */
+/** What the tab is drawn from: what it holds, the keys that are unfolded, how many things wait in Needs you as last counted, and the columns of the pane. */
 export type WorkView = { plan: WorkPlan; unfolded: ReadonlySet<string>; waiting: WaitingCount; columns: number }
 
 /** What the tab's controls do: those of an item, and going to Needs you. */

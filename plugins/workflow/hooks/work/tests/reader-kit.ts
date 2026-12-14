@@ -1,7 +1,7 @@
 import { reviewsKey } from '../items/review'
 import { slug } from '../view/inbox'
 import { ROOT, type TestEngine, type TestOn, type Trace } from './fixtures'
-import { type InboxSize, type InboxUi, mountInbox, mountReader, openInbox } from './inbox-kit'
+import { type InboxSize, type InboxUi, openInbox, openReader } from './inbox-kit'
 import { begin, DRAFT, readyKey, show } from './items-kit'
 
 /** A session in which a plan of this text waits for its approval, and the Reader open on it; the host's trace, the Reader and the element id of the plan's item. */
@@ -10,7 +10,7 @@ export async function planReader($: TestEngine, on: TestOn, text: string, size: 
 
   await show($)
 
-  return { trace, ui: await mountReader($, size), id: slug(await readyKey(text)) }
+  return { trace, ui: await openReader($, size), id: slug(await readyKey(text)) }
 }
 
 /** Changes the stored text of the plan that waits, and its draft with it, and leaves the digest an approval of it is kept under. */
@@ -25,9 +25,8 @@ export function tamper({ files, store }: Pick<Trace, 'files' | 'store'>, text: s
 export async function afterTamper($: TestEngine, { trace, ui }: { trace: Trace; ui: InboxUi }, text: string, size: InboxSize = {}) {
   tamper(trace, text)
   await ui.unmount()
-  await (await openInbox($)).unmount()
 
-  return mountInbox($, size)
+  return openInbox($, size)
 }
 
 /** The text of each row of the list of the Reader, in order. */

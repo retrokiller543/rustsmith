@@ -1,106 +1,176 @@
 import { expect, test } from 'claude-code/testing'
 
+import { type FullSeat, noteDrawn, type Tab, TABS, WORK_PANE } from '../panes'
 import { register } from '../register'
-import { openSeat, wanted } from '../seats'
+import { goTo, wanted } from '../seats'
 import { slug } from '../view/inbox'
 import { captured, failedNext, FAILURES, fakeEngine } from './engine-kit'
 import { NO_FORGE, ROOT, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
+import { idOf, keyOf, open as question, settled } from './focus-kit'
 import { stateHolds } from './inbox-cards-kit'
-import { asked, fields, mountInbox, mountReader, openItem, titles } from './inbox-kit'
+import { asked, fields, mountInbox, openInbox, openItem, openReader, titles } from './inbox-kit'
+import { fakePanes } from './pane-kit'
 import { openRows } from './reader-kit'
 import { closeHooks, seatSession } from './seats-kit'
 import { runWork } from './session-kit'
 
-const READER = 'workflow-reader'
-const INBOX = 'workflow-inbox'
 const SECOND = `q:${ROOT}:Q2`
+const TOO_NARROW = 'the terminal is too narrow'
+
+/** What the mod asks the engine for to dock the pane with the keyboard. */
+const DOCKS = { id: WORK_PANE, title: 'Work', focus: true }
+
+/** What it asks for to open each full view. */
+const OPENS = {
+  reader: { id: WORK_PANE, title: 'Needs you', focus: true, placement: 'full', closeOnEscape: true },
+  workbench: { id: WORK_PANE, title: 'Workbench', focus: true, placement: 'full', closeOnEscape: true },
+} as const
+
+/** The full views, the `/work` arguments that open each, its name in what `/work` answers and the tab it goes back to then. */
+const VIEWS: readonly (readonly [FullSeat, string, string, Tab, string])[] = [['reader', 'inbox full', 'Needs you', 'inbox', 'Needs you'], ['workbench', 'wide', 'Workbench', 'work', 'Work']]
 
 /** A session in which two questions are asked; what the host kept. */
 async function askedTwo($: TestEngine, on: TestOn, host: Partial<Host> = {}): Promise<Trace> {
-  return asked($, on, [['Name the flag?', { options: ['--tz', '--zone'] }], ['Name the port?']], { commands: NO_FORGE, ...host })
-}
-
-test('`/work inbox full` opens the tabs docked and the Reader as a full seat the keyboard goes to', async ($, on) => {
-  const trace = await askedTwo($, on)
+  const trace = await asked($, on, [['Name the flag?', { options: ['--tz', '--zone'] }], ['Name the port?']], { commands: NO_FORGE, ...host })
 
   trace.opens.length = 0
 
-  const text = await runWork($, 'inbox full')
+  return trace
+}
 
-  expect(text).toBe('Needs you opened as a full seat.')
-  expect(trace.opens.map(({ id }) => id)).toEqual(['workflow-inbox', 'workflow-work', 'workflow-review', 'workflow-tasks', READER])
-  expect(trace.opens.at(-1)).toEqual({ id: READER, title: 'Needs you', focus: true, placement: 'full', closeOnEscape: true })
-  expect(trace.opens.slice(0, 4)).toEqual([{ id: INBOX, title: 'Needs you 2' }, { id: 'workflow-work', title: 'Work' }, { id: 'workflow-review', title: 'Review' }, { id: 'workflow-tasks', title: 'Tasks' }])
+for (const tab of TABS) {
+  test(`\`/work ${tab}\` opens exactly one pane, docked with the keyboard`, async ($, on) => {
+    const trace = await askedTwo($, on)
+
+    expect(await runWork($, tab)).toMatch(/^Work sidebar opened on /)
+    expect(trace.opens).toEqual([{ ...DOCKS, placement: undefined, closeOnEscape: undefined }])
+    expect([...trace.panes.titles.keys()]).toEqual([WORK_PANE])
+  })
+}
+
+for (const [seat, args, name, tab, tabName] of VIEWS) {
+  test(`\`/work ${args}\` opens that one pane as the ${seat}, and \`/work\` alone opens it again until a tab is named`, async ($, on) => {
+    const trace = await askedTwo($, on)
+
+    expect(await runWork($, args)).toBe(`${name} opened as a full view.`)
+    expect(trace.opens).toEqual([OPENS[seat]])
+    expect([...trace.panes.titles.keys()]).toEqual([WORK_PANE])
+    expect(await runWork($, '')).toBe(`${name} opened as a full view.`)
+    expect(trace.opens.at(-1)).toEqual(OPENS[seat])
+    await runWork($, 'inbox')
+    expect(await runWork($, '')).toBe('Work sidebar opened on Work.')
+  })
+
+  test(`a ${seat} that was not placed says why, and the docked tab takes its place`, async ($, on) => {
+    const trace = await askedTwo($, on, { unplacedFull: 'no window to seat it in' })
+
+    expect(await runWork($, args)).toBe(`${name} was not opened as a full view: no window to seat it in. Work sidebar opened on ${tabName}.`)
+    expect(trace.opens).toMatchObject([OPENS[seat], DOCKS])
+    expect(await runWork($, '')).toBe('Work sidebar opened on Work.')
+  })
+
+  for (const from of TABS) {
+    test(`Escape in the ${seat} docks the pane on the ${from} tab it came from, with the keyboard, and does not close it`, async () => {
+      const { closedBy, handed, held, opens, panes } = seatSession({ stored: { seat, tab: from, focus: SECOND } })
+
+      expect(await closedBy('person')).toEqual({ value: undefined })
+      expect(handed).toEqual([])
+      expect(opens).toEqual([DOCKS])
+      expect(panes.seated).toEqual({ id: WORK_PANE, isFull: false })
+      expect(held).toMatchObject({ seat: 'dock', tab: from, focus: SECOND })
+    })
+  }
+
+  test(`a second Escape, in the dock, is handed on and opens nothing`, async () => {
+    const { closedBy, handed, opens } = seatSession({ stored: { seat, tab } })
+
+    await closedBy('person')
+    opens.length = 0
+    await closedBy('person')
+    expect(handed).toHaveLength(1)
+    expect(opens).toEqual([])
+  })
+
+  test(`a ${seat} whose dock the engine does not place tells the person why, and is closed`, async () => {
+    const { closedBy, handed, held, toasts } = seatSession({ stored: { seat, tab }, undocked: TOO_NARROW })
+
+    await closedBy('person')
+    expect(handed).toHaveLength(1)
+    expect(held).toMatchObject({ seat: 'dock', tab })
+    expect(toasts).toEqual([`The tab you came from could not be shown: ${TOO_NARROW}`])
+  })
+
+  for (const kind of ['plugin', 'unload']) {
+    test(`a close of the ${seat} by ${kind} goes on, and leaves the seat as the dock`, async () => {
+      const { closedBy, handed, held, opens } = seatSession({ stored: { seat, tab: 'tasks' } })
+
+      await closedBy(kind)
+      expect(handed).toHaveLength(1)
+      expect(opens).toEqual([])
+      expect(held).toMatchObject({ seat: 'dock', tab: 'tasks' })
+    })
+  }
+
+  test(`a ${seat} that a dialog docked is closed by a close, since the tab is what is drawn`, async () => {
+    const { closedBy, handed, opens } = seatSession({ stored: { seat, tab } })
+
+    noteDrawn('dock')
+    await closedBy('person')
+    noteDrawn('inline')
+    expect(handed).toHaveLength(1)
+    expect(opens).toEqual([])
+  })
+
+  test(`a ${seat} that does not open leaves the seat and the tab as they were`, async () => {
+    const { $, held, opens } = seatSession({ stored: { seat: 'dock', tab: 'tasks' }, unplaced: 'no window' })
+
+    await expect(goTo($, seat, 'inbox')).rejects.toThrow('no window')
+    expect(opens).toEqual([OPENS[seat]])
+    expect(held).toMatchObject({ seat: 'dock', tab: 'tasks' })
+  })
+}
+
+test('the Reader opened from the Workbench goes back to the tab the Workbench came from', async () => {
+  const { $, closedBy, held, opens } = seatSession({ stored: { seat: 'workbench', tab: 'review' } })
+
+  await goTo($, 'reader')
+  expect(opens).toEqual([OPENS.reader])
+  await closedBy('person')
+  expect(held).toMatchObject({ seat: 'dock', tab: 'review' })
 })
 
-test('the Reader opened from the docked tab lists its items, with the same one open', async ($, on) => {
+test('a view that takes the place of another is drawn from its start, and Needs you with the open card in the window', async () => {
+  const stored = { focus: keyOf('Q2'), questions: { next: 3, open: [question('Q1'), question('Q2')] } }
+  const toWork = seatSession({ stored })
+  const toInbox = seatSession({ stored })
+
+  await goTo(toWork.$, 'dock', 'work')
+  await goTo(toInbox.$, 'dock', 'inbox')
+  await settled()
+  expect([toWork.scrolls, toWork.rings]).toEqual([[{ in: WORK_PANE, to: 'start' }], []])
+  expect([toInbox.scrolls, toInbox.rings]).toEqual([[], [`open-${idOf('Q2')}`]])
+})
+
+test('the Reader opened from the docked tab lists its items, with the same one open, and the tab has it open after', async ($, on) => {
   await askedTwo($, on)
 
-  const docked = await mountInbox($)
+  const docked = await openInbox($)
 
   await openItem(docked, SECOND)
   await docked.unmount()
-  await runWork($, 'inbox full')
 
-  const reader = await mountReader($)
+  const reader = await openReader($)
 
   expect(await titles(reader)).toEqual(['Q1 Name the flag?', 'Q2 Name the port?'])
   expect(await openRows(reader)).toEqual(['▸ ? Q2 Name the port?'])
   expect(await fields(reader)).toEqual([`answer-${slug(SECOND)}`])
+  await reader.press({ key: 'hint-f' })
   await reader.unmount()
-})
 
-test('Escape leaves the Reader for the docked tab, and the seat is the dock again, with the focus left as it was', async () => {
-  const { closedBy, handed, opens, writes } = seatSession({ stored: { seat: 'reader', focus: SECOND } })
+  const again = await mountInbox($)
 
-  await closedBy('person')
-  expect(handed).toHaveLength(1)
-  expect(opens).toEqual([{ id: INBOX, title: 'Needs you', focus: true }])
-  expect(writes).toEqual([{ key: 'seat', value: 'dock' }])
-})
-
-for (const kind of ['plugin', 'unload']) {
-  test(`a close by ${kind} leaves the seat as the dock and takes the keyboard to no tab`, async () => {
-    const { closedBy, handed, opens, writes } = seatSession({ stored: { seat: 'reader' } })
-
-    await closedBy(kind)
-    expect(handed).toHaveLength(1)
-    expect(opens).toEqual([])
-    expect(writes).toEqual([{ key: 'seat', value: 'dock' }])
-  })
-}
-
-test('the tab the person closed stays closed when the Reader is left', async () => {
-  const { closedBy, opens, writes } = seatSession({ stored: { seat: 'reader' }, listed: [] })
-
-  await closedBy('person')
-  expect(opens).toEqual([])
-  expect(writes).toEqual([{ key: 'seat', value: 'dock' }])
-})
-
-test('a Reader left with a tab that is not one of ours stored goes back to Needs you', async () => {
-  const { closedBy, opens } = seatSession({ stored: { seat: 'reader', seatFrom: 'workflow-elsewhere' } })
-
-  await closedBy('person')
-  expect(opens).toEqual([{ id: INBOX, title: 'Needs you', focus: true }])
-})
-
-test('a Reader whose tab cannot be shown tells the person, and is closed all the same', async () => {
-  const { $, closedBy, handed, toasts } = seatSession({ stored: { seat: 'reader' } })
-
-  $.ui.panes = async () => Promise.reject(new Error('no panes here'))
-  await closedBy('person')
-  expect(handed).toHaveLength(1)
-  expect(toasts).toEqual(['The tab you came from could not be shown: no panes here'])
-})
-
-test('a Reader whose tab the engine does not place tells the person why', async () => {
-  const { closedBy, handed, opens, toasts } = seatSession({ stored: { seat: 'reader' }, undocked: 'the terminal is too narrow' })
-
-  await closedBy('person')
-  expect(handed).toHaveLength(1)
-  expect(opens.map(({ id }) => id)).toEqual([INBOX])
-  expect(toasts).toEqual(['The tab you came from could not be shown: the terminal is too narrow'])
+  expect(await fields(again)).toEqual([`answer-${slug(SECOND)}`])
+  await again.unmount()
 })
 
 for (const [what, message, told] of FAILURES) {
@@ -121,87 +191,64 @@ for (const [what, message, told] of FAILURES) {
   })
 }
 
-test('a seat is remembered only once the engine placed it', async () => {
-  const placed = seatSession()
-  const unplaced = seatSession({ unplaced: 'no window' })
-
-  expect(await openSeat(placed.$, 'reader', INBOX)).toEqual({ isPlaced: true })
-  expect(placed.writes).toEqual([{ key: 'seat', value: 'reader' }, { key: 'seatFrom', value: INBOX }])
-  expect(await openSeat(unplaced.$, 'reader', INBOX)).toEqual({ isPlaced: false, reason: 'no window' })
-  expect(unplaced.writes).toEqual([])
-})
-
-test('a Reader that was not placed is closed, so it does not appear later on its own', async () => {
-  const unplaced = seatSession({ unplaced: 'no window' })
-  const placed = seatSession()
-
-  await openSeat(unplaced.$, 'reader', INBOX)
-  await openSeat(placed.$, 'reader', INBOX)
-  expect(unplaced.closes).toEqual([READER])
-  expect(placed.closes).toEqual([])
-  expect(unplaced.opens).toHaveLength(1)
-})
-
-test('a Reader that was not placed and cannot be closed says both, with the engine\'s reason first', async () => {
-  const { $ } = seatSession({ unplaced: 'no window', brokenClose: 'pane is held' })
-
-  expect(await openSeat($, 'reader', INBOX)).toEqual({ isPlaced: false, reason: 'no window (it could not be closed either: pane is held)' })
-})
-
-test('a Reader that was not placed says why, and the docked tab takes its place', async ($, on) => {
-  const trace = await askedTwo($, on, { unplacedFull: 'no window to seat it in' })
-
-  trace.opens.length = 0
-
-  const text = await runWork($, 'inbox full')
-
-  expect(text).toBe('Needs you was not opened as a full seat: no window to seat it in. Work sidebar opened on Needs you.')
-  expect(trace.panes.has(READER)).toBe(false)
-  expect(trace.opens.at(-1)).toEqual({ id: INBOX, title: 'Needs you 2', focus: true })
-  trace.opens.length = 0
-  await runWork($, '')
-  expect(trace.opens.at(-1)?.id).toBe('workflow-work')
-})
-
-test('`/work` alone opens the Reader again while it was the last seat, and the docked tab named opens the dock', async ($, on) => {
-  const trace = await askedTwo($, on)
-
-  await runWork($, 'inbox full')
-  trace.opens.length = 0
-  expect(await runWork($, '')).toBe('Needs you opened as a full seat.')
-  expect(trace.opens.at(-1)?.id).toBe(READER)
-  expect(await runWork($, 'inbox')).toBe('Work sidebar opened on Needs you.')
-  trace.opens.length = 0
-  await runWork($, '')
-  expect(trace.opens.at(-1)?.id).toBe('workflow-work')
-})
-
-for (const [what, held] of [['that no version wrote', 'wide'], ['of another shape', 7], ['named like a property of every object', 'constructor'], ['missing', undefined]] as const) {
+for (const [what, seat, tab] of [['that no version wrote', 'wide', 'plans'], ['of another shape', 7, { id: 'inbox' }], ['named like a property of every object', 'constructor', 'constructor'], ['missing', undefined, undefined]] as const) {
   test(`a stored seat ${what} is the dock`, async ($, on) => {
-    stateHolds(on, 'seat', held)
+    stateHolds(on, 'seat', seat)
 
     const trace = await askedTwo($, on)
 
-    trace.opens.length = 0
     expect(await runWork($, '')).toBe('Work sidebar opened on Work.')
-    expect(trace.opens.map(({ id }) => id)).toEqual(['workflow-inbox', 'workflow-work', 'workflow-review', 'workflow-tasks', 'workflow-work'])
+    expect(trace.opens).toMatchObject([DOCKS])
+  })
+
+  test(`a stored tab ${what} is the Work tab`, async () => {
+    const { $ } = fakeEngine({ stored: { seat: 'workbench', tab } })
+
+    expect(await wanted($, '')).toEqual({ seat: 'workbench', tab: 'work' })
   })
 }
 
-for (const args of ['inbox full now', 'work full', 'full', 'inbox wide', 'constructor']) {
+for (const args of ['inbox full now', 'work full', 'full', 'wide now', 'wide full', 'inbox wide', 'constructor']) {
   test(`\`/work ${args}\` opens nothing and says how to use it`, async ($, on) => {
     const trace = await askedTwo($, on)
 
-    trace.opens.length = 0
-    expect(await runWork($, args)).toBe('Usage: /work [inbox | work | review | tasks | inbox full | wide | setup]')
+    expect(await runWork($, args)).toBe('Usage: /work [work | inbox | tasks | review | inbox full | wide | setup]')
     expect(trace.opens).toEqual([])
   })
 }
 
-test('a last seat that cannot be read is told to the person, and the dock opens on Work', async () => {
-  const { $, toasts } = fakeEngine({ brokenState: 'state is locked' })
-  const asked = await wanted($, '')
+test('a last place that cannot be read is told to the person, and the dock opens all the same', async () => {
+  const { $, opens, toasts } = fakeEngine({ brokenState: 'state is locked' })
 
-  expect(asked?.seat).toBe('dock')
-  expect(toasts).toEqual(['The last seat could not be read: state is locked'])
+  expect(await wanted($, '')).toEqual({ seat: 'dock', tab: 'work' })
+  expect(toasts).toEqual(['The last tab could not be read: state is locked'])
+  await goTo($, 'dock', 'work')
+  expect(opens).toEqual([DOCKS])
+  await expect(goTo($, 'reader')).rejects.toThrow('state is locked')
+})
+
+test('`/work` closes the panes an earlier version left open', async ($, on) => {
+  const trace = await askedTwo($, on)
+
+  for (const id of ['workflow-inbox', 'workflow-review', 'workflow-workbench']) trace.panes.open({ id, title: id })
+
+  await runWork($, 'tasks')
+  expect([...trace.panes.titles.keys()]).toEqual([WORK_PANE])
+})
+
+test('`/work` opens its pane although the open ones cannot be listed, and says so', async ($, on) => {
+  const trace = await askedTwo($, on, { brokenPanes: 'no panes here' })
+
+  expect(await runWork($, 'work')).toBe('Work sidebar opened on Work.')
+  expect(trace.toasts).toContainEqual(expect.stringMatching(/^A pane of an earlier version could not be closed: .*no panes here/))
+})
+
+test('the engine of the tests hides another pane that asks for the whole window, as Claude Code does', () => {
+  const panes = fakePanes(() => ({}))
+
+  panes.open({ id: 'tab', focus: true })
+  expect(panes.open({ id: 'reader', focus: true, placement: 'full' })).toEqual({ isPlaced: true })
+  expect(panes.list()).toMatchObject([{ id: 'tab', isShown: true, isFocused: true }, { id: 'reader', isShown: false, isFocused: false, isPlaced: true }])
+  panes.open({ id: 'tab', focus: true, placement: 'full' })
+  expect(panes.seated).toEqual({ id: 'tab', isFull: true })
 })

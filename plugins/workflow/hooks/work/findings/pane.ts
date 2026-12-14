@@ -1,4 +1,4 @@
-import type { EngineInterface, RenderElement, RenderInput, RenderSurface } from 'claude-code'
+import type { EngineInterface, RenderElement, RenderSurface } from 'claude-code'
 
 import { reviewKey } from '../decisions'
 import type { GateRow, ReviewResult } from '../records'
@@ -10,14 +10,13 @@ import { focusOn, openAt } from '../inbox/focus'
 import { readQuestions } from '../inbox/questions'
 import { inTabOrder } from '../inbox/sections'
 import { tellLead } from '../lead-message'
-import { INBOX_PANE, WORKBENCH_PANE } from '../panes'
-import { openSeat, placed } from '../seats'
+import { goTo } from '../seats'
 import { board } from '../state'
 import { shownItems } from '../view/inbox'
 import { firstControl, innerColumns } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
 import type { Elements } from '../view/shared'
-import { type ReviewActions, type ReviewView, drawReview } from '../view/review'
+import type { ReviewActions, ReviewView } from '../view/review'
 import { type Block, type ReviewPlan, bodyOf, bodyOfRow, openKey, openableKeys, planReview } from '../view/review-plan'
 import { withCode } from './code'
 import { manualFinding } from './model'
@@ -70,10 +69,10 @@ async function answerIn($: EngineInterface, itemKey: string, isBeside: boolean) 
 
   if (waiting === undefined) throw new Error('it no longer waits in Needs you')
 
-  if (isBeside) return openAt($, WORKBENCH_PANE, waiting, firstControl(waiting))
+  if (isBeside) return openAt($, 'workbench', waiting, firstControl(waiting))
 
   await focusOn($, waiting.card)
-  await placed(openSeat($, 'dock', INBOX_PANE))
+  await goTo($, 'dock', 'inbox')
 }
 
 /** What the controls of the tab do. Nothing waits for them, so each tells the person itself when it fails. */
@@ -145,12 +144,4 @@ export async function reviewView($: EngineInterface, drawn: Drawn): Promise<{ vi
     view: { plan, open, parts, texts, waits: new Set(waiting.waits.keys()), unread: waiting.unread },
     actions: actionsOn($, plan, waiting.waits, drawn.isBeside),
   }
-}
-
-/** Draws the Review tab. */
-export async function drawReviewPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
-  const drawn = { elements: $.ui.resolve(e), surface: e.surface, columns: e.props.bodyColumns, isBeside: false }
-  const { view, actions } = await reviewView($, drawn)
-
-  return drawReview(drawn.elements, { ...view, columns: drawn.columns }, actions)
 }

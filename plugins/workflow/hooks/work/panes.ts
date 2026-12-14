@@ -1,24 +1,94 @@
-import type { DockedPane, Seat } from '../../types'
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, RenderInput } from 'claude-code'
 
-export type { DockedPane }
+import type { Seat, Tab } from '../../types'
 
-export const INBOX_PANE = 'workflow-inbox' satisfies DockedPane
-export const WORK_PANE = 'workflow-work' satisfies DockedPane
-export const REVIEW_PANE = 'workflow-review' satisfies DockedPane
-export const TASKS_PANE = 'workflow-tasks' satisfies DockedPane
-export const READER_PANE = 'workflow-reader'
-export const WORKBENCH_PANE = 'workflow-workbench'
+export type { Seat, Tab }
 
-/** A seat that is a pane of its own, taking the whole window. */
+/** The one pane of the sidebar. Its tabs and its full views are drawn inside it, since the engine gives the whole window only to the pane that has the keyboard. */
+export const WORK_PANE = 'workflow-work'
+
+/** The tabs, in the order the tab bar has them. */
+export const TABS: readonly Tab[] = ['work', 'inbox', 'tasks', 'review']
+
+/** The tab `/work` opens on, and the one a stored value that names none stands for. */
+export const DEFAULT_TAB: Tab = 'work'
+
+/** Every seat there is, so that a stored value is told from one that is not. */
+const SEATS: Readonly<Record<Seat, true>> = { dock: true, reader: true, workbench: true }
+
+/** A view that takes the whole window. */
 export type FullSeat = Exclude<Seat, 'dock'>
 
-/** The pane of each full seat. */
-export const FULL_PANES: Readonly<Record<FullSeat, typeof READER_PANE | typeof WORKBENCH_PANE>> = { reader: READER_PANE, workbench: WORKBENCH_PANE }
+/** What the pane draws: one of its tabs, or a full view. */
+export type View = Tab | FullSeat
 
-/** A pane that draws Needs you: its docked tab, the Reader, or the Workbench, which has it as a column. */
-export type NeedsYouPane = typeof INBOX_PANE | typeof READER_PANE | typeof WORKBENCH_PANE
+/** A view that draws Needs you: its tab, the Reader, or the Workbench, which has it as a column. */
+export type NeedsYouView = 'inbox' | FullSeat
 
-/** The pane a hook for the panes of Needs you was raised for, whose event names it as any text. */
-export function needsYouPane(requestId: string): NeedsYouPane {
-  return requestId === READER_PANE || requestId === WORKBENCH_PANE ? requestId : INBOX_PANE
+/** Where the person is: the seat, and the tab, which under a full view is the one it goes back to. */
+export type Place = { seat: Seat; tab: Tab }
+
+/** Where the engine put the pane. */
+export type Placement = RenderInput<'Pane'>['props']['placement']
+
+/** A key that opens a full view, and goes back in the view it opened. */
+export type ViewKey = 'f' | 'w'
+
+const seat = atom({ plugin: 'workflow', key: 'seat' } as const, 'dock' as Seat)
+const tab = atom({ plugin: 'workflow', key: 'tab' } as const, DEFAULT_TAB)
+
+let drawnAt: Placement = 'inline'
+
+/** The seat a stored value names; the dock for one that is missing or that another version of the mod wrote. */
+function seatOf(held: unknown): Seat {
+  return typeof held === 'string' && Object.hasOwn(SEATS, held) ? (held as Seat) : 'dock'
+}
+
+/** The tab that a text or a stored value names; undefined for any other. */
+export function tabNamed(name: unknown): Tab | undefined {
+  return TABS.find(one => one === name)
+}
+
+/** The seat and the tab the person was last in. */
+export async function readPlace($: EngineInterface): Promise<Place> {
+  return { seat: seatOf(await read($, seat)), tab: tabNamed(await read($, tab)) ?? DEFAULT_TAB }
+}
+
+/** Keeps the seat and the tab the person is in. */
+export async function keepPlace($: EngineInterface, place: Place) {
+  await update($, tab, () => place.tab)
+  await update($, seat, () => place.seat)
+}
+
+/** The place that is drawn where the engine put the pane. A full view is drawn at the full seat, and inline, which is where the engine puts it outside the fullscreen layout. Anywhere else the tab is drawn whatever seat is kept, since a dialog or Ctrl+C ends a full view too. */
+export function placeAt(placement: Placement, kept: Place): Place {
+  return placement === 'full' || placement === 'inline' ? kept : { ...kept, seat: 'dock' }
+}
+
+/** The view that is drawn at a place. */
+export function viewOf({ seat: at, tab: on }: Place): View {
+  return at === 'dock' ? on : at
+}
+
+/** Notes where the engine put the pane, for what happens to the pane between two drawings. */
+export function noteDrawn(placement: Placement) {
+  drawnAt = placement
+}
+
+/** The place that is drawn now, as the last drawing had it; before any, the one that is kept. */
+export async function readDrawn($: EngineInterface): Promise<Place> {
+  return placeAt(drawnAt, await readPlace($))
+}
+
+/** Whether a view draws Needs you. */
+export function isNeedsYou(view: View): view is NeedsYouView {
+  return view === 'inbox' || view === 'reader' || view === 'workbench'
+}
+
+/** The seat a key goes to from a place: `w` the Workbench, `f` the Reader from Needs you and the Workbench from any other tab, and the dock in the view the key opened. The Reader is always left by `f`, for a plan is also read from the Workbench. */
+export function goalOf(key: ViewKey, { seat: at, tab: on }: Place): Seat {
+  const opens = key === 'w' || on !== 'inbox' ? 'workbench' : 'reader'
+
+  return at === opens || (key === 'f' && at === 'reader') ? 'dock' : opens
 }

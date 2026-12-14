@@ -2,7 +2,7 @@ import { reviewKey } from '../decisions'
 import { findingText } from '../gate/model'
 import { slug } from '../view/inbox'
 import { BRANCH, fakeHost, NO_FORGE, PANE, REQUEST, TREE, type Host, type TestEngine, type TestOn, type Trace } from './fixtures'
-import { runWork, startSession, texts } from './session-kit'
+import { runWork, startSession, texts, viewButtons } from './session-kit'
 
 /** A mounted Needs you tab. */
 export type InboxUi = Awaited<ReturnType<typeof openInbox>>
@@ -37,30 +37,30 @@ export async function shownText(ui: InboxUi): Promise<string> {
   return [...(await texts(ui)), ...(await markdown(ui))].join('\n')
 }
 
-/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, which pane it is when not the Needs you tab and what it is titled, its seat when not the dock, and where its window stands. */
-export type InboxSize = { columns?: number; isFocused?: boolean; requestId?: string; title?: string; placement?: 'dock' | 'inline' | 'full'; scroll?: { offset: number; bodyRows: number } }
+/** How a test draws the tab: how many columns the pane has, whether it has the keyboard, where the engine put it when not in the dock, whether it is opened as the Reader, and where its window stands. */
+export type InboxSize = { columns?: number; isFocused?: boolean; isReader?: boolean; placement?: 'dock' | 'inline' | 'full'; scroll?: { offset: number; bodyRows: number } }
 
-/** The Needs you tab, or the pane `requestId` names, as a pane `columns` wide, with the keyboard or without. */
-export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, requestId = 'workflow-inbox', title = 'Needs you', placement = 'dock', scroll = PANE.props.scroll }: InboxSize = {}) {
-  return $.ui.mount({ ...PANE, requestId, props: { ...PANE.props, title, bodyColumns: columns, isFocused, placement, scroll } })
+/** The pane on the view it is on, `columns` wide, with the keyboard or without. */
+export async function mountInbox($: TestEngine, { columns = 60, isFocused = false, placement = 'dock', scroll = PANE.props.scroll }: InboxSize = {}) {
+  return $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: columns, isFocused, placement, scroll } })
 }
 
-/** The Reader in a full seat of a wide terminal, with the keyboard, as a test draws it. */
-export const FULL: InboxSize = { columns: 130, isFocused: true, requestId: 'workflow-reader', placement: 'full' }
+/** The Reader in the whole window of a wide terminal, with the keyboard, as a test draws it. */
+export const FULL: InboxSize = { columns: 130, isFocused: true, isReader: true, placement: 'full' }
 
-/** The Reader, drawn as `FULL` unless told otherwise. */
-export async function mountReader($: TestEngine, size: InboxSize = {}) {
-  return mountInbox($, { ...FULL, ...size })
+/** Opens the Reader with `/work inbox full` and mounts it, drawn as `FULL` unless told otherwise. */
+export async function openReader($: TestEngine, size: InboxSize = {}) {
+  return openInbox($, { ...FULL, ...size })
 }
 
-/** Moves the person's focus ring of a mounted pane, the Needs you tab unless told otherwise, onto an element. */
-export async function moveRing($: TestEngine, element: string, requestId = 'workflow-inbox') {
-  await $.ui.focus({ component: 'Pane', requestId, element, plugin: 'workflow', origin: { kind: 'person' } } as never)
+/** Moves the person's focus ring of the mounted pane onto an element. */
+export async function moveRing($: TestEngine, element: string) {
+  await $.ui.focus({ component: 'Pane', requestId: PANE.requestId, element, plugin: 'workflow', origin: { kind: 'person' } } as never)
 }
 
-/** Opens the Needs you tab with `/work inbox` and mounts it as `mountInbox` does. */
+/** Opens the Needs you tab with `/work inbox`, or the Reader for a size that says so, and mounts it as `mountInbox` does. */
 export async function openInbox($: TestEngine, size: InboxSize = {}) {
-  await runWork($, 'inbox')
+  await runWork($, size.isReader === true ? 'inbox full' : 'inbox')
 
   return mountInbox($, size)
 }
@@ -128,9 +128,9 @@ export async function fields(ui: InboxUi): Promise<(string | undefined)[]> {
   return (await ui.findAll({ type: 'Input' })).map(input => input.key)
 }
 
-/** The buttons that have a hotkey, as `key: label`. */
+/** The buttons of the view that have a hotkey, as `key: label`, without those of the tab bar. */
 export async function hotkeys(ui: InboxUi): Promise<string[]> {
-  return (await ui.findAll({ type: 'Button' })).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
+  return (await viewButtons(ui)).filter(button => button.props.hotkey !== undefined).map(button => `${button.props.hotkey}: ${button.props.label}`)
 }
 
 /** The key of each button that has a hotkey, without its label. */
