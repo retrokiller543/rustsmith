@@ -135,22 +135,14 @@ test('the branches of a long stack that are not merged are drawn before the ones
   expect(card?.branchesLeftOut).toBe(10)
 })
 
-test('a plan that is not merged is not left out of the Tasks tab for plans that are', () => {
-  board.items = [entryOf(planItem({ slug: 'older' })), entryOf(planItem({ slug: 'old' })), ...Array.from({ length: 8 }, (_, at) => entryOf(mergedPlanOf(at)))]
+test('plans of worktrees no work holds past the limit are counted in the Tasks tab, the first ones drawn', () => {
+  const plan = { slug: 'p', done: 0, total: 0, tasks: [], questions: [], files: new Map() }
 
-  const { own, leftOut } = planTasks(NONE)
+  board.checkouts = Array.from({ length: 10 }, (_, at) => ({ ...checkoutOf(`b${at}`), plan: { ...plan, slug: `p${at}` } }))
 
-  expect(own.map(block => block.name)).toEqual(expect.arrayContaining(['older', 'old']))
-  expect(own).toHaveLength(8)
+  const { blocks, leftOut, act } = planTasks(NONE, NO_WORK)
+
+  expect(blocks.map(block => block.detail)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'])
   expect(leftOut).toBe(2)
-})
-
-test('a plan of another session that is not merged is not left out of the Tasks tab for plans of this session that are', () => {
-  board.items = [...Array.from({ length: 8 }, (_, at) => entryOf(mergedPlanOf(at))), entryOf(planItem({ slug: 'live', session: 's2' }), false)]
-
-  const { own, others, leftOut } = planTasks(NONE)
-
-  expect(others.map(block => block.name)).toEqual(['live'])
-  expect(own).toHaveLength(7)
-  expect(leftOut).toBe(1)
+  expect(act).toBeNull()
 })

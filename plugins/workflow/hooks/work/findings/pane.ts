@@ -11,8 +11,9 @@ import { readQuestions } from '../inbox/questions'
 import { inTabOrder } from '../inbox/sections'
 import { tellLead } from '../lead-message'
 import { scopedInbox } from '../scope/inbox'
+import { scopedCheckouts } from '../scope/model'
+import { readScope } from '../scope/state'
 import { goTo } from '../seats'
-import { board } from '../state'
 import { shownItems } from '../view/inbox'
 import { firstControl, innerColumns } from '../view/inbox-card'
 import { prepareTexts } from '../view/markdown'
@@ -132,9 +133,9 @@ async function textsOf($: EngineInterface, { elements, surface: kind, columns: w
 /** What the tab is drawn on: the element table and the kind of the surface, the columns it has, and whether Needs you stands beside it. */
 export type Drawn = { elements: Elements; surface: RenderSurface; columns: number; isBeside: boolean }
 
-/** What the Review tab is drawn from but its columns, and what its controls do. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
+/** What the Review tab is drawn from but its columns, and what its controls do. Only the worktrees of the work the scope shows are reviewed here; rejects when the scope cannot be read. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
 export async function reviewView($: EngineInterface, drawn: Drawn): Promise<{ view: Omit<ReviewView, 'columns'>; actions: ReviewActions }> {
-  const plan = planReview(board.checkouts)
+  const plan = planReview(scopedCheckouts(await readScope($)))
   const { open: unfolded, parts } = await readUnfolded($)
   const open = openKey(plan, unfolded)
   const opened = openedIn(plan, open)

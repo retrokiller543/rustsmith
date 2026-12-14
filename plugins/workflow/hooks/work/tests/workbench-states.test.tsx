@@ -90,7 +90,7 @@ test('with no work item, plan, review or question each column keeps its heading,
   expect(work?.text).toContain('WORK ITEMS')
   expect(work?.text).toContain('No work item yet.')
   expect(review?.text).toContain('TASKS')
-  expect(review?.text).toContain('No worktree has a plan.')
+  expect(review?.text).toContain('No plan to show.')
   expect(review?.text).toContain('REVIEW')
   expect(review?.text).toContain('No worktree has a review yet.')
   expect(needs?.text).toContain('NEEDS YOU · 0')

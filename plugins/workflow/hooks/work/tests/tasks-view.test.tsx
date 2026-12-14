@@ -9,6 +9,7 @@ import { ROOT } from './fixtures'
 import { gateRow } from './status-kit'
 import { keysOf, openTab, texts } from './session-kit'
 import { row } from './tasks-tab-kit'
+import { attachedTo } from './work-tab-kit'
 import { keptItems } from './items-kit'
 
 const HEAD = REGISTERED.split('## Tasks')[0] ?? ''
@@ -110,6 +111,7 @@ test('the waves follow the tasks with what is complete in each, and say nothing 
 test('a plan whose tasks are all complete folds every branch and says all complete in every wave', async ($, on) => {
   const all = tick(REGISTERED, ...ALL)
 
+  attachedTo(on, `plan:${SLUG}`)
   await start($, on, registeredPlan(UPPER_FOLDER), { merged: all }, { bottom: all, upper: all, draft: all })
 
   const ui = await openTab($, 'tasks', 48)
@@ -178,21 +180,7 @@ function namesDrawn(drawn: string[]): string[] {
   return drawn.filter(text => /^(p|theirs)\d?$/.test(text))
 }
 
-test('plans over the limit are counted, and the newest are the ones drawn', async ($, on) => {
-  const plans = Array.from({ length: 10 }, (_, at) => planNamed(`p${at}`))
-  const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
-
-  await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
-
-  const ui = await openTab($, 'tasks', 48)
-  const drawn = await texts(ui)
-
-  expect(namesDrawn(drawn)).toEqual(['p9', 'p8', 'p7', 'p6', 'p5', 'p4', 'p3', 'p2'])
-  expect(drawn).toContain('2 more plans not shown')
-  await ui.unmount()
-})
-
-test('the newest plan that is not merged comes first, then the rest newest first', async ($, on) => {
+test('only the newest plan that is not merged is drawn, the others are not, not even by name', async ($, on) => {
   const plans = [planNamed('p0'), planNamed('p1'), allMerged(planNamed('p2'))]
   const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
 
@@ -200,22 +188,22 @@ test('the newest plan that is not merged comes first, then the rest newest first
 
   const ui = await openTab($, 'tasks', 48)
 
-  expect(namesDrawn(await texts(ui))).toEqual(['p1', 'p2', 'p0'])
+  expect(namesDrawn(await texts(ui))).toEqual(['p1'])
   await ui.unmount()
 })
 
-test('the plans of other sessions are drawn after this session\'s, under their own heading', async ($, on) => {
+test('a plan that is attached is drawn alone, also when it is merged or another session\'s, and nothing names the other work', async ($, on) => {
   const plans = [planNamed('p0'), planNamed('p1'), planNamed('theirs', { session: 's2' })]
   const files = Object.fromEntries(plans.map(plan => [plan.draft, REGISTERED]))
 
+  attachedTo(on, 'plan:theirs')
   await start($, on, registeredPlan(), { store: keptItems(plans, REGISTERED), files })
 
   const ui = await openTab($, 'tasks', 48)
   const drawn = await texts(ui)
 
-  expect(namesDrawn(drawn)).toEqual(['p1', 'p0', 'theirs'])
-  expect(drawn.indexOf('p0')).toBeLessThan(drawn.indexOf('Other sessions'))
-  expect(drawn.indexOf('Other sessions')).toBeLessThan(drawn.indexOf('theirs'))
+  expect(namesDrawn(drawn)).toEqual(['theirs'])
+  expect(drawn.some(text => text.includes('Other'))).toBe(false)
   await ui.unmount()
 })
 
