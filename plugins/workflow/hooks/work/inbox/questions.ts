@@ -19,7 +19,7 @@ export const ASK_SCHEMA = {
   type: 'object',
   properties: {
     question: { type: 'string', description: 'The question, answerable on its own' },
-    context: { type: 'string', description: 'Markdown: what it is about and why it matters; tables, lists and fenced blocks are kept as written. The first line says what is being decided and why it matters; references such as paths and commits come last, because the tab shows only the first line until More… is pressed' },
+    context: { type: 'string', description: 'Markdown: what it is about and why it matters; tables, lists and fenced blocks are kept as written. A path, glob, command or identifier goes in backticks, since `*.log` in plain text is read as Markdown. The first line says what is being decided and why it matters; references such as paths and commits come last, because the tab shows only the first line until More… is pressed' },
     worktree: { type: 'string', description: 'The worktree path it concerns, if any' },
     options: {
       type: 'array',
