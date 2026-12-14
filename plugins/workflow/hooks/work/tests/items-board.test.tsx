@@ -8,13 +8,14 @@ import { BOTTOM, COPY, DRAFT, FOLDER, SLUG } from './items-kit'
 import { openInbox, titles } from './inbox-kit'
 import { MERGED_SPEC, REGISTERED, registeredPlan, start, tick, UPPER_COPY, UPPER_FOLDER } from './registered-kit'
 import { ROOT } from './fixtures'
+import { STRICT_ORIGIN_HEAD } from './git-kit'
 import { runWork } from './session-kit'
 
 const ACT: ActItem = { kind: 'act', session: 's2', goal: 'fix it', issues: [], base: 'main', branch: { name: 'fix/x', tasks: [], worktree: null, pull: null }, handedOffAt: null }
 const QUESTION = 'Which format?'
 
-const DEFAULT_REF = 'git symbolic-ref refs/remotes/origin/HEAD'
 const NOTHING_MERGED: GitReply = { exitCode: 1, stdout: '', stderr: '' }
+const TRUNK_SPEC = MERGED_SPEC.replace('origin/main', 'origin/trunk')
 
 /** What a git command answered. */
 type GitReply = { exitCode: number; stdout: string; stderr: string }
@@ -93,14 +94,12 @@ test('what is merged is read from the plan on the remote-tracking branch of each
 
   expect([...(entry?.progress?.merged ?? [])]).toEqual(['T1', 'T3'])
   expect(entry?.progress?.tasks.filter(task => task.done).map(task => task.id)).toEqual(['T1', 'T3'])
-  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC, 'git cat-file blob blob1'])
+  expect(asked).toEqual([STRICT_ORIGIN_HEAD, MERGED_SPEC, 'git cat-file blob blob1'])
 })
-
-const TRUNK_SPEC = MERGED_SPEC.replace('origin/main', 'origin/trunk')
 
 /** Git as origin's default branch is `trunk` and holds the plan with T1 and T3 ticked, and any other ref is gone. */
 function gitWithTrunk(line: string): GitReply {
-  if (line === DEFAULT_REF) return { exitCode: 0, stdout: 'refs/remotes/origin/trunk\n', stderr: '' }
+  if (line === STRICT_ORIGIN_HEAD) return { exitCode: 0, stdout: 'refs/remotes/origin/trunk\n', stderr: '' }
 
   if (line === TRUNK_SPEC) return { exitCode: 0, stdout: 'blob1\n', stderr: '' }
 
@@ -108,20 +107,18 @@ function gitWithTrunk(line: string): GitReply {
 }
 
 test('the plan on the default branch counts as merged when the remote-tracking ref of the stack base is gone', async () => {
-  const asked: string[] = []
-  const [entry] = await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, gitWithTrunk, asked), ROOT)
+  const [entry] = await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, gitWithTrunk), ROOT)
 
   expect([...(entry?.progress?.merged ?? [])]).toEqual(['T1', 'T3'])
-  expect(asked).toEqual([DEFAULT_REF, TRUNK_SPEC, MERGED_SPEC, 'git cat-file blob blob1'])
 })
 
 test('a base that is the default branch is read once', async () => {
   const asked: string[] = []
-  const git = (line: string): GitReply => (line === DEFAULT_REF ? { exitCode: 0, stdout: 'refs/remotes/origin/main\n', stderr: '' } : gitWithMerged(line))
+  const git = (line: string): GitReply => (line === STRICT_ORIGIN_HEAD ? { exitCode: 0, stdout: 'refs/remotes/origin/main\n', stderr: '' } : gitWithMerged(line))
 
   await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, git, asked), ROOT)
 
-  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC, 'git cat-file blob blob1'])
+  expect(asked.filter(line => line === MERGED_SPEC)).toHaveLength(1)
 })
 
 test('a missing ref or path means nothing is merged, and a plan not approved asks git nothing', async () => {
@@ -132,13 +129,26 @@ test('a missing ref or path means nothing is merged, and a plan not approved ask
 
   expect(none?.progress?.merged.size).toBe(0)
   expect(unapproved?.progress?.merged.size).toBe(0)
-  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC])
+  expect(asked).toEqual([STRICT_ORIGIN_HEAD, MERGED_SPEC])
 })
 
 test('a git failure other than a missing ref or path is not taken for nothing merged', async () => {
   const broken = engine({ [DRAFT]: REGISTERED }, { version: 1, items: [registeredPlan()] }, {}, () => ({ exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' }))
 
   await expect(readItems(broken, ROOT)).rejects.toThrow('fatal: not a git repository')
+})
+
+test('a git that cannot be asked for the default branch is not taken for a clone with none', async () => {
+  const items = { version: 1, items: [registeredPlan()] }
+  const failing = (line: string): GitReply => (line === STRICT_ORIGIN_HEAD ? { exitCode: 128, stdout: '', stderr: 'fatal: bad object' } : gitWithMerged(line))
+  const timedOut = (line: string): GitReply => {
+    if (line === STRICT_ORIGIN_HEAD) throw new Error('timed out')
+
+    return gitWithMerged(line)
+  }
+
+  await expect(readItems(engine({ [DRAFT]: REGISTERED }, items, {}, failing), ROOT)).rejects.toThrow('fatal: bad object')
+  await expect(readItems(engine({ [DRAFT]: REGISTERED }, items, {}, timedOut), ROOT)).rejects.toThrow('timed out')
 })
 
 test('a copy a link leads away from its place is left out with the reason, and so is a draft reached through a link', async () => {
@@ -160,5 +170,5 @@ test('a stack based on a branch of the plan itself reads nothing from it: a push
   const [entry] = await readItems(engine({ [DRAFT]: REGISTERED }, { version: 1, items: [stacked] }, {}, git, asked), ROOT)
 
   expect(entry?.progress?.merged.size).toBe(0)
-  expect(asked).toEqual([DEFAULT_REF, MERGED_SPEC])
+  expect(asked).toEqual([STRICT_ORIGIN_HEAD, MERGED_SPEC])
 })

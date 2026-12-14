@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { engine, git, gitFails, PLAN_PATH, removeFolders, REPO_ROOT, repository, worktreeOf } from './real-git-kit'
+import { addOrigin, commitTickedPlan, engine, git, gitFails, PLAN_PATH, removeFolders, REPO_ROOT, repository, TICKED_PLAN, worktreeOf, writePlan } from './real-git-kit'
 
 const { addWorktree, commitPlan, commitPlanFile, mainWorktreeOf } = await import('../hooks/work/items/git')
 const { mergedTexts } = await import('../hooks/work/items/merged')
@@ -41,19 +41,15 @@ test('what is merged is the plan on origin/<base>: a remote branch or path that 
 
   expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([])
 
-  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
-  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  addOrigin(root, repo)
   git(repo, 'fetch', '-q')
   expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([])
 
-  fs.mkdirSync(path.join(repo, 'docs/plans/p'), { recursive: true })
-  fs.writeFileSync(path.join(repo, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
-  git(repo, 'add', PLAN_PATH)
-  git(repo, 'commit', '-q', '-m', 'plan')
+  commitTickedPlan(repo)
   expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([])
 
   git(repo, 'push', '-q', 'origin', 'master')
-  expect(await mergedTexts(engine(), repo, APPROVED)).toEqual(['- [x] **T1 — A** — done when: x\n'])
+  expect(await mergedTexts(engine(), repo, APPROVED)).toEqual([TICKED_PLAN])
   expect(await mergedTexts(engine(), repo, { ...APPROVED, approved: null })).toEqual([])
   await expect(mergedTexts(engine(), root, APPROVED)).rejects.toThrow('git could not look for')
 })
@@ -62,14 +58,10 @@ test('the plan on origin\'s default branch is merged when the remote-tracking re
   const { root, repo } = repository()
   const stacked = { ...APPROVED, stacks: [{ name: 'S1', base: 'feat/model', branches: [] }] } as unknown as Parameters<typeof mergedTexts>[2]
 
-  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
-  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  addOrigin(root, repo)
   git(repo, 'checkout', '-q', '-b', 'feat/model')
   git(repo, 'push', '-q', 'origin', 'feat/model')
-  fs.mkdirSync(path.join(repo, 'docs/plans/p'), { recursive: true })
-  fs.writeFileSync(path.join(repo, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
-  git(repo, 'add', PLAN_PATH)
-  git(repo, 'commit', '-q', '-m', 'plan')
+  commitTickedPlan(repo)
   git(repo, 'push', '-q', 'origin', 'HEAD:master')
   git(repo, 'fetch', '-q')
   git(repo, 'remote', 'set-head', 'origin', 'master')
@@ -77,7 +69,7 @@ test('the plan on origin\'s default branch is merged when the remote-tracking re
   git(repo, 'fetch', '-q', '--prune', 'origin')
 
   expect(gitFails(repo, 'rev-parse', '--verify', `${ORIGIN_REFS}feat/model`)).toBe(true)
-  expect(await mergedTexts(engine(), repo, stacked)).toEqual(['- [x] **T1 — A** — done when: x\n'])
+  expect(await mergedTexts(engine(), repo, stacked)).toEqual([TICKED_PLAN])
 
   git(repo, 'remote', 'set-head', 'origin', '--delete')
 
@@ -88,13 +80,9 @@ test('a push of a branch of the plan that a later stack is based on merges nothi
   const { root, repo } = repository()
   const stacked = { ...APPROVED, stacks: [{ name: 'S1', base: 'master', branches: [{ name: 'feat/a', tasks: ['T1'], worktree: null, pull: null }] }, { name: 'S2', base: 'feat/a', branches: [] }] } as unknown as Parameters<typeof mergedTexts>[2]
 
-  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
-  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  addOrigin(root, repo)
   git(repo, 'checkout', '-q', '-b', 'feat/a')
-  fs.mkdirSync(path.join(repo, 'docs/plans/p'), { recursive: true })
-  fs.writeFileSync(path.join(repo, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
-  git(repo, 'add', PLAN_PATH)
-  git(repo, 'commit', '-q', '-m', 'plan')
+  commitTickedPlan(repo)
   git(repo, 'push', '-q', 'origin', 'feat/a')
   git(repo, 'fetch', '-q')
 
@@ -106,12 +94,11 @@ test('the plan is committed as the file stands, and a second commit of it makes 
   const { repo } = repository()
   const tree = await worktreeOf(repo, 'feat/a')
 
-  fs.mkdirSync(path.join(tree, 'docs/plans/p'), { recursive: true })
-  fs.writeFileSync(path.join(tree, PLAN_PATH), '- [x] **T1 — A** — done when: x\n')
+  writePlan(tree)
 
   expect(await commitPlanFile(engine(), tree, 'p')).toEqual({ ok: true, isCommitted: true })
   expect(await commitPlanFile(engine(), tree, 'p')).toEqual({ ok: true, isCommitted: false })
-  expect(git(tree, 'show', `HEAD:${PLAN_PATH}`)).toBe('- [x] **T1 — A** — done when: x')
+  expect(git(tree, 'show', `HEAD:${PLAN_PATH}`)).toBe(TICKED_PLAN.trimEnd())
 })
 
 test('a later branch starts from the one below it', async () => {
@@ -131,8 +118,7 @@ test('beside a local branch named origin/trunk, the default branch and a new bra
   const first = git(repo, 'rev-parse', 'HEAD')
 
   git(repo, 'branch', 'trunk')
-  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
-  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+  addOrigin(root, repo)
   git(repo, 'fetch', '-q')
   git(repo, 'remote', 'set-head', 'origin', 'trunk')
   git(repo, 'config', 'branch.autoSetupMerge', 'always')

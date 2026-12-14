@@ -25,6 +25,7 @@ const GIT_ENV = {
 /** The environment every command here runs with: this one's without its `GIT_*` variables, since an inherited GIT_DIR or GIT_INDEX_FILE, as a git hook sets them, would lead git to another repository. */
 const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))), ...GIT_ENV }
 export const PLAN_PATH = 'docs/plans/p/plan.md'
+export const TICKED_PLAN = '- [x] **T1 — A** — done when: x\n'
 export const REPO_ROOT = path.resolve(import.meta.dir, '../../..')
 const folders: string[] = []
 
@@ -133,6 +134,25 @@ export function repository(name = 'app'): { root: string; repo: string } {
   git(repo, 'commit', '-q', '-m', 'first')
 
   return { root, repo }
+}
+
+/** Makes `origin` of `repo` a bare clone of it beside it, in `root`. */
+export function addOrigin(root: string, repo: string) {
+  git(root, 'clone', '-q', '--bare', repo, `${root}/origin.git`)
+  git(repo, 'remote', 'add', 'origin', `${root}/origin.git`)
+}
+
+/** Writes the plan with its task ticked to its path in `tree`. */
+export function writePlan(tree: string) {
+  fs.mkdirSync(path.join(tree, 'docs/plans/p'), { recursive: true })
+  fs.writeFileSync(path.join(tree, PLAN_PATH), TICKED_PLAN)
+}
+
+/** Commits the plan with its task ticked in `repo`. */
+export function commitTickedPlan(repo: string) {
+  writePlan(repo)
+  git(repo, 'add', PLAN_PATH)
+  git(repo, 'commit', '-q', '-m', 'plan')
 }
 
 /** The worktree `addWorktree` made, or a failure of the test naming why not. */

@@ -3,12 +3,10 @@ import type { EngineInterface } from 'claude-code'
 import { messageOf } from '../errors'
 import { readReviewFile } from '../findings/model'
 import { branchOf, rootOf } from '../findings/report'
-import { readOrigin, reachHost } from '../forge'
+import { reachHost, readFrom, readOrigin } from '../forge'
 import { parseOrigin, type Origin } from '../origin'
-import { readForgejo } from '../forgejo'
 import { gateDigestIn } from '../gate/digest'
 import { repoOf } from '../gate/tool'
-import { readGitHub } from '../github'
 import { capture, captureLine, foreignWorktree, headOf, readJson, recordsDir } from '../record-files'
 import { FINGERPRINT_PATHS, readRecords } from '../records'
 import { isImplementer } from '../runs'
@@ -69,9 +67,7 @@ async function pullsOf(
   if (origin === null || forge === null) return []
 
   try {
-    return forge.kind === 'github'
-      ? await readGitHub($, origin, [branch, base])
-      : await readForgejo($, origin, forge.login, [{ name: branch, head }, { name: base, head: null }])
+    return await readFrom($, forge, origin, [{ name: branch, head }, { name: base, head: null }])
   } catch (error) {
     return { error: messageOf(error) }
   }

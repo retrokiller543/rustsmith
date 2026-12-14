@@ -1,9 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { CliError } from '../cli'
-import { pickPerBranch, reachHost, readOrigin } from '../forge'
-import { readForgejo } from '../forgejo'
-import { readGitHub } from '../github'
+import { pickPerBranch, reachHost, readFrom, readOrigin } from '../forge'
 import { captureLine } from '../record-files'
 import { forgejoReader } from '../watch/forgejo'
 import { gitHubReader } from '../watch/github'
@@ -34,7 +32,7 @@ export async function readPulls($: EngineInterface, repo: string, branches: read
   if (origin === null || forge === null) throw new CliError('forge', origin === null ? `${repo} has no origin remote` : `neither gh nor tea is logged in to ${origin.host}`)
 
   const tips = await Promise.all(branches.map(async ({ name }) => ({ name, head: await captureLine($, ['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`], repo) })))
-  const listed = pickPerBranch(forge.kind === 'github' ? await readGitHub($, origin, branches.map(branch => branch.name)) : await readForgejo($, origin, forge.login, tips), branches.map(branch => branch.name))
+  const listed = pickPerBranch(await readFrom($, forge, origin, tips), branches.map(branch => branch.name))
   const reader = forge.kind === 'github' ? gitHubReader($, origin) : forgejoReader($, origin, forge.login)
   const read = await Promise.all(
     branches.map(async ({ name, worktree, pull, merged }) => {

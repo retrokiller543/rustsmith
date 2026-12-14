@@ -64,7 +64,8 @@ export function pickPerBranch(
   return picked
 }
 
-async function readFrom(
+/** The pull requests of the branches named by `tips`, read from the forge: GitHub by name, Forgejo by name and head. Rejects when a read fails. */
+export async function readFrom(
   $: EngineInterface,
   forge: Reachable,
   origin: Origin,

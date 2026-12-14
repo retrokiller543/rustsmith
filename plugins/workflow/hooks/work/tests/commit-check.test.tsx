@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { Verdict } from '../limits'
-import { act, bash, begin, checks, COMMIT, CONFIG, DEFAULT, HEAD_REF, judge, OTHER, registry, SENTENCE, UNPLAIN, type Setup, type Tree } from './commit-kit'
+import { act, bash, begin, checks, COMMIT, CONFIG, HEAD_REF, judge, OTHER, registry, SENTENCE, UNPLAIN, type Setup, type Tree } from './commit-kit'
 import { CHECK, FILE, RUN } from './config-kit'
+import { ORIGIN_HEAD } from './git-kit'
 import { BRANCH, ROOT, TREE, type Host, type Reply } from './fixtures'
 
 const SWITCHED = 'feat/switched'
@@ -174,9 +175,9 @@ for (const [label, setup] of ASKED) {
 /** When each switch happens: as the check runs, or as the permission asks for origin's default branch, which is after it read the branch. */
 const SWITCHES: [string, string, string | null, Partial<Host>, string][] = [
   ['another branch checked out while the check runs', RUN, SWITCHED, { files: { [FILE]: CONFIG } }, `now has ${SWITCHED} checked out, not ${BRANCH}`],
-  ['another branch checked out between the permission and the run', DEFAULT, SWITCHED, {}, `now has ${SWITCHED} checked out, not ${BRANCH}`],
-  ['a branch whose name reads as a sentence checked out between the permission and the run', DEFAULT, SENTENCE, {}, `now has ${UNPLAIN} checked out, not ${BRANCH}`],
-  ['a HEAD detached between the permission and the run', DEFAULT, null, {}, `now has a detached HEAD checked out, not ${BRANCH}`],
+  ['another branch checked out between the permission and the run', ORIGIN_HEAD, SWITCHED, {}, `now has ${SWITCHED} checked out, not ${BRANCH}`],
+  ['a branch whose name reads as a sentence checked out between the permission and the run', ORIGIN_HEAD, SENTENCE, {}, `now has ${UNPLAIN} checked out, not ${BRANCH}`],
+  ['a HEAD detached between the permission and the run', ORIGIN_HEAD, null, {}, `now has a detached HEAD checked out, not ${BRANCH}`],
 ]
 
 for (const [label, trigger, branch, host, reason] of SWITCHES) {

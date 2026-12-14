@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 import { itemsKey } from '../items/registry'
-import { act, bash, begin, checks, COMMIT, CONFIG, DEFAULT, HEAD_REF, IN_OTHER, judge, OTHER, OTHER_BRANCH, PLAIN, plan, registry, SENTENCE, treeEntry, UNPLAIN, type Setup } from './commit-kit'
+import { act, bash, begin, checks, COMMIT, CONFIG, HEAD_REF, IN_OTHER, judge, OTHER, OTHER_BRANCH, PLAIN, plan, registry, SENTENCE, treeEntry, UNPLAIN, type Setup } from './commit-kit'
 import { FILE, RUN } from './config-kit'
 import { BRANCH, COMMON_DIR, ROOT, TREE, type TestEngine } from './fixtures'
-import { entry, LIST, listing } from './git-kit'
+import { entry, LIST, listing, ORIGIN_HEAD } from './git-kit'
 
 const LIMITED = 'An implementer may not commit without your approval, and no forge grant covers this command.'
 /** What an agent can choose and no sentence of the mod may repeat: hidden characters, where a worktree's `.git` file leads, and what git printed. */
@@ -48,7 +48,7 @@ const ELSEWHERE: [string, string, Setup][] = [
   ['in a folder inside the worktree', `git -C ${TREE}/src commit -m x`, {}],
   ['on a HEAD that was detached from the start', IN_OTHER, { worktree: OTHER, lateTree: { path: OTHER } }],
   ['on a protected branch', IN_OTHER, { worktree: OTHER, lateTree: { path: OTHER, branch: 'release/1' } }],
-  ['on the default branch of origin', COMMIT, { host: { commands: { [DEFAULT]: { stdout: `refs/remotes/origin/${BRANCH}\n` } } } }],
+  ['on the default branch of origin', COMMIT, { host: { commands: { [ORIGIN_HEAD]: { stdout: `refs/remotes/origin/${BRANCH}\n` } } } }],
   ['on a branch another worktree has too', COMMIT, listed(entry(TREE, BRANCH), entry(OTHER, BRANCH))],
   ['in a bare repository', COMMIT, { host: { commands: BARE } }],
   ['in a worktree registered for another branch', COMMIT, { host: registry([act(OTHER_BRANCH, TREE)]) }],
@@ -149,7 +149,7 @@ for (const [label, reason, setup] of UNPLACED) {
 }
 
 const UNSURE: [string, string, Setup][] = [
-  ['the default branch of origin is unknown', 'The default branch of origin is not known here', { host: { commands: { [DEFAULT]: { exitCode: 1 } } } }],
+  ['the default branch of origin is unknown', 'The default branch of origin is not known here', { host: { commands: { [ORIGIN_HEAD]: { exitCode: 1 } } } }],
   ['the stored work items are of another version', 'the work items of', { host: { store: { [itemsKey(ROOT)]: { version: 9 } } } }],
   ['one stored work item does not read', 'the work items of', { host: registry([act(BRANCH, TREE)], [{ kind: 'plan', stacks: 'new shape' }]) }],
   ['the worktree has another branch than when the agent started', `has feat/switched checked out, not ${BRANCH}`, { tree: { branch: 'feat/switched' } }],
