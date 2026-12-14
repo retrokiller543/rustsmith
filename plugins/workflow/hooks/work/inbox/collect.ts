@@ -299,7 +299,7 @@ function handoffItems(): InboxItem[] {
   }))
 }
 
-/** The work a question belongs to. One of another session is of the work that holds its worktree, or else of the work its `Work:` line names. One that this session asked waits on this session, so it is of the work that holds its worktree only when that is this session's own, then of the registered work its line names, then of the newest this session has not merged, which may have been registered after it was asked, and only then of the work that holds its worktree. */
+/** The work a question belongs to. One of another session is of the work that holds its worktree, or else of the work its `Work:` line names. One that this session asked waits on this session, so it is of the work that holds its worktree only when that is this session's own, then of the registered work its line names, then of the newest this session has not merged, which may have been registered after it was asked, and else of none, so that it is never hidden here as another session's. */
 function workOfQuestion(question: Question): WorkRef | null {
   const named = question.work ?? null
   const holder = question.worktree === null ? null : ownerOfCheckout(question.worktree)
@@ -311,7 +311,7 @@ function workOfQuestion(question: Question): WorkRef | null {
 
   if (entryOf(named) !== null) return named
 
-  return newest === null ? holder : refOf(newest)
+  return newest === null ? null : refOf(newest)
 }
 
 /** The open questions, each with the work it belongs to. One that this session asked itself is never held, since its answer goes to the lead here. */

@@ -113,7 +113,7 @@ for (const { what, items, extra, work } of [
   { what: 'its Work line names, also when that is in another repository than its worktree', items: [MINE, OTHER], extra: { worktree: '/w/elsewhere', work: refTo(OTHER) }, work: refTo(OTHER) },
   { what: 'it registered since, for a question without a Work line', items: [THEIRS, MINE], extra: { worktree: '/w/app-theirs' }, work: refTo(MINE) },
   { what: 'it registered last, for a Work line that names work no longer registered', items: [OTHER, MINE], extra: { worktree: '/w/elsewhere', work: GONE }, work: refTo(MINE) },
-  { what: 'that holds its worktree, when it has none of its own', items: [THEIRS], extra: { worktree: '/w/app-theirs' }, work: refTo(THEIRS) },
+  { what: 'of none, when another session holds its worktree and it has none of its own', items: [THEIRS], extra: { worktree: '/w/app-theirs' }, work: null },
   { what: 'of none, when no work holds its worktree and it has none of its own', items: [THEIRS], extra: { worktree: '/w/elsewhere' }, work: null },
 ]) {
   boardTest(`a question this session asked belongs to the work ${what}, and is never held`, async () => {
@@ -126,6 +126,19 @@ for (const { what, items, extra, work } of [
     await askedHere([])
   })
 }
+
+boardTest('a question this session asks about a worktree that another session holds is shown and announced while it has no work of its own', async () => {
+  const { $ } = fakeEngine({ stored: { scope: AUTO } })
+  const open = [questionWith([], { worktree: '/w/app-theirs' })]
+  const book = { next: 2, open }
+
+  setBoard([THEIRS], CHECKOUTS)
+  await askedHere(open)
+
+  expect((await scopedInbox($, book)).map(item => item.key)).toEqual(open.map(questionKey))
+  expect((await noticeableInbox($, book)).noticeable.map(item => item.key)).toEqual(open.map(questionKey))
+  await askedHere([])
+})
 
 boardTest('a question another session asked for work of a repository whose work items were never read is held as unknown', () => {
   setBoard([MINE], [...CHECKOUTS, checkoutAtPath('/w/other', REPO_B)])
