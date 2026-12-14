@@ -55,11 +55,10 @@ async function titleOf($: EngineInterface, e: RenderInput<'Pane'>): Promise<Rend
 
 /** Draws the sidebar's pane: the tab bar with the tab the person is on, or the full view they opened. One that cannot be drawn says why, between the tab bar and the keys, so that the others stay in reach. */
 async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+  noteDrawn(e.props.placement)
+
   const { placement, isFocused: hasKeyboard } = e.props
   const elements = $.ui.resolve(e)
-
-  noteDrawn(placement)
-
   const place = placeAt(placement, await readPlace($))
   const { seat, tab } = place
   const title = await titleOf($, e)

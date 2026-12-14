@@ -1,6 +1,6 @@
 import type { Scope, WorkRef } from '../../../types'
 import { checkoutOfBranch, checkoutPathsOf, newestUnmerged } from '../items/facts'
-import { branchesIn, itemId } from '../items/model'
+import { branchesIn, itemId, planId } from '../items/model'
 import type { BoardItem, Checkout } from '../state'
 import { board } from '../state'
 
@@ -21,7 +21,7 @@ export function isSameWork(a: WorkRef | null, b: WorkRef | null): boolean {
 
 /** The reference to a plan of a repository by its slug. */
 export function planRef(repo: string, slug: string): WorkRef {
-  return { repo, id: `plan:${slug}` }
+  return { repo, id: planId(slug) }
 }
 
 /** The item of the board a reference names; null when it is no longer registered. */
@@ -51,14 +51,19 @@ export function ownerOfBranch(name: string): WorkRef | null {
   return first !== undefined && rest.every(other => isSameWork(first, other)) ? first : null
 }
 
+/** Whether the board holds a checkout of the repository. */
+function isOpen(repo: string): boolean {
+  return board.checkouts.some(checkout => checkout.repo === repo)
+}
+
 /** Whether nobody knows which work of a repository on the board is whose, since its work items were never read. */
 export function isUnread(repo: string): boolean {
-  return !board.itemsRead.has(repo) && board.checkouts.some(checkout => checkout.repo === repo)
+  return !board.itemsRead.has(repo) && isOpen(repo)
 }
 
 /** Whether work is in a repository that has no checkout on the board, so that nothing is known of it here. */
 export function isNotOpen(work: WorkRef | null): boolean {
-  return work !== null && !board.checkouts.some(checkout => checkout.repo === work.repo)
+  return work !== null && !isOpen(work.repo)
 }
 
 /** Whether the work was registered by this session. */

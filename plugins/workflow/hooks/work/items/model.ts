@@ -89,7 +89,12 @@ export function readyTitle(title: string): string {
   return `Approve this plan: ${title}`
 }
 
+/** What names a plan in its repository: its slug, as an id that no act's branch shares. */
+export function planId(slug: string): string {
+  return `plan:${slug}`
+}
+
 /** What names an item in its repository: a plan's slug, which a draft has before it has branches, or an act's branch. */
 export function itemId(item: WorkItem): string {
-  return item.kind === 'plan' ? `plan:${item.slug}` : `act:${item.branch.name}`
+  return item.kind === 'plan' ? planId(item.slug) : `act:${item.branch.name}`
 }
