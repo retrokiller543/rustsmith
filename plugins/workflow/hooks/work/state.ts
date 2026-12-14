@@ -86,7 +86,7 @@ export type ForgeStatus =
   | { kind: 'error'; forge: ForgeKind; message: string }
   | { kind: 'ok'; forge: ForgeKind; readAt: number }
 
-/** Everything the pane and the band draw; rebuilt from its sources after a reload. */
+/** Everything the pane and the band draw; rebuilt from its sources after a reload. `gone` holds the sessions that hold work and are gone, as the last refresh found them; a session that still runs, or that could not be told about, is not in it. */
 export type Board = {
   checkouts: Checkout[]
   /** The folders searched for repositories; shown when none was found. */
@@ -105,6 +105,7 @@ export type Board = {
   items: BoardItem[]
   /** The repositories found whose work items were read at least once, by their `repo` path. Of any other nobody knows which session holds what. */
   itemsRead: Set<string>
+  gone: Set<string>
 }
 
 export const board: Board = {
@@ -118,6 +119,7 @@ export const board: Board = {
   consents: new Map(),
   items: [],
   itemsRead: new Set(),
+  gone: new Set(),
 }
 
 export function repaint($: EngineInterface) {
@@ -132,6 +134,11 @@ export function checkoutAt(path: string): Checkout | null {
   const matches = board.checkouts.filter(checkout => isInside(path, checkout.path))
 
   return matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null
+}
+
+/** The repository the session is in, the one the `work` tool acts on; null when the session is in none. */
+export function currentRepo(): string | null {
+  return board.checkouts.find(checkout => checkout.isCurrent)?.repo ?? null
 }
 
 /** The checkouts grouped by repository, in the order the repositories were found. */

@@ -8,8 +8,8 @@ import { excludeRecords } from '../record-files'
 import { attached, refOf } from '../scope/model'
 import { readScopeOrTell } from '../scope/state'
 import type { Checkout } from '../state'
-import { board, checkoutAt } from '../state'
-import { followAsked, readAsked, rememberAsked } from './asked'
+import { board, checkoutAt, currentRepo } from '../state'
+import { followAsked, questionIdentity, readAsked, rememberAsked } from './asked'
 import type { Settling } from './store'
 import { ANSWER_KINDS, readChoices, text } from './options'
 import { appendQuestion, fileFor, loadQuestions, serially, settleInFile } from './store'
@@ -69,7 +69,7 @@ export async function readQuestions($: EngineInterface): Promise<QuestionBook> {
 
 /** The base checkout of the repository the session is in, where a question without a worktree is kept; null when the session is in none. */
 function baseCheckout(): string | null {
-  const repo = board.checkouts.find(checkout => checkout.isCurrent)?.repo
+  const repo = currentRepo()
 
   return board.checkouts.find(checkout => checkout.path === repo)?.path ?? null
 }
@@ -138,10 +138,6 @@ function numberOf(question: Question): number {
   return Number(question.id.slice(1))
 }
 
-function identity(question: Question): string {
-  return `${question.worktree ?? ''}\n${question.id}`
-}
-
 function renumberNotice({ worktree, from, to }: Renumbered): string {
   return `${from} in ${worktree ?? 'no worktree'} is now ${to}`
 }
@@ -180,7 +176,7 @@ export async function closeQuestion($: EngineInterface, id: string, settling: Se
     await update($, questions, current => {
       const renamed = (current.renamed ?? []).filter(entry => !(entry.to === found.id && entry.worktree === found.worktree))
 
-      return { ...current, open: current.open.filter(question => identity(question) !== identity(found)), renamed: renamed.length > 0 ? renamed : undefined }
+      return { ...current, open: current.open.filter(question => questionIdentity(question) !== questionIdentity(found)), renamed: renamed.length > 0 ? renamed : undefined }
     })
 
     return true
@@ -217,8 +213,8 @@ export async function syncQuestions($: EngineInterface, checkouts: readonly Chec
     const before = await readQuestions($)
     const { held, renamed } = await writeHeld($, before.open)
     const { open, top, read: filesRead, failures } = await loadQuestions($, checkouts)
-    const known = new Set(open.map(identity))
-    const kept = held.filter(question => !known.has(identity(question)) && (question.file === undefined || !filesRead.has(question.file)))
+    const known = new Set(open.map(questionIdentity))
+    const kept = held.filter(question => !known.has(questionIdentity(question)) && (question.file === undefined || !filesRead.has(question.file)))
     const merged = [...kept, ...open].sort((a, b) => numberOf(a) - numberOf(b))
     const told = [...(before.notices ?? []), ...renamed.map(renumberNotice)]
     const knownOld = [...(before.renamed ?? []), ...renamed].filter(entry => merged.some(question => question.id === entry.to && question.worktree === entry.worktree))

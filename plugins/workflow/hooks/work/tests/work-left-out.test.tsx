@@ -7,9 +7,10 @@ import type { TestEngine, TestOn } from './fixtures'
 import { texts } from './session-kit'
 
 const EMPTY: WorkPlan = {
-  own: [],
-  others: [],
-  itemsLeftOut: 0,
+  attached: null,
+  other: { total: 0, items: [], itemsLeftOut: 0, needYou: 0, unowned: 0 },
+  pullsElsewhere: [],
+  pullsElsewhereLeftOut: 0,
   checkouts: [],
   checkoutsLeftOut: 0,
   searched: null,

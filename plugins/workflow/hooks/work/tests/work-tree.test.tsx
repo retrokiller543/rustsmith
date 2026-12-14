@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { withBranch } from '../items/model'
-import { bareBranch, BOTTOM, FOLDER, MERGED, planOf, SLUG, UPPER } from './items-kit'
-import { NO_FORGE, ROOT } from './fixtures'
+import { BOTTOM, FOLDER, MERGED, SLUG, UPPER } from './items-kit'
+import { NO_FORGE } from './fixtures'
 import { DOCS, REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
-import { keysOf, openTab, texts } from './session-kit'
-import { BUILT_ACT, drawnAt, mergedPlan, pull, startWatched, startWork, UNREADABLE } from './work-tab-kit'
+import { openTab, texts } from './session-kit'
+import { attachedTo, BUILT_ACT, drawnAt, mergedPlan, pull, startWatched, startWork, UNREADABLE } from './work-tab-kit'
 
 test('a forge that was not read leaves the pull request of a branch unknown, and a branch with no worktree says so', async ($, on) => {
   await startWork($, on, [BUILT_ACT, registeredPlan(UPPER_FOLDER)], [], { commands: UNREADABLE })
@@ -26,11 +26,11 @@ test('a repository without an origin has no pull requests, which the tab says an
 })
 
 test('merged neighbours fold to one line that unfolds, and a branch of another stack stands alone', async ($, on) => {
+  attachedTo(on, `plan:${SLUG}`)
   await startWork($, on, [mergedPlan({ bottom: FOLDER, upper: UPPER_FOLDER })])
 
   const ui = await openTab($, 'work', 60)
 
-  await ui.press({ key: `toggle-item-plan:${SLUG}` })
   expect(await texts(ui)).toEqual(expect.arrayContaining(['└─ ▸ 2 branches', 'merged', `└─ ${DOCS}`]))
   expect(await texts(ui)).not.toContain(`├─ ${BOTTOM}`)
   await ui.press({ key: `fold-item-plan:${SLUG}-stack-Stack 1-run-item-plan:${SLUG}:${BOTTOM}` })
@@ -97,22 +97,6 @@ test('a run of green neighbours says CI passed only when it did on every one of 
 
   expect(some).toEqual(expect.arrayContaining(['└─ ▸ #12–#13 · 2 PRs', 'green']))
   expect(some).not.toContain('CI ✓')
-})
-
-test('two plans whose slug and branch names join the same way get keys of their own', async ($, on) => {
-  const named = (slug: string, branch: string) => ({ ...planOf(slug, [bareBranch(branch)]), draft: `${ROOT}/.tasks/drafts/${slug}/plan.md` })
-
-  await startWork($, on, [named('export', 'v2-core'), named('export-v2', 'core')])
-
-  const ui = await openTab($, 'work', 60)
-
-  await ui.press({ key: 'toggle-item-plan:export' })
-
-  const keys = await keysOf(ui)
-
-  expect(await texts(ui)).toEqual(expect.arrayContaining(['└─ v2-core', '└─ core']))
-  expect(new Set(keys).size).toBe(keys.length)
-  await ui.unmount()
 })
 
 test('the stacks of a plan are headed in order, each before its own branches', async ($, on) => {

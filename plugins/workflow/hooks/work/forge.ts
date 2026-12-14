@@ -5,6 +5,7 @@ import { CliError, readText } from './cli'
 import type { ForgejoLogin } from './forgejo'
 import { findForgejoLogin, readForgejo } from './forgejo'
 import { isGitHub, readGitHub } from './github'
+import { syncCounts } from './pane-titles'
 import type { Origin } from './origin'
 import { parseOrigin } from './origin'
 import type { BranchTip, Checkout, ForgeStatus, PullRequest, ReviewState } from './state'
@@ -126,6 +127,7 @@ async function poll($: EngineInterface) {
 
   board.forge = new Map(reads.map(({ repo, read }) => [repo, read.status]))
   board.pullRequests = pullRequests
+  await syncCounts($)
   repaint($)
 }
 

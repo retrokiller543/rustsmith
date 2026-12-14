@@ -1,6 +1,6 @@
 import { sectionRule } from './card'
 import { cellsOf, fit, LONG_CELLS } from './cells'
-import { type Elements, OTHER_SESSIONS, plural } from './shared'
+import { type Elements, plural } from './shared'
 import { LOOK, countBar, drawLegend, drawRow } from './task-row'
 import { type BranchBlock, type PlanBlock, type ReviewLine, type TasksPlan, type WaveLine, LIMITS, foldKey, isBranchOpen } from './tasks-plan'
 
@@ -10,7 +10,8 @@ export type TasksView = { plan: TasksPlan; unfolded: ReadonlySet<string>; column
 /** What the tab's controls do: fold a finished branch, or unfold it. */
 export type TasksActions = { toggle: (key: string) => void }
 
-const EMPTY = 'No worktree has a plan. Write one with workflow:plan-first.'
+const EMPTY = 'No plan to show. Write one with workflow:plan-first.'
+const ACT_FIRST = 'This work is an act-first change, so it has no plan.'
 const NO_TASKS = 'This plan has no tasks.'
 const FOOTER = 'Status is read from ticks, agents and the gate.'
 const NO_BRANCHES = 'no branches yet'
@@ -150,21 +151,21 @@ function planBlock(elements: Elements, block: PlanBlock, view: TasksView, action
   )
 }
 
-/** The Tasks tab: the six marks, then the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions, each with its branches, its waves and its Review line. A branch whose tasks are all complete is one line until it is unfolded. Drawn from `view` alone, at the width it gives. */
+/** The Tasks tab: the six marks, then the plan of the attached work, or a line saying that act-first work has none, and without attached work the plans of the worktrees no work holds, each with its branches, its waves and its Review line. A branch whose tasks are all complete is one line until it is unfolded. Drawn from `view` alone, at the width it gives. */
 export function drawTasks(elements: Elements, view: TasksView, actions: TasksActions) {
   const { Box, Text } = elements
-  const { own, loose, others, leftOut } = view.plan
 
-  if (own.length + loose.length + others.length === 0) return <Text dimColor>{EMPTY}</Text>
+  if (view.plan.kind === 'act') return <Text dimColor>{fit(ACT_FIRST, view.columns)}</Text>
+
+  const { blocks, leftOut } = view.plan
+
+  if (blocks.length === 0) return <Text dimColor>{EMPTY}</Text>
 
   return (
     <Box flexDirection="column">
       {drawLegend(elements)}
       <Text> </Text>
-      {own.map(block => planBlock(elements, block, view, actions))}
-      {loose.map(block => planBlock(elements, block, view, actions))}
-      {others.length > 0 && <Text bold dimColor>{OTHER_SESSIONS}</Text>}
-      {others.map(block => planBlock(elements, block, view, actions))}
+      {blocks.map(block => planBlock(elements, block, view, actions))}
       {leftOut > 0 && <Text dimColor>{`${leftOut} more ${leftOut === 1 ? 'plan' : 'plans'} not shown`}</Text>}
       <Text dimColor>{fit(FOOTER, view.columns)}</Text>
     </Box>

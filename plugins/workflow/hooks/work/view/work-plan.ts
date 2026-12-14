@@ -1,14 +1,18 @@
+import { baseName } from '../base-name'
 import { waitingInReview } from '../inbox/collect'
-import { checkoutPathsOf, isStageRead, isUnmerged, itemStage, newestUnmerged, openFirst } from '../items/facts'
+import { checkoutPathsOf, isStageRead, isUnmerged, itemStage } from '../items/facts'
 import type { WorkItem } from '../items/model'
-import { branchesIn, itemId, itemName } from '../items/model'
-import type { Stage } from '../items/stages'
+import { branchesIn, itemId, itemName, workName } from '../items/model'
+import { type Stage, stageName } from '../items/stages'
+import { attached, isSameWork, ownerOfBranch, refOf, type Scope, unheldCheckouts, type WorkRef } from '../scope/model'
+import type { Outside } from '../scope/inbox'
 import type { BoardItem, Checkout, ForgeStatus, ReviewState, Run } from '../state'
-import { board, checkoutsByRepo } from '../state'
+import { board, checkoutsByRepo, currentRepo } from '../state'
+import type { PullView, WatchView } from '../watch/model'
 import { shownLine } from './plan-text'
-import { type Tone, baseName, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
+import { type Tone, forgeLine, keepFirst, plural, pullParts, pullRank, pullTone, reviewSummary, runsIn, uniqueKeys, unplacedRuns } from './shared'
 import { NO_COPY, taskCount } from './tasks-plan'
-import { type BranchLine, type Part, type TreeSection, FOLD_PREFIX, ciPart, isForgeRead, treeOf, workParts } from './work-branches'
+import { type BranchLine, type Part, type TreeSection, ciPart, isForgeRead, treeOf, workParts } from './work-branches'
 
 /** How many items, branches in all, agents of one item or checkout, other checkouts, watched pull requests, problems of the watch, notes of one item and repositories the tab draws; the rest is counted. The engine refuses a drawing of more than 100,000 characters. */
 export const LIMITS = { items: 12, branches: 60, runs: 6, checkouts: 12, pulls: 8, problems: 6, notes: 6, repos: 8 }
@@ -18,16 +22,14 @@ const STATE_TONE: Record<ReviewState, Tone | null> = { open: null, draft: 'warni
 /** What an item can be cleaned up with: the name the work tool knows it by, and how many worktrees remain. */
 export type CleanUp = { name: string; worktrees: number }
 
-/** One work item as the tab draws it. `isDefault` marks the one card that is open without being asked, and `isSure` says that every fact its stage rests on was read. */
+/** The attached work item as the tab draws it. `isSure` says that every fact its stage rests on was read, `takeOver` names the item for the work tool when its session is gone, and `isInThisRepo` that the item is in the repository the work tool acts on, so that Clean up and Take over can be offered. */
 export type ItemCard = {
   key: string
-  fold: string
   issue: string | null
   name: string
   stage: Stage
   isSure: boolean
   isMine: boolean
-  isDefault: boolean
   status: string
   progress: { done: number; total: number } | null
   sections: TreeSection[]
@@ -37,7 +39,15 @@ export type ItemCard = {
   notes: string[]
   notesLeftOut: number
   cleanUp: CleanUp | null
+  takeOver: string | null
+  isInThisRepo: boolean
 }
+
+/** A piece of work the session is not attached to: what it is called by `/work attach`, its stage, the repository when there are several, and whether this session registered it. */
+export type OtherItem = { key: string; ref: WorkRef; name: string; stage: string; repo: string | null; isMine: boolean }
+
+/** The work the session is not attached to: how many items there are, the first of them, and what waits in Needs you outside the shown work, null when that could not be read. `unowned` counts the items that belong to no work. */
+export type OtherWork = { total: number; items: OtherItem[]; itemsLeftOut: number; needYou: number | null; unowned: number }
 
 /** A checkout no item holds: its branch, the repository when there are several, what is known of it and its agents. */
 export type CheckoutLine = { key: string; name: string; repo: string | null; isHere: boolean; parts: Part[]; runs: Run[]; runsLeftOut: number }
@@ -51,11 +61,12 @@ export type WatchLines = { pulls: PullLine[]; pullsLeftOut: number; problems: st
 /** The last read of one repository's forge, as a line. */
 export type ForgeLine = { key: string; text: string; tone: Tone | null }
 
-/** Everything the Work tab draws, read from the board. `searched` is set when no repository was found. */
+/** Everything the Work tab draws, read from the board: the attached item as a card, the other work, the checkouts no work holds, and the pull requests of the watch that are not the attached work's, which stand under `Other work` when work is attached. `searched` is set when no repository was found. */
 export type WorkPlan = {
-  own: ItemCard[]
-  others: ItemCard[]
-  itemsLeftOut: number
+  attached: ItemCard | null
+  other: OtherWork
+  pullsElsewhere: PullLine[]
+  pullsElsewhereLeftOut: number
   checkouts: CheckoutLine[]
   checkoutsLeftOut: number
   searched: string | null
@@ -64,11 +75,6 @@ export type WorkPlan = {
   watch: WatchLines | null
   forge: ForgeLine[]
   forgeLeftOut: number
-}
-
-/** Whether a card is drawn open: the one that is open by itself, or one that was unfolded. A card drawn closed draws no branches. */
-export function isCardOpen(card: Pick<ItemCard, 'isDefault' | 'fold'>, unfolded: ReadonlySet<string>): boolean {
-  return card.isDefault || unfolded.has(card.fold)
 }
 
 /** The runs of a list that are drawn: the agents at work first, then the finished ones, the newest first, and the first few of these; how many are left out is counted. */
@@ -117,17 +123,11 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
   }
 }
 
-/** The name the work tool knows an item by: a plan's slug, an act's branch. */
-function workName(item: WorkItem): string {
-  return item.kind === 'plan' ? item.slug : item.branch.name
-}
-
 /** One item of the tab. */
-function cardOf(entry: BoardItem, key: string, isDefault: boolean, unfolded: ReadonlySet<string>, budget: { branches: number }): ItemCard {
+function cardOf(entry: BoardItem, key: string, budget: { branches: number }): ItemCard {
   const { item, isMine, progress } = entry
-  const fold = `${FOLD_PREFIX}item:${itemId(item)}`
   const stage = itemStage(entry)
-  const { sections, leftOut, lines } = treeOf(entry, key, budget, isCardOpen({ isDefault, fold }, unfolded))
+  const { sections, leftOut, lines } = treeOf(entry, key, budget)
   const atStage = lines.filter(branch => branch.stage === stage)
   const isSure = isStageRead(entry, stage)
   const worktrees = worktreesOf(item).length
@@ -137,13 +137,11 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, unfolded: Rea
 
   return {
     key,
-    fold,
     issue: item.issues[0] ?? null,
     name: shownLine(itemName(item)),
     stage,
     isSure,
     isMine,
-    isDefault,
     status: statusOf(entry, stage, atStage, isSure, cleanUp),
     progress: taskCount(progress),
     sections,
@@ -153,12 +151,9 @@ function cardOf(entry: BoardItem, key: string, isDefault: boolean, unfolded: Rea
     notes: notes.slice(0, LIMITS.notes),
     notesLeftOut: Math.max(0, notes.length - LIMITS.notes),
     cleanUp,
+    takeOver: !isMine && stage !== 'merged' && board.gone.has(item.session) ? workName(item) : null,
+    isInThisRepo: entry.repo === currentRepo(),
   }
-}
-
-/** The paths of the checkouts that belong to a branch of an item, which the Work tab shows under their item and not again among the others. */
-function claimedPaths(): Set<string> {
-  return new Set(board.items.flatMap(({ item }) => [...checkoutPathsOf(item)]))
 }
 
 /** What a checkout's pull request and review say, in parts; a pull request nobody read is unknown, not absent. */
@@ -189,8 +184,7 @@ function checkoutRank(checkout: Checkout): number {
 
 /** The checkouts no item holds, in the order the board lists them; when there are more than `LIMITS.checkouts`, the ones that matter least are left out. */
 function checkoutLines(): { lines: CheckoutLine[]; leftOut: number } {
-  const claimed = claimedPaths()
-  const free = board.checkouts.filter(checkout => !claimed.has(checkout.path))
+  const free = unheldCheckouts()
   const isMany = checkoutsByRepo().size > 1
 
   const lines = keepFirst(free, LIMITS.checkouts, checkoutRank).map((checkout): CheckoutLine => {
@@ -202,21 +196,40 @@ function checkoutLines(): { lines: CheckoutLine[]; leftOut: number } {
   return { lines, leftOut: Math.max(0, free.length - lines.length) }
 }
 
-/** The pull requests the watch follows, with what keeps it from going on. */
-function watchLines(): WatchLines | null {
+/** The watched pull requests as lines, the first `LIMITS.pulls` of them, and how many are left out. */
+function pullLines(pulls: readonly PullView[]): { lines: PullLine[]; leftOut: number } {
+  const kept = keepFirst(pulls, LIMITS.pulls, pullRank)
+  const keys = uniqueKeys(kept.map(pull => `pull-${pull.number}`))
+  const lines = kept.map((pull, at) => ({ key: keys[at] ?? `pull-${at}`, number: pull.number, branch: shownLine(pull.branch), parts: pullParts(pull), tone: pullTone(pull), problem: pull.problem === null ? null : shownLine(pull.problem) }))
+
+  return { lines, leftOut: Math.max(0, pulls.length - lines.length) }
+}
+
+/** How many fixes and replies wait for the person in the shown work: the entries of the watch for a shown pull request; with nothing attached also those for a pull request the watch does not follow, and those that name none. */
+function pendingIn(watch: WatchView, shown: readonly PullView[], ref: WorkRef | null): number {
+  const isShownNumber = (number: number) => shown.some(pull => pull.number === number)
+  const isFollowed = (number: number) => watch.pulls.some(pull => pull.number === number)
+  const unnamed = watch.pending - watch.items.length
+  const own = watch.items.filter(item => (isShownNumber(item.number) || (ref === null && !isFollowed(item.number)))).length
+
+  return own + (ref === null ? unnamed : 0)
+}
+
+/** The watch: the pull requests of the shown work with what keeps it from going on, which is always drawn, and the other pull requests of the watch, which stand with the other work. Without attached work the shown ones are those whose branch no work holds. */
+function watchLines(ref: WorkRef | null): { watch: WatchLines | null; elsewhere: ReturnType<typeof pullLines> } {
   const { watch } = board
 
-  if (watch === null || (watch.pulls.length === 0 && watch.problems.length === 0 && watch.pending === 0)) return null
+  if (watch === null) return { watch: null, elsewhere: { lines: [], leftOut: 0 } }
 
-  const pulls = keepFirst(watch.pulls, LIMITS.pulls, pullRank)
-  const keys = uniqueKeys(pulls.map(pull => `pull-${pull.number}`))
+  const isShown = (pull: PullView) => (ref === null ? ownerOfBranch(pull.branch) === null : isSameWork(ownerOfBranch(pull.branch), ref))
+  const shown = pullLines(watch.pulls.filter(isShown))
+  const elsewhere = pullLines(watch.pulls.filter(pull => !isShown(pull)))
+  const pending = pendingIn(watch, watch.pulls.filter(isShown), ref)
+  const isEmpty = shown.lines.length === 0 && watch.problems.length === 0 && pending === 0
 
   return {
-    pulls: pulls.map((pull, at) => ({ key: keys[at] ?? `pull-${at}`, number: pull.number, branch: shownLine(pull.branch), parts: pullParts(pull), tone: pullTone(pull), problem: pull.problem === null ? null : shownLine(pull.problem) })),
-    pullsLeftOut: Math.max(0, watch.pulls.length - LIMITS.pulls),
-    problems: watch.problems.slice(0, LIMITS.problems).map(shownLine),
-    problemsLeftOut: Math.max(0, watch.problems.length - LIMITS.problems),
-    pending: watch.pending,
+    watch: isEmpty ? null : { pulls: shown.lines, pullsLeftOut: shown.leftOut, problems: watch.problems.slice(0, LIMITS.problems).map(shownLine), problemsLeftOut: Math.max(0, watch.problems.length - LIMITS.problems), pending },
+    elsewhere,
   }
 }
 
@@ -239,29 +252,40 @@ function forgeLines(): { lines: ForgeLine[]; leftOut: number } {
   return { lines: shown, leftOut: Math.max(0, repos.length - shown.length) }
 }
 
-/** What the Work tab draws, read from the board: this session's items, the newest with work not merged first and open, then the others, then what other sessions hold, the checkouts no item holds, the agents no worktree was found for, the watch and the forge. At most `LIMITS.items` items are kept, and `LIMITS.branches` branches of the items drawn open; the rest is counted. */
-export function planWork(unfolded: ReadonlySet<string>): WorkPlan {
-  const entries = board.items
-  const keys = uniqueKeys(entries.map(({ item }) => `item-${itemId(item)}`))
-  const mine = entries.flatMap((entry, at) => (entry.isMine ? [{ entry, at }] : []))
-  const open = newestUnmerged()
-  const ordered = [...openFirst(mine, ({ entry }) => isUnmerged(entry)), ...entries.flatMap((entry, at) => (entry.isMine ? [] : [{ entry, at }]))]
-  const budget = { branches: LIMITS.branches }
-  const kept = keepFirst(ordered, LIMITS.items, ({ entry }) => (isUnmerged(entry) ? 0 : 1)).map(({ entry, at }) => cardOf(entry, keys[at] ?? `item-${at}`, entry === open, unfolded, budget))
+/** The registered work that is not attached, this session's before that of others, each as a line to attach to; the first `LIMITS.items`, those not merged before those that are, and the rest counted. `outside` is what waits in Needs you beyond the shown work, null when that could not be read. */
+function otherWork(shown: BoardItem | null, outside: Outside | null): OtherWork {
+  const entries = board.items.filter(entry => entry !== shown)
+  const ordered = [...entries.filter(entry => entry.isMine), ...entries.filter(entry => !entry.isMine)]
+  const keys = uniqueKeys(ordered.map(({ item }) => `other-${itemId(item)}`))
+  const isMany = checkoutsByRepo().size > 1
+  const lines = ordered.map((entry, at): OtherItem => ({ key: keys[at] ?? `other-${at}`, ref: refOf(entry), name: shownLine(workName(entry.item)), stage: stageName(itemStage(entry)), repo: isMany ? shownLine(baseName(entry.repo)) : null, isMine: entry.isMine }))
+  const kept = keepFirst(lines.map((line, at) => ({ line, entry: ordered[at] })), LIMITS.items, ({ entry }) => (entry !== undefined && isUnmerged(entry) ? 0 : 1)).map(({ line }) => line)
+
+  return { total: ordered.length, items: kept, itemsLeftOut: ordered.length - kept.length, needYou: outside?.count ?? null, unowned: shown === null ? 0 : (outside?.unowned ?? 0) }
+}
+
+/** What the Work tab draws, read from the board and the scope: the attached item as a card, the other registered work, the checkouts no work holds, the agents no worktree was found for, the watch and the forge. At most `LIMITS.branches` branches of the card are kept, and `LIMITS.items` other items; the rest is counted. */
+export function planWork(scope: Scope, outside: Outside | null): WorkPlan {
+  const work = attached(scope)
+  const keys = uniqueKeys(board.items.map(({ item }) => `item-${itemId(item)}`))
+  const at = board.items.findIndex(entry => entry === work)
+  const card = work === null ? null : cardOf(work, keys[at] ?? `item-${at}`, { branches: LIMITS.branches })
   const { lines: checkouts, leftOut: checkoutsLeftOut } = checkoutLines()
   const { runs, leftOut: runsLeftOut } = someRuns(unplacedRuns())
   const { lines: forge, leftOut: forgeLeftOut } = forgeLines()
+  const { watch, elsewhere } = watchLines(work === null ? null : refOf(work))
 
   return {
-    own: kept.filter(card => card.isMine),
-    others: kept.filter(card => !card.isMine),
-    itemsLeftOut: Math.max(0, ordered.length - kept.length),
+    attached: card,
+    other: otherWork(work, outside),
+    pullsElsewhere: elsewhere.lines,
+    pullsElsewhereLeftOut: elsewhere.leftOut,
     checkouts,
     checkoutsLeftOut,
     searched: board.checkouts.length === 0 ? (board.searched.length === 0 ? 'the session directory' : board.searched.map(shownLine).join(' or ')) : null,
     runs,
     runsLeftOut,
-    watch: watchLines(),
+    watch,
     forge,
     forgeLeftOut,
   }

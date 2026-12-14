@@ -3,7 +3,6 @@ import type { EngineInterface } from 'claude-code'
 
 import { fieldsOf } from '../decisions'
 import { messageOf } from '../errors'
-import { repaint } from '../state'
 import { AUTO, type Scope } from './model'
 
 const scope = atom({ plugin: 'workflow', key: 'scope' } as const, AUTO)
@@ -52,14 +51,8 @@ export function lastScope(): Scope {
   return latest
 }
 
-/** Keeps the scope of the session and has the views drawn again. Rejects when it cannot be kept, and then the scope stays as it was. */
-export async function attach($: EngineInterface, next: Scope) {
+/** Keeps the scope of the session, without drawing anything; `attach` of `./attach` is what the callers use. Rejects when it cannot be kept, and then the scope stays as it was. */
+export async function keepScope($: EngineInterface, next: Scope) {
   await update($, scope, () => next)
   latest = next
-  repaint($)
-}
-
-/** Sets the scope back to `auto`, which shows the work of this session, and has the views drawn again only when it was something else. Rejects when the scope cannot be read or kept. */
-export async function showOwnWork($: EngineInterface) {
-  if ((await readScope($)).kind !== 'auto') await attach($, AUTO)
 }

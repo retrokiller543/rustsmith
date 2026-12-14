@@ -6,10 +6,13 @@ import { settled } from './focus-kit'
 import { ask, openCard } from './inbox-kit'
 import { SLUG } from './items-kit'
 import { registeredPlan, UPPER_FOLDER } from './registered-kit'
+import { unreadableQuestions } from './scope-kit'
 import { labels, openTab, texts } from './session-kit'
-import { ACT, BUILT_ACT, drawnAt, mergedPlan, startWork } from './work-tab-kit'
+import { ACT, attachedTo, BUILT_ACT, drawnAt, mergedPlan, startWork } from './work-tab-kit'
 
-test('a merged item whose worktree remains has Clean up, which only asks the lead, and an item of another session or one not merged has none', async ($, on) => {
+test('the attached item that is merged and whose worktree remains has Clean up, which only asks the lead', async ($, on) => {
+  attachedTo(on, `plan:${SLUG}`)
+
   const trace = await startWork($, on, [mergedPlan(), { ...mergedPlan(), session: 's2', slug: 'theirs' }, { ...ACT, goal: 'open work' }])
   const ui = await openTab($, 'work', 60)
 
@@ -20,7 +23,21 @@ test('a merged item whose worktree remains has Clean up, which only asks the lea
   await ui.unmount()
 })
 
+for (const [work, id] of [['of another session', 'plan:theirs'], ['not merged', 'act:fix/typo']] as const) {
+  test(`attached work ${work} has no Clean up`, async ($, on) => {
+    attachedTo(on, id)
+    await startWork($, on, [mergedPlan(), { ...mergedPlan(), session: 's2', slug: 'theirs' }, { ...ACT, goal: 'open work' }])
+
+    const ui = await openTab($, 'work', 60)
+
+    expect(await labels(ui)).not.toContain('Clean up')
+    await ui.unmount()
+  })
+}
+
 test('Clean up that the lead cannot be sent is told to the person', async ($, on) => {
+  attachedTo(on, `plan:${SLUG}`)
+
   const trace = await startWork($, on, [mergedPlan()], [], { isPromptRefused: true })
   const ui = await openTab($, 'work', 60)
 
@@ -49,7 +66,7 @@ test('what waits in Needs you is one line that opens it, whatever the number of 
 })
 
 test('a count of what waits that cannot be read is drawn as unknown', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+  unreadableQuestions(on, 'no state here')
   await startWork($, on, [ACT])
 
   expect(await drawnAt($, 60)).toEqual(expect.arrayContaining(['◆ ? ']))

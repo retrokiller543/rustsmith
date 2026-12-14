@@ -14,6 +14,7 @@ import { refreshLocal, rememberStart } from './local'
 import { registerPane } from './pane'
 import { syncCounts } from './pane-titles'
 import { takeOverOldPlace, TABS } from './panes'
+import { ATTACH, ATTACH_USAGE, attachCommand, DETACH } from './scope/command'
 import { closeOldPanes, COMMAND, registerSeatHooks, SEAT_ARGUMENTS, showSeat, wanted } from './seats'
 import { safeLine } from './ship/model'
 import { registerShipHooks, registerShipTool } from './ship/register'
@@ -27,7 +28,7 @@ import { drawBand, isBandWanted } from './view/band'
 import { forceWatchPoll, syncWatch } from './watch/watcher'
 
 const SETUP_ARG = 'setup'
-const ARGUMENTS = `[${[...TABS, ...SEAT_ARGUMENTS, SETUP_ARG].join(' | ')}]`
+const ARGUMENTS = `[${[...TABS, ...SEAT_ARGUMENTS, ATTACH_USAGE, SETUP_ARG].join(' | ')}]`
 const LOCAL_EVERY_MS = 15_000
 const FORGE_EVERY_MS = 120_000
 const PUSH = /\bgit\b[^|;&]*\bpush\b/
@@ -55,6 +56,17 @@ async function refreshLocalState($: EngineInterface) {
 async function refreshEverything($: EngineInterface) {
   await refreshLocalState($)
   await refreshForge($)
+}
+
+/** What `/work attach <name>` answers: it reads the board anew, attaches the work the name picks and opens the Work tab on it; any other name, and `none`, says what happened and opens nothing. */
+async function attachNamed($: EngineInterface, name: string) {
+  const failure = await refreshEverything($).then(() => '', (error: unknown) => ` The board could not be read anew: ${messageOf(error)}.`)
+
+  await syncCounts($)
+
+  const { scope, text } = await attachCommand($, name)
+
+  return { text: `${scope === null || name === DETACH ? text : `${text} ${await showSeat($, { seat: 'dock', tab: 'work' })}`}${failure}` }
 }
 
 function startTimers($: EngineInterface) {
@@ -93,6 +105,10 @@ export const register: Register = on => {
 
   on('command.run', { command: COMMAND }, async ($, e) => {
     if (e.args.trim() === SETUP_ARG) return startSetup($)
+
+    const [word, ...named] = e.args.trim().split(/\s+/)
+
+    if (word === ATTACH) return attachNamed($, named.join(' '))
 
     const asked = await wanted($, e.args)
 

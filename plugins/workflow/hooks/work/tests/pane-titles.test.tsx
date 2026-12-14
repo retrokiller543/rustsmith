@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { fakeHost, NO_FORGE, ROOT, type TestEngine, type TestOn, type Trace } from './fixtures'
 import { FAILING, REVIEW, review } from './gate-flow-kit'
 import { ask, close, mountInbox, openInbox, pick } from './inbox-kit'
+import { unreadableQuestions } from './scope-kit'
 import { openSidebar, sha256, startSession, tabLabels } from './session-kit'
 
 /** A session with the sidebar open, whose worktree has a review with one failed finding; the pane and what the host kept. */
@@ -26,7 +27,7 @@ test('the tab bar carries how many things wait in each tab, and a tab where noth
 })
 
 test('what waits that cannot be counted is a question mark', async ($, on) => {
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: 'no state here' }))
+  unreadableQuestions(on, 'no state here')
 
   const { ui } = await opened($, on)
 

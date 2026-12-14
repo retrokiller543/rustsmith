@@ -5,7 +5,7 @@ import { questionKey } from '../inbox/collect'
 import { slug } from '../view/inbox'
 import { FEWEST_ROWS } from '../view/field-rows'
 import { fakeHost, ROOT, TREE } from './fixtures'
-import { asked, askedTab, FULL, type InboxSize, type InboxUi, mountInbox, openInbox, openItem, shownText, titles, write } from './inbox-kit'
+import { asked, askedTab, fields, FULL, type InboxSize, type InboxUi, mountInbox, openInbox, openItem, shownText, titles, write } from './inbox-kit'
 import { FILE, HOST, QUESTIONS } from './questions-kit'
 import { runWork, startSession } from './session-kit'
 import { openWorkbench, workbenchSession } from './workbench-kit'
@@ -22,7 +22,7 @@ async function fieldRows(ui: InboxUi): Promise<unknown> {
 
 /** Types a text in the answer field of the open item, without Enter. */
 async function type(ui: InboxUi, text: string) {
-  const { key = '' } = (await ui.find({ type: 'Input' })) ?? {}
+  const [key = ''] = await fields(ui)
 
   await ui.input({ key, text, kind: 'change' })
 }
@@ -51,12 +51,12 @@ for (const [where, size] of [['docked', { columns: 60 }], ['in the Reader', { ..
     const { trace, ui } = await askedTab($, on, [['Which port?']], { ...size, scroll: { offset: 0, bodyRows: 15 } })
 
     await type(ui, LONG)
-    expect(await fieldRows(ui)).toBe(5)
+    expect(await fieldRows(ui)).toBe(4)
 
     const before = trace.repaints
 
     await type(ui, `${LONG} ${LONG}`)
-    expect(await fieldRows(ui)).toBe(5)
+    expect(await fieldRows(ui)).toBe(4)
     expect(trace.repaints).toBe(before)
     await ui.unmount()
   })
@@ -69,7 +69,7 @@ test('the answer field of the Workbench is never taller than a low window shows'
   const ui = await mountInbox($, { ...FULL, scroll: { offset: 0, bodyRows: 15 } })
 
   await type(ui, LONG)
-  expect(await fieldRows(ui)).toBe(5)
+  expect(await fieldRows(ui)).toBe(4)
   await ui.unmount()
 })
 
@@ -79,7 +79,7 @@ test('the answer field of the Workbench grows with a long text', async ($, on) =
   const ui = await openWorkbench($, { columns: 130 })
 
   await type(ui, LONG)
-  expect(await fieldRows(ui)).toBe(20)
+  expect(await fieldRows(ui)).toBe(19)
   await ui.unmount()
 })
 

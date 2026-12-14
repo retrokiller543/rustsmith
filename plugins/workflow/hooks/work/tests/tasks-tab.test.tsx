@@ -7,9 +7,11 @@ import { recordsDir } from '../record-files'
 import type { GateState } from '../records'
 import { COPY, DRAFT, FOLDER, BOTTOM, SLUG, UPPER, keptItems } from './items-kit'
 import { DOCS, gate as seed, withBottomWorktree, REGISTERED, registeredPlan, start, tick, UPPER_COPY, UPPER_FOLDER } from './registered-kit'
-import { ROOT } from './fixtures'
+import { ROOT, type TestEngine, type TestOn } from './fixtures'
+import { keptScope } from './scope-kit'
 import { openTab, spawnImplementer, texts } from './session-kit'
 import { row } from './tasks-tab-kit'
+import { attachedTo } from './work-tab-kit'
 
 const STEPPED = REGISTERED.replace(
   '- [ ] **T1 — Writer** — tier: junior; files: `a.ts`; done when: x',
@@ -29,6 +31,7 @@ const ACT: ActItem = { kind: 'act', session: 's1', goal: 'fix it', issues: [], b
 const DOCS_DIRS = { [`${FOLDER}/docs/plans`]: [SLUG], [`${UPPER_FOLDER}/docs/plans`]: [SLUG] }
 const BASE_COPY = `${ROOT}/docs/plans/${SLUG}/plan.md`
 const GHOST = { ...registeredPlan(), slug: 'ghost', draft: `${ROOT}/.tasks/drafts/ghost/plan.md` }
+const FAR = { ...GHOST, session: 's2', slug: 'far', draft: `${ROOT}/.tasks/drafts/far/plan.md` }
 const STATUS_CASES: { status: TaskStatus; ticked: boolean; gate: GateState | null; isRunning: boolean; row: string }[] = [
   { status: 'not-started', ticked: false, gate: null, isRunning: false, row: '○ T1 Writer not started' },
   { status: 'working', ticked: false, gate: null, isRunning: true, row: '● T1 Writer working' },
@@ -109,49 +112,76 @@ test('the Review line counts the branches whose last gate passed and the finding
   await ui.unmount()
 })
 
-test('a plan of another session comes after the own plans under Other sessions, every line dimmed', async ($, on) => {
+test('the plan of another session that is attached is drawn alone, every line dimmed', async ($, on) => {
   const other = { ...registeredPlan(), session: 's2', slug: 'other', draft: `${ROOT}/.tasks/drafts/other/plan.md` }
   const store = keptItems([registeredPlan(), other], REGISTERED)
 
+  attachedTo(on, 'plan:other')
   await start($, on, registeredPlan(), { store, files: { [other.draft]: REGISTERED }, dirs: DOCS_DIRS })
 
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
-  const after = (await ui.findAll({ type: 'Text' })).slice(drawn.indexOf('Other sessions') - drawn.length)
+  const after = (await ui.findAll({ type: 'Text' })).slice(drawn.indexOf('other') - drawn.length)
 
-  expect(drawn.indexOf(SLUG)).toBeLessThan(drawn.indexOf('Other sessions'))
-  expect(drawn.indexOf('Other sessions')).toBeLessThan(drawn.indexOf('other'))
+  expect(drawn).not.toContain(SLUG)
+  expect(drawn.some(text => text.includes('Other'))).toBe(false)
   expect(after.length).toBeGreaterThan(10)
   expect(after.every(text => text.props.dimColor === true)).toBe(true)
-  expect((await ui.find({ type: 'Text', text: /^T1 Writer$/ }))?.props.dimColor).toBe(false)
   await ui.unmount()
 })
 
-test('a plan that is not registered is still drawn from its checkout, and a registered one is drawn once', async ($, on) => {
+/** A session whose registered plan has a worktree that holds a plan of its own, which no work holds, with an implementer building T2 in it. */
+async function startWithLoosePlan($: TestEngine, on: TestOn) {
   const own = REGISTERED.replace(`**Branch:** ${BOTTOM}`, `**Branch:** ${UPPER}`)
 
   await start($, on, registeredPlan(), { dirs: DOCS_DIRS }, { upper: own })
   await spawnImplementer($, 'Build T2 of the plan', 'Button', UPPER_FOLDER)
+}
+
+test('an attached plan is drawn once, and the plan of a worktree no work holds is not drawn beside it', async ($, on) => {
+  await startWithLoosePlan($, on)
 
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
 
   expect(drawn.filter(text => text === SLUG)).toHaveLength(1)
-  expect(drawn.filter(text => text === ` · ${SLUG}`)).toHaveLength(1)
-  expect(drawn.filter(text => text === UPPER)).toHaveLength(2)
-  expect(await row(ui, 'T2', UPPER)).toBe('● T2 Button working')
-  expect(drawn.indexOf(SLUG)).toBeLessThan(drawn.lastIndexOf(UPPER))
+  expect(drawn).not.toContain(` · ${SLUG}`)
   await ui.unmount()
 })
 
-test('with no plan to show the tab keeps its empty text, and an act is not drawn', async ($, on) => {
+test('without attached work the plan of a worktree no work holds is drawn from its checkout', async ($, on) => {
+  keptScope(on, { kind: 'none' })
+  await startWithLoosePlan($, on)
+
+  const ui = await openTab($, 'tasks')
+  const drawn = await texts(ui)
+
+  expect(drawn.filter(text => text === SLUG)).toHaveLength(0)
+  expect(drawn.filter(text => text === ` · ${SLUG}`)).toHaveLength(1)
+  expect(drawn.filter(text => text === UPPER)).toHaveLength(1)
+  expect(await row(ui, 'T2', UPPER)).toBe('● T2 Button working')
+  await ui.unmount()
+})
+
+test('attached act-first work has no plan, which the tab says in one line', async ($, on) => {
   const trace = await start($, on, registeredPlan())
 
   trace.store.set(itemsKey(ROOT), { version: 1, items: [ACT] })
 
   const ui = await openTab($, 'tasks')
 
-  expect(await texts(ui)).toEqual(['No worktree has a plan. Write one with workflow:plan-first.'])
+  expect(await texts(ui)).toEqual(['This work is an act-first change, so it has no plan.'])
+  await ui.unmount()
+})
+
+test('with no work and no plan to show the tab keeps its empty text', async ($, on) => {
+  const trace = await start($, on, registeredPlan())
+
+  trace.store.set(itemsKey(ROOT), { version: 1, items: [] })
+
+  const ui = await openTab($, 'tasks')
+
+  expect(await texts(ui)).toEqual(['No plan to show. Write one with workflow:plan-first.'])
   await ui.unmount()
 })
 
@@ -182,31 +212,42 @@ test('a branch whose tasks are all merged counts as passed once its worktree is 
   await ui.unmount()
 })
 
-test('a registered plan with no copy shows its slug and says so, dimmed under Other sessions when it is another session\'s', async ($, on) => {
-  const other = { ...GHOST, session: 's2' }
+/** A session that registered the plan GHOST, with no copy of it, and beside it the plan FAR of another session. */
+async function startWithGhostAndFar($: TestEngine, on: TestOn) {
+  await start($, on, GHOST, { store: keptItems([GHOST, FAR], null) })
+}
 
-  await start($, on, GHOST, { store: keptItems([GHOST, { ...other, slug: 'far', draft: `${ROOT}/.tasks/drafts/far/plan.md` }], null) })
-
-  const ui = await openTab($, 'tasks')
-  const drawn = await texts(ui)
+test('an attached plan with no copy shows its slug and says so', async ($, on) => {
   const line = 'No copy of its plan.md was found.'
 
-  expect(drawn.filter(text => text.trim() === line)).toHaveLength(2)
-  expect(drawn.indexOf('ghost')).toBeLessThan(drawn.indexOf('Other sessions'))
-  expect(drawn.indexOf('far')).toBeGreaterThan(drawn.indexOf('Other sessions'))
-  expect((await ui.findAll({ type: 'Text', text: /No copy/ })).map(text => text.props.dimColor)).toEqual([true, true])
+  await startWithGhostAndFar($, on)
+
+  const mine = await openTab($, 'tasks')
+
+  expect((await texts(mine)).filter(text => text.trim() === line)).toHaveLength(1)
+  expect((await mine.find({ type: 'Text', text: /^ghost$/ }))?.props.dimColor).toBe(false)
+  await mine.unmount()
+})
+
+test('an attached plan of another session with no copy is dimmed', async ($, on) => {
+  attachedTo(on, 'plan:far')
+  await startWithGhostAndFar($, on)
+
+  const ui = await openTab($, 'tasks')
+
+  expect((await ui.findAll({ type: 'Text', text: /No copy/ })).map(text => text.props.dimColor)).toEqual([true])
   expect((await ui.find({ type: 'Text', text: /^far$/ }))?.props.dimColor).toBe(true)
-  expect((await ui.find({ type: 'Text', text: /^ghost$/ }))?.props.dimColor).toBe(false)
+  expect((await texts(ui)).includes('ghost')).toBe(false)
   await ui.unmount()
 })
 
-test('a worktree a registered plan holds still shows another plan its checkout has', async ($, on) => {
+test('a worktree an attached plan holds shows that plan only, not another plan its checkout has', async ($, on) => {
   await start($, on, GHOST, { dirs: DOCS_DIRS })
 
   const ui = await openTab($, 'tasks')
   const drawn = await texts(ui)
 
-  expect(drawn).toContain(BOTTOM)
-  expect(drawn).toContain(` · ${SLUG}`)
+  expect(drawn).toContain('ghost')
+  expect(drawn).not.toContain(` · ${SLUG}`)
   await ui.unmount()
 })

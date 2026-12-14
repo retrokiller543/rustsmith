@@ -66,11 +66,16 @@ export async function tabLabels(ui: Mounted): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).flatMap(({ key, props }) => (key?.startsWith('tab-') === true ? [String(props.label)] : []))
 }
 
-/** What a tab drew, one entry per text, in order, without the tab bar above it. */
+/** What a pane drew, one entry per text, in order, without the tab bar and the name of the attached work above it. */
 export async function texts(ui: Mounted): Promise<string[]> {
   const drawn = (await ui.findAll({ type: 'Text' })).map(text => text.text ?? '')
 
-  return drawn.slice((await tabLabels(ui)).length)
+  return drawn.slice((await tabLabels(ui)).length + ((await titleDrawn(ui)) === undefined ? 0 : 1))
+}
+
+/** The name of the attached work a pane drew, the row under its tab bar or at the top of a full view. */
+export async function titleDrawn(ui: Mounted): Promise<string | undefined> {
+  return (await ui.find({ key: 'work-title' }))?.text
 }
 
 /** The label of each button a tab drew, in order, without those of the tab bar. */

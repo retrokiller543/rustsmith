@@ -93,6 +93,11 @@ export async function goTo($: EngineInterface, seat: Seat, tab?: Tab) {
   void settleOn($, viewOf(place))
 }
 
+/** Why a seat was not opened, as `goTo` rejects with it; null when it was opened. */
+export async function refusalOf($: EngineInterface, seat: Seat, tab?: Tab): Promise<string | null> {
+  return goTo($, seat, tab).then(() => null, messageOf)
+}
+
 /** Goes to a seat for a control, and tells the person when it does not open. The control returns this promise from its press: an open made once the press is over counts as unasked, and the engine docks a full view then and still answers that it is placed. */
 export async function press($: EngineInterface, seat: Seat, tab?: Tab) {
   await orTell($, seat === 'dock' ? 'The tab could not be shown' : `The ${VIEW_NAMES[seat]} was not opened`, goTo($, seat, tab))
@@ -101,7 +106,7 @@ export async function press($: EngineInterface, seat: Seat, tab?: Tab) {
 /** Opens what `/work` asked for and says how it went. A full view that did not open says why, and the docked tab is opened in its place. */
 export async function showSeat($: EngineInterface, place: Place): Promise<string> {
   const { seat, tab } = place
-  const refusal = await goTo($, seat, tab).then(() => null, messageOf)
+  const refusal = await refusalOf($, seat, tab)
 
   if (refusal === null) return seat === 'dock' ? `Work sidebar opened on ${titleOf(place)}.` : `${titleOf(place)} opened as a full view.`
 

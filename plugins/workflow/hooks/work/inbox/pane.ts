@@ -1,13 +1,13 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
-import { messageOf, orTell } from '../errors'
+import { orTell } from '../errors'
 import { withCode } from '../findings/code'
 import { refreshLocal } from '../local'
 import { syncCounts } from '../pane-titles'
 import { goalOf, type NeedsYouView, type Place, WORK_PANE } from '../panes'
 import { sha256Hex } from '../records'
 import { scopedInbox } from '../scope/inbox'
-import { goTo, press } from '../seats'
+import { press, refusalOf } from '../seats'
 import { repaint } from '../state'
 import { type InboxView, drawInbox, openedItem, shownItems } from '../view/inbox'
 import { type Shown, firstControl, innerColumns, partOf, textsOf } from '../view/inbox-card'
@@ -60,7 +60,7 @@ async function putAway($: EngineInterface, { item }: Shown) {
 async function readIn($: EngineInterface, { item, card }: Shown) {
   await orTell($, OPEN_FAILED, focusOn($, card))
 
-  const refusal = await goTo($, 'reader').then(() => null, messageOf)
+  const refusal = await refusalOf($, 'reader')
 
   if (refusal === null) return
 

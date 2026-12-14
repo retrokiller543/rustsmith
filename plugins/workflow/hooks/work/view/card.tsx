@@ -1,6 +1,7 @@
 import type { RenderChildren, RenderElement } from 'claude-code'
 
 import type { Option } from '../../../types'
+import { baseName } from '../base-name'
 import { locationOf } from '../gate/model'
 import { capitalised } from '../one-line'
 import { isInside } from '../state'
@@ -8,13 +9,14 @@ import { collapsePath } from '../tasks/plan-path'
 import { isWebAddress } from '../watch/clean'
 import { cellsOf, fitted } from './cells'
 import { revealed } from './plan-text'
-import { type Elements, type Tone, baseName } from './shared'
+import { type Elements, type Tone } from './shared'
 
 const RULE = '─'
 const BAR = '━'
 const MAX_HREF = 2048
 const MAX_START_LINE = 1_000_000_000
-const BUTTON_CHROME = '[  ]'.length
+/** The cells a button adds around its label. */
+export const BUTTON_CHROME = '[  ]'.length
 const BLANK_LABEL = '–'
 const BAR_TONES = ['success', 'error', 'warning'] as const
 

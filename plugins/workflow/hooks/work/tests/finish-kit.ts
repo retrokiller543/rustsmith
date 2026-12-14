@@ -204,6 +204,17 @@ export async function finishing($: TestEngine, on: TestOn, git: World, item: Pla
   return start($, on, item.kind === 'plan' ? item : bothBranches(), host, { draft: TICKED, bottom: copyIn(FOLDER), upper: copyIn(UPPER_FOLDER) })
 }
 
+/** The plan of another session, which holds both branches. */
+export const OTHER = bothBranches({ session: 's2' })
+
+/** What `ps` says of a process that is gone. */
+export const GONE: Reply = { exitCode: 1, stderr: '' }
+
+/** A session beside another one that holds the plan; `files` are the sessions Claude Code lists, `ps` what it says of each process, and `extra` what else the host has. */
+export async function beside($: TestEngine, on: TestOn, files: Record<string, string>, ps: Reply = GONE, git: World = world(), extra: Extra = {}) {
+  return finishing($, on, git, OTHER, { files, commands: { 'ps -p': ps }, ...extra })
+}
+
 /** An engine over the simulated repository and what the session left on disk and in the store, for reading the board outside the session: the test's own `$` raises events and has none of the engine's nouns. */
 function engineOver(git: World, trace: Trace): EngineInterface {
   const respond = answers(git)

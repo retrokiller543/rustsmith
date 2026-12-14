@@ -1,14 +1,15 @@
 import { waitingInReview } from '../inbox/collect'
 import { branchesOf, REVIEW_TASK } from '../items/checks'
-import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, isUnmerged, openFirst, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
-import type { PlanItem, WorkBranch } from '../items/model'
+import { branchOwning, checkoutOfBranch, factsFor, factsIn, hasPassed, isBranchPassed, openRowsIn, stepsOf, unmetDependencies } from '../items/facts'
+import { type PlanItem, type WorkBranch } from '../items/model'
 import { type TaskStatus, taskStatus } from '../items/status'
 import type { GateRow } from '../records'
 import type { BoardItem, Checkout, PlanTask, Run } from '../state'
-import { board, checkoutAt } from '../state'
+import { checkoutAt } from '../state'
+import { attached, scopedCheckouts, type Scope } from '../scope/model'
 import { waitsFor, wavesOf } from '../tasks/waves'
 import { type Row, runFor } from './task-row'
-import { keepFirst, runsIn, uniqueKeys } from './shared'
+import { runsIn, uniqueKeys } from './shared'
 
 /** How many plans, rows of tasks in all, waves, task IDs in a wave and open gate rows named on a task the tab draws; the rest is counted. The engine refuses a drawing of more than 100,000 characters. */
 export const LIMITS = { plans: 8, rows: 150, waves: 24, ids: 16, fixes: 4 }
@@ -41,8 +42,8 @@ export type PlanBlock = {
   leftOut: number
 }
 
-/** Every plan the tab draws, in the three groups it draws them in, and how many plans were left out. */
-export type TasksPlan = { own: PlanBlock[]; loose: PlanBlock[]; others: PlanBlock[]; leftOut: number }
+/** What the tab draws: either that the attached work is an act-first change, which has no plan, or the plans and how many were left out. */
+export type TasksPlan = { kind: 'act' } | { kind: 'plans'; blocks: PlanBlock[]; leftOut: number }
 
 /** What a unit's row is made of: what is read from the board. */
 type Reading = Pick<Row, 'status' | 'waits' | 'run' | 'fixes'>
@@ -235,24 +236,20 @@ function checkoutBlock(checkout: Checkout): PlanBlock | null {
   return blockOf(place, { issue: null, name: checkout.branch ?? '(detached HEAD)', detail: plan.slug, sections, review: line }, tasks)
 }
 
-/** Whose plan a block is: one this session registered, one of a worktree nothing registered, or one of another session. */
-type PlanGroup = 'own' | 'loose' | 'others'
+/** The plans of worktrees that no work holds, each drawn from its checkout. */
+function looseBlocks(scope: Scope): PlanBlock[] {
+  return scopedCheckouts(scope).flatMap(checkout => checkoutBlock(checkout) ?? [])
+}
 
-/** What the Tasks tab draws, read from the board: the plans this session registered, the plans of worktrees that are not registered, and the plans of other sessions. This session's plans come newest first, the newest that is not merged at the top. At most `LIMITS.plans` plans, those not merged before those that are, and `LIMITS.rows` rows of tasks in branches that are drawn open are kept; the rest is counted. */
-export function planTasks(unfolded: ReadonlySet<string>): TasksPlan {
-  const plans = board.items.filter(entry => entry.item.kind === 'plan')
-  const held = new Set(plans.flatMap(({ item }) => (item.kind === 'plan' ? branchesOf(item.stacks).flatMap(branch => (branch.worktree === null ? [] : [`${branch.worktree}\n${item.slug}`])) : [])))
-  const keys = uniqueKeys(plans.map(({ item }) => `plan-${item.kind === 'plan' ? item.slug : ''}`))
-  const registered = plans.map((entry, at) => ({ entry, block: registeredBlock(entry, keys[at] ?? `plan-${at}`) }))
-  const mine = openFirst(registered.filter(({ entry }) => entry.isMine), ({ entry }) => isUnmerged(entry))
-  const live = (group: PlanGroup) => ({ entry, block }: { entry: BoardItem; block: PlanBlock | null }) => (block === null ? [] : [{ block, group, isMerged: !isUnmerged(entry) }])
-  const own = mine.flatMap(live('own'))
-  const others = registered.filter(({ entry }) => !entry.isMine).flatMap(live('others'))
-  const loose = board.checkouts.filter(checkout => checkout.plan !== null && !held.has(`${checkout.path}\n${checkout.plan.slug}`)).flatMap(checkout => checkoutBlock(checkout) ?? []).map(block => ({ block, group: 'loose' as const, isMerged: false }))
+/** What the Tasks tab draws, read from the board and the scope: the plan of the attached work, a line saying so when that is an act-first change, and without attached work the plans of the worktrees no work holds. At most `LIMITS.plans` plans and `LIMITS.rows` rows of tasks in branches that are drawn open are kept; the rest is counted. */
+export function planTasks(unfolded: ReadonlySet<string>, scope: Scope): TasksPlan {
+  const work = attached(scope)
+  const block = work === null ? null : registeredBlock(work, `plan-${work.item.kind === 'plan' ? work.item.slug : ''}`)
+  const every = work === null ? looseBlocks(scope) : block === null ? [] : [block]
+  const kept = every.slice(0, LIMITS.plans)
   const budget = { rows: LIMITS.rows }
-  const every = [...own, ...loose, ...others]
-  const kept = keepFirst(every, LIMITS.plans, ({ isMerged }) => (isMerged ? 1 : 0))
-  const take = (group: PlanGroup) => kept.filter(one => one.group === group).map(({ block }) => capped(block, budget, unfolded))
 
-  return { own: take('own'), loose: take('loose'), others: take('others'), leftOut: every.length - kept.length }
+  if (work !== null && block === null) return { kind: 'act' }
+
+  return { kind: 'plans', blocks: kept.map(one => capped(one, budget, unfolded)), leftOut: every.length - kept.length }
 }

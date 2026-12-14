@@ -1,5 +1,6 @@
 import type { RenderElement } from 'claude-code'
 
+import { baseName } from '../base-name'
 import { isOpenGate, locationOf } from '../gate/model'
 import { MAX_PATH_CHARACTERS } from '../findings/excerpt'
 import type { LeadMessage } from '../lead-message'
@@ -10,7 +11,7 @@ import { fit } from './cells'
 import { codeId } from './finding-code'
 import { innerColumns } from './inbox-card'
 import { type Block, type Finding, type ReviewPlan, type Row, type Subject, LIMITS, LINE_ROWS, bodyOf, bodyOfRow, idOf, lineOf, nameOf, openLineOf } from './review-plan'
-import { type Elements, ageOf, baseName, plural, reviewSummary } from './shared'
+import { type Elements, ageOf, plural, reviewSummary } from './shared'
 
 /** What the tab's controls do: open a finding or gate row, turn to another part of its text, go to the card in Needs you that answers a finding or gate row, and tell the lead something. */
 export type ReviewActions = {

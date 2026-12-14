@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
-import { askedTab, FULL, type InboxSize, type InboxUi } from './inbox-kit'
+import { askedTab, fields, FULL, type InboxSize, type InboxUi } from './inbox-kit'
 import { openWorkbench, workbenchSession } from './workbench-kit'
 
 /** The width of the box that holds the answer field of the open item. */
 async function fieldWidth(ui: InboxUi): Promise<unknown> {
-  const { key = '' } = (await ui.find({ type: 'Input' })) ?? {}
+  const [key = ''] = await fields(ui)
 
   return (await ui.find({ key: key.replace(/^answer-/, 'closing-') }))?.props.width
 }

@@ -7,8 +7,8 @@ const HINT_CELLS = 23
 /** The fewest rows the field has, so that it looks like a place to write in. */
 export const FEWEST_ROWS = 2
 
-/** The most rows of the pane that stand outside what scrolls, in a narrow pane where they wrap: two of tabs and one under them, one that counts the answers, two of buttons, three of keys, and the one the engine says how much is hidden in. */
-const PINNED_ROWS = 10
+/** The most rows of the pane that stand outside what scrolls, in a narrow pane where they wrap: two of tabs, one under them and the title row of the attached work, one that counts the answers, two of buttons, three of keys, and the one the engine says how much is hidden in. */
+const PINNED_ROWS = 11
 
 /** The room an answer field is drawn in: the columns of its box, and the rows the pane may show at once. */
 export type FieldRoom = { columns: number; bodyRows: number }

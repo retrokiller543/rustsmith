@@ -1,24 +1,30 @@
 import { test as run } from 'claude-code/testing'
 
-import type { Scope, WorkRef } from '../../../types'
+import type { Scope } from '../../../types'
 import type { WorkItem } from '../items/model'
 import { refOf } from '../scope/model'
 import type { BoardItem, Checkout } from '../state'
+import type { PullView } from '../watch/model'
 import { board } from '../state'
-import type { TestOn } from './fixtures'
+import type { TestEngine, TestOn } from './fixtures'
 import { bareBranch, planOf } from './items-kit'
 
 /** Two repositories, which can hold a plan of the same slug each. */
 export const REPO_A = '/w/app'
 export const REPO_B = '/w/other'
 
+/** Empties the board, as a test that set it up leaves it. */
+export function clearBoard() {
+  Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set(), gone: new Set() })
+}
+
 /** A test of what a board that the test sets up shows, which is left empty after it. */
-export function boardTest(name: string, body: () => void | Promise<void>) {
-  run(name, async () => {
+export function boardTest(name: string, body: ($: TestEngine, on: TestOn) => void | Promise<void>) {
+  run(name, async ($, on) => {
     try {
-      await body()
+      await body($, on)
     } finally {
-      Object.assign(board, { checkouts: [], items: [], runs: new Map(), forge: new Map(), pullRequests: new Map(), watch: null, readyPlans: new Map(), consents: new Map(), itemsRead: new Set() })
+      clearBoard()
     }
   })
 }
@@ -38,11 +44,6 @@ export function checkoutAtPath(path: string, repo = REPO_A, branch: string | nul
   return { path, repo, branch, head: 'abc', isCurrent: false, changed: 0, unpushed: 0, plan: null, records: { review: null, gate: null, decisions: [] } }
 }
 
-/** The reference of the work an entry is. */
-export function refTo(entry: BoardItem): WorkRef {
-  return refOf(entry)
-}
-
 /** Puts these items and checkouts on the board, as a refresh that read the work items of their repositories does. */
 export function setBoard(items: BoardItem[], checkouts: Checkout[] = []) {
   Object.assign(board, { items, checkouts, itemsRead: new Set(checkouts.map(checkout => checkout.repo)) })
@@ -56,4 +57,14 @@ export function keptScope(on: TestOn, scope: Scope) {
 /** Makes the session's kept scope one that cannot be read. */
 export function unreadableScope(on: TestOn, why: string) {
   on('state.get', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: why }))
+}
+
+/** A pull request the watch follows, on the branch `b<number>` unless `extra` says another, with no problem. */
+export function watchedPull(number: number, extra: Partial<PullView> = {}): PullView {
+  return { number, branch: `b${number}`, state: 'open', ci: null, openBotThreads: null, isConflicted: null, unhandled: 0, problem: null, ...extra }
+}
+
+/** Makes the questions the session kept ones that cannot be read. */
+export function unreadableQuestions(on: TestOn, why: string) {
+  on('state.get', { plugin: 'workflow', key: 'questions' } as object, () => ({ deny: why }))
 }
