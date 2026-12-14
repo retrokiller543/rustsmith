@@ -84,7 +84,7 @@ test('a draft that changed withdraws what was shown for good, also when it is ch
 })
 
 test('an answer sent after the plan was withdrawn approves nothing', async ($, on) => {
-  const trace = await begin($, on)
+  const trace = await begin($, on, { isDrawnLate: true })
 
   await show($)
 

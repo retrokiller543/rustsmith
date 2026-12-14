@@ -22,6 +22,7 @@ import { OPEN_FAILED, focusOn, isFocusGone, isSourceShown, openAt, openIn, readF
 import { readQuestions } from './questions'
 import { inTabOrder } from './sections'
 import { hydrateSeen, markSeen } from './seen'
+import { forgetTyped, noteTyped, typedIn } from './typed'
 import { sendYolo } from './yolo'
 
 /** Sends the drafts, with `isYolo` handing the rest to the agent. */
@@ -111,7 +112,11 @@ export function actionsOn($: EngineInterface, view: NeedsYouView, shown: readonl
       if (opened !== undefined) void openAt($, view, opened, `answer-${opened.id}`)
     },
     choose: (one, option) => onItem(one, () => (one.item.isMulti === true ? toggleDraft($, one.item.key, option) : chooseDraft($, one.item.key, option))),
-    note: (one, text) => onItem(one, () => noteDraft($, one.item.key, text)),
+    type: (one, text, columns) => noteTyped($, one.card, text, columns),
+    note: (one, text) => {
+      forgetTyped($, one.card)
+      onItem(one, () => noteDraft($, one.item.key, text))
+    },
     undo: one => onItem(one, () => clearDraft($, one.item.key)),
     toggle: one => onItem(one, () => toggleExpanded($, one.card)),
     read: one => void readIn($, one),
@@ -147,7 +152,7 @@ export async function readScene($: EngineInterface, view: NeedsYouView, columns:
   const focus = await readFocus($, keys)
   const opened = openedItem(shown, focus)
 
-  return { view: { items, drafts, focus, unfolded, columns, isReading: view === 'reader' }, shown, opened, keys, actions: actionsOn($, view, shown, opened) }
+  return { view: { items, drafts, focus, unfolded, typed: opened === undefined ? '' : typedIn(opened.card), columns, isReading: view === 'reader' }, shown, opened, keys, actions: actionsOn($, view, shown, opened) }
 }
 
 /** The wanted texts of an item drawn as Markdown or, with `isSource`, as they are stored, with its code under them. */

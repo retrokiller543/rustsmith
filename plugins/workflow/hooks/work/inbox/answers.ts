@@ -7,6 +7,7 @@ import { messageOf } from '../errors'
 import { findingKey, keepGateAnswers, recordDecisions } from '../decisions'
 import { answerConsent } from '../items/consent'
 import { answerReview } from '../items/review'
+import { hanging } from '../one-line'
 import type { InboxItem, Settles } from './collect'
 import { markAnswered } from './collect'
 import { closeQuestion } from './questions'
@@ -97,9 +98,14 @@ export function pairDrafts(items: readonly InboxItem[], current: readonly Draft[
   })
 }
 
+/** The bullets of the answers of a batch. The lines of an answer after its first are indented, so that they belong to its bullet and none passes for the answer to another item. */
+export function answerBullets(pairs: readonly { item: InboxItem; answer: string }[]): string[] {
+  return pairs.map(({ item, answer }) => `- ${item.prompt}: ${hanging(answer)}`)
+}
+
 /** The one message that carries every answer of a batch. */
 export function composeAnswers(pairs: readonly { item: InboxItem; answer: string }[]): string {
-  return [HEADING, '', ...pairs.map(({ item, answer }) => `- ${item.prompt}: ${answer}`)].join('\n')
+  return [HEADING, '', ...answerBullets(pairs)].join('\n')
 }
 
 /** An answered item that settles a review line or gate row. */

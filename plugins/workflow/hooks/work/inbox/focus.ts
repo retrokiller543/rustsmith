@@ -8,6 +8,7 @@ import type { Shown } from '../view/inbox-card'
 import { collectInbox } from './collect'
 import { toggled } from './expanded'
 import { readQuestions } from './questions'
+import { keepTypedOf } from './typed'
 
 export const NO_FOCUS: string | null = null
 export const EMPTY_SOURCE: string[] = []
@@ -38,10 +39,11 @@ export async function isFocusGone($: EngineInterface, keys: readonly string[]): 
   return typeof held === 'string' && !keys.includes(held)
 }
 
-/** Moves the focus to the card with this key and answers whether it moved; nothing is written, and so nothing redrawn, when it is there already. */
+/** Moves the focus to the card with this key, whose field is then the only one with typed text, and answers whether it moved; nothing is written, and so nothing redrawn, when it is there already. */
 export async function focusOn($: EngineInterface, key: string): Promise<boolean> {
   if ((await read($, focus)) === key) return false
 
+  keepTypedOf(key)
   await update($, focus, () => key)
 
   return true

@@ -22,8 +22,8 @@ const HEADING_COLUMNS = 24
 /** What the controls of the Reader do: those of the tab, showing an item as it is stored, and going to a heading of its text. */
 export type ReaderActions = InboxActions & SourceActions & { jump: (shown: Shown, goal: Goal) => void }
 
-/** What the Reader is drawn from: what is unfolded, the open item's texts as they are drawn, the pane's columns, its items, the open one and that one as it is read, and where its window stands, as the first row it shows and the rows the pane has. */
-export type ReaderView = Pick<InboxView, 'unfolded' | 'texts' | 'columns'> & { shown: readonly Shown[]; opened: Shown; reading: Reading; scroll: { offset: number; bodyRows: number } }
+/** What the Reader is drawn from: what is unfolded, what is typed in the answer field of the open item, its texts as they are drawn, the pane's columns, its items, the open one and that one as it is read, and where its window stands, as the first row it shows and the rows the pane has. */
+export type ReaderView = Pick<InboxView, 'unfolded' | 'typed' | 'texts' | 'columns'> & { shown: readonly Shown[]; opened: Shown; reading: Reading; scroll: { offset: number; bodyRows: number } }
 
 /** A row of the list: the heading of a section, the blank one before the next, or an item. */
 type Row = { kind: 'heading'; text: string } | { kind: 'blank' } | { kind: 'item'; shown: Shown }
@@ -157,11 +157,11 @@ function openItem(elements: Elements, opened: Shown, look: Opened, reading: Read
  * line that says which one it is. Both scroll in one box, since the engine allows no more, and the
  * list keeps its place. What sends the answers and the hints stay below, as on the tab.
  */
-export function drawReader(elements: Elements, { shown, opened, unfolded, texts, columns, reading, scroll }: ReaderView, actions: ReaderActions, keys: ViewKeys) {
+export function drawReader(elements: Elements, { shown, opened, unfolded, typed, texts, columns, reading, scroll }: ReaderView, actions: ReaderActions, keys: ViewKeys) {
   const { Box } = elements
   const hasList = columns >= LIST_FROM
   const at = shown.indexOf(opened)
-  const look = { unfolded, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }
+  const look = { unfolded, typed, texts, columns: itemColumns(columns), isReading: true, isExact: reading.stored?.isApproved ?? true }
 
   return (
     <Box flexDirection="column">

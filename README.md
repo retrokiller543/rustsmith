@@ -258,6 +258,9 @@ These keys work while the pane has the keyboard:
 | `0` | send the answers |
 | `v` | in a full view, switch between Rendered and Source |
 
+The field for an answer or a note grows with what you type, so all of it stays in view. `\` and then
+Enter starts a new line, and Enter alone keeps the answer.
+
 Texts are drawn by the prismantis plugin when it is installed, and by Claude Code's own Markdown when
 it is not. prismantis is not needed. The stored text is never changed. A full view also shows the
 Source of an item: the text exactly as stored, with invisible characters named.

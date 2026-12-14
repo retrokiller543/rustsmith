@@ -19,12 +19,13 @@ export type InboxActions = CardActions & {
   discard: () => void
 }
 
-/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, the open item's texts as they are drawn, the columns it has, whether it is the Reader, and whether an approval is for the stored text of the open plan. */
+/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, what is typed in the answer field of the open item, its texts as they are drawn, the columns it has, whether it is the Reader, and whether an approval is for the stored text of the open plan. */
 export type InboxView = {
   items: readonly InboxItem[]
   drafts: readonly Draft[]
   focus: string | null
   unfolded: Unfolded
+  typed: string
   texts: ReadonlyMap<string, RenderElement>
   columns: number
   isReading: boolean
@@ -112,11 +113,11 @@ export function emptyLine({ Text }: Elements) {
 }
 
 /** The sections of the tab, each its items as cards, the open one whole, with `switcher` under its head when the pane has one. */
-export function inboxCards(elements: Elements, { items, drafts, focus, unfolded, texts, columns, isReading, isExact }: InboxView, actions: InboxActions, switcher?: RenderElement) {
+export function inboxCards(elements: Elements, { items, drafts, focus, unfolded, typed, texts, columns, isReading, isExact }: InboxView, actions: InboxActions, switcher?: RenderElement) {
   const { Box } = elements
   const shown = shownItems(items, drafts)
   const opened = openedItem(shown, focus)
-  const look = { unfolded, texts, columns: innerColumns(columns), isReading, isExact }
+  const look = { unfolded, typed, texts, columns: innerColumns(columns), isReading, isExact }
 
   return sectioned(shown, one => one.item.kind).map(({ section, heading, entries }) => (
     <Box key={`section-${section}`} flexDirection="column" marginBottom={1}>

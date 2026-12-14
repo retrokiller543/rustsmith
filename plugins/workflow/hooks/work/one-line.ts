@@ -1,5 +1,6 @@
 const SPACE_RUN = /[\s\u0085]+/gu
 const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u
+const LINE_ENDS = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/u
 const HIDDEN = /(?![\n\t])[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{2800}]/gu
 
 /** A text without the characters that are not seen or that turn the direction of the text: control, format, zero-width and blank ones; line feeds and tabs stay. */
@@ -20,6 +21,18 @@ export function capitalised(text: string): string {
 /** Whether a text breaks a line anywhere. */
 export function hasLineBreak(text: string): boolean {
   return LINE_BREAK.test(text)
+}
+
+/** The lines of a text, whatever breaks them. */
+export function linesOf(text: string): string[] {
+  return text.split(LINE_ENDS)
+}
+
+/** A text to stand after a mark two columns wide, such as the bullet of a list: its lines after the first are indented by two, so that they stay under it, and empty ones stay empty. */
+export function hanging(text: string): string {
+  return linesOf(text)
+    .map((line, index) => (index === 0 || line === '' ? line : `  ${line}`))
+    .join('\n')
 }
 
 /** A name as it is compared without regard to case, as a file system that ignores case compares two names. */
