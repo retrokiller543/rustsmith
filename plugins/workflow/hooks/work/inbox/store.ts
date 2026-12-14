@@ -23,7 +23,7 @@ const ESCAPED_BLOCK = /\\([\\`*_[\]<>#|·nrlp])/g
 const BREAKS: Record<string, string> = { n: '\n', r: '\r', l: '\u2028', p: '\u2029' }
 const LETTER_OF: Record<string, string> = Object.fromEntries(Object.entries(BREAKS).map(([letter, char]) => [char, letter]))
 
-/** One bullet of a questions file as read back; `isWorkUnread` says that its `Work:` line did not read as the work of the file's repository, so the question has none. */
+/** One bullet of a questions file as read back; `isWorkUnread` says that its `Work:` line names no work, so the question has none. */
 type Entry = { n: number; question: Question; isSettled: boolean; isWorkUnread: boolean }
 
 /** How a question is settled in its file: an answer from Send, or the agent's reason for closing it. */
@@ -148,16 +148,16 @@ function splitBullets(section: string): Bullet[] {
   return found
 }
 
-/** The work a `Work:` line names: its id and the absolute path of its repository, set apart by `·`, which must be `repo` when that is given. Undefined for anything else, since the value comes from a file that anyone may have written. */
-function readWork(value: string, repo: string | undefined): WorkRef | undefined {
+/** The work a `Work:` line names: its id and the absolute path of its repository, set apart by `·`. The repository need not be the one of the file, since a session may ask about a worktree of another repository than its work is in. Undefined for anything else, since the value comes from a file that anyone may have written. */
+function readWork(value: string): WorkRef | undefined {
   const [id, path, ...rest] = splitParts(value).map(unescapeField)
 
-  if (id === undefined || path === undefined || rest.length > 0 || !WORK_ID.test(id) || !path.startsWith('/') || (repo !== undefined && path !== repo)) return undefined
+  if (id === undefined || path === undefined || rest.length > 0 || !WORK_ID.test(id) || !path.startsWith('/')) return undefined
 
   return { repo: path, id }
 }
 
-function readEntry({ head, fields }: Bullet, worktree: string, file: string, repo: string | undefined): Entry {
+function readEntry({ head, fields }: Bullet, worktree: string, file: string): Entry {
   const n = Number(head[1])
   const labels = splitParts(fields.get('Options') ?? '').map(unescapeField)
   const details = splitParts(fields.get('Details') ?? '').map(unescapeBlock)
@@ -168,7 +168,7 @@ function readEntry({ head, fields }: Bullet, worktree: string, file: string, rep
   )
 
   const named = fields.get('Work')
-  const work = named === undefined ? undefined : readWork(named, repo)
+  const work = named === undefined ? undefined : readWork(named)
 
   return {
     n,
@@ -188,9 +188,9 @@ function readEntry({ head, fields }: Bullet, worktree: string, file: string, rep
   }
 }
 
-/** The questions a file holds, settled ones too. A `Work:` line counts only for the repository `repo`, when that is given. */
-export function readEntries(text: string, worktree: string, file: string, repo?: string): Entry[] {
-  return splitBullets(questionSection(text)).map(bullet => readEntry(bullet, worktree, file, repo))
+/** The questions a file holds, settled ones too. */
+export function readEntries(text: string, worktree: string, file: string): Entry[] {
+  return splitBullets(questionSection(text)).map(bullet => readEntry(bullet, worktree, file))
 }
 
 /** A file's text; null when it does not exist. Any other failure rejects, so a file that cannot be read is never taken for an empty one. */
@@ -354,10 +354,10 @@ export async function loadQuestions($: EngineInterface, checkouts: readonly Chec
 
     loaded.read.add(path)
 
-    for (const entry of readEntries(text, checkout.path, path, checkout.repo)) {
+    for (const entry of readEntries(text, checkout.path, path)) {
       loaded.top = Math.max(loaded.top, entry.n)
 
-      if (entry.isWorkUnread) loaded.failures.push(`${path}: ${entry.question.id} has a Work: line that names no work of ${checkout.repo}; it belongs to the work of its worktree, if any`)
+      if (entry.isWorkUnread) loaded.failures.push(`${path}: ${entry.question.id} has a Work: line that names no work, so it is read without it`)
 
       if (!entry.isSettled) loaded.open.push(entry.question)
     }

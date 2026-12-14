@@ -14,7 +14,7 @@ export type Question = {
   options: Option[]
   answer: AnswerKind
   askedAt: number
-  /** The work it belongs to when its worktree holds none: the session's own unmerged work or the attached one when it was asked; absent for a question asked before this was kept. */
+  /** The work it was asked for, which may be in another repository than its worktree: the session's own unmerged work, or else the attached one, when it was asked. In the session that asked, it belongs to this work unless that session's own work holds its worktree; in any other, only when no work holds its worktree. Absent for a question asked before this was kept. */
   work?: WorkRef | null
   /** The project file it is written to; absent while it lives in memory only. */
   file?: string

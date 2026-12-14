@@ -5,10 +5,11 @@ import { similarDecision } from '../findings/similar'
 import { writtenGate } from '../gate/digest'
 import { isDecided, manualFinding } from '../findings/model'
 import { isOpenGate, sameFinding, where } from '../gate/model'
+import { newestUnmerged } from '../items/facts'
 import type { Consent, ReadyPlan } from '../items/model'
 import { itemId, itemName } from '../items/model'
 import { oneLine } from '../one-line'
-import { entryOf, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
+import { entryOf, isOwnWork, isUnread, ownerOfBranch, ownerOfCheckout, planRef, refOf } from '../scope/model'
 import type { Checkout } from '../state'
 import { board, checkoutAt } from '../state'
 import type { Place } from '../view/card'
@@ -298,12 +299,27 @@ function handoffItems(): InboxItem[] {
   }))
 }
 
-/** The open questions, each belonging to the work that holds its worktree, or else to the one it was asked for. One that this session asked itself is never held, since its answer goes to the lead here. */
+/** The work a question belongs to. One of another session is of the work that holds its worktree, or else of the work its `Work:` line names. One that this session asked waits on this session, so it is of the work that holds its worktree only when that is this session's own, then of the registered work its line names, then of the newest this session has not merged, which may have been registered after it was asked, and only then of the work that holds its worktree. */
+function workOfQuestion(question: Question): WorkRef | null {
+  const named = question.work ?? null
+  const holder = question.worktree === null ? null : ownerOfCheckout(question.worktree)
+  const newest = newestUnmerged()
+
+  if (!isAskedHere(question)) return holder ?? named
+
+  if (isOwnWork(holder)) return holder
+
+  if (entryOf(named) !== null) return named
+
+  return newest === null ? holder : refOf(newest)
+}
+
+/** The open questions, each with the work it belongs to. One that this session asked itself is never held, since its answer goes to the lead here. */
 function questionItems({ open }: QuestionBook): InboxItem[] {
   return open.map(question => {
     const checkout = question.worktree === null ? null : checkoutAt(question.worktree)
     const branch = branchOf(question.worktree)
-    const work = (question.worktree === null ? null : ownerOfCheckout(question.worktree)) ?? question.work ?? null
+    const work = workOfQuestion(question)
 
     return {
       key: questionKey(question),

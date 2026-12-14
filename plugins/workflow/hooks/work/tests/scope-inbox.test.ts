@@ -1,7 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect } from 'claude-code/testing'
 
-import type { QuestionBook } from '../../../types'
+import type { Question, QuestionBook } from '../../../types'
+import { askedIdentity, readAsked } from '../inbox/asked'
 import { collectInbox } from '../inbox/collect'
 import type { Consent } from '../items/model'
 import { inScope, noticeableInbox, scopedInbox } from '../scope/inbox'
@@ -10,7 +11,7 @@ import { board } from '../state'
 import type { PendingItem, PullView } from '../watch/model'
 import { fakeEngine } from './engine-kit'
 import { questionWith } from './questions-kit'
-import { boardTest, checkoutAtPath, planIn, REPO_A, refTo, setBoard } from './scope-kit'
+import { boardTest, checkoutAtPath, planIn, REPO_A, REPO_B, refTo, setBoard } from './scope-kit'
 
 const MINE = planIn('mine', '/w/app-mine')
 const THEIRS = planIn('theirs', '/w/app-theirs', REPO_A, false)
@@ -21,6 +22,11 @@ const READY = { repo: REPO_A, slug: 'mine', digest: 'd', title: 'Mine', detail: 
 const CONSENT: Consent = { repo: REPO_A, kind: 'take-over', id: 'plan:theirs', approvedAt: null, owner: 's2', asker: 's1', title: 'Take it', detail: '', askedAt: 'then' }
 const PENDING: PendingItem = { number: 7, id: null, kind: 'reply', summary: 'yes', draft: null, files: [], digest: 'x' }
 const PULL = { number: 7, branch: 'feat/theirs' } as PullView
+
+/** Makes the session one that asked these questions itself, and no other. */
+async function askedHere(open: readonly Question[]) {
+  await readAsked(fakeEngine({ stored: { asked: open.map(askedIdentity) } }).$)
+}
 
 /** The work each item of the inbox belongs to and why it is held, by kind. */
 function owners(book: QuestionBook = { next: 1, open: [] }) {
@@ -87,3 +93,33 @@ for (const { what, read } of [
     expect((await read($, book)).map(item => item.kind)).toEqual(['question'])
   })
 }
+
+const OTHER = planIn('other', null, REPO_B)
+const GONE = { repo: REPO_A, id: 'plan:gone' }
+
+for (const { what, items, extra, work } of [
+  { what: 'that holds its worktree, when that is its own, whatever its Work line names', items: [MINE, OTHER], extra: { worktree: '/w/app-mine', work: refTo(OTHER) }, work: refTo(MINE) },
+  { what: 'its Work line names, when another session holds its worktree', items: [MINE, THEIRS], extra: { worktree: '/w/app-theirs', work: refTo(MINE) }, work: refTo(MINE) },
+  { what: 'its Work line names, also when that is in another repository than its worktree', items: [MINE, OTHER], extra: { worktree: '/w/elsewhere', work: refTo(OTHER) }, work: refTo(OTHER) },
+  { what: 'it registered since, for a question without a Work line', items: [THEIRS, MINE], extra: { worktree: '/w/app-theirs' }, work: refTo(MINE) },
+  { what: 'it registered last, for a Work line that names work no longer registered', items: [OTHER, MINE], extra: { worktree: '/w/elsewhere', work: GONE }, work: refTo(MINE) },
+  { what: 'that holds its worktree, when it has none of its own', items: [THEIRS], extra: { worktree: '/w/app-theirs' }, work: refTo(THEIRS) },
+  { what: 'of none, when no work holds its worktree and it has none of its own', items: [THEIRS], extra: { worktree: '/w/elsewhere' }, work: null },
+]) {
+  boardTest(`a question this session asked belongs to the work ${what}, and is never held`, async () => {
+    const open = [questionWith([], extra)]
+
+    setBoard(items, CHECKOUTS)
+    await askedHere(open)
+
+    expect(owners({ next: 2, open })).toEqual({ question: { work, held: undefined } })
+    await askedHere([])
+  })
+}
+
+boardTest('a question another session asked for work of a repository whose work items were never read is held as unknown', () => {
+  setBoard([MINE], [...CHECKOUTS, checkoutAtPath('/w/other', REPO_B)])
+  board.itemsRead.delete(REPO_B)
+
+  expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/app-theirs', work: refTo(OTHER) })] })).toEqual({ question: { work: null, held: 'unknown' } })
+})

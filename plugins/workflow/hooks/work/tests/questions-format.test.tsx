@@ -22,7 +22,6 @@ const UNREAD: [string, string][] = [
   ['an id that names no plan or act', `  Work: task:a · ${ROOT}`],
   ['an id with a space', `  Work: plan:a b · ${ROOT}`],
   ['a repository that is no absolute path', '  Work: plan:a · app'],
-  ['the repository of another one', '  Work: plan:a · /work/other'],
   ['nothing', '  Work:'],
 ]
 const TRICKY = 'Is " Answered: yes" fine? **Q9** [x](y) <b>'
@@ -300,7 +299,7 @@ function fileWith(line: string): string {
 test('the work of a question is written under it and read back with the question, escapes and all', () => {
   const tricky = { repo: '/work/app', id: 'act:feat/a·b[x]' }
   const text = `## Open questions\n\n${formatQuestion(questionWith([], { work: tricky }))}\n`
-  const [entry] = readEntries(text, TREE, QUESTIONS, ROOT)
+  const [entry] = readEntries(text, TREE, QUESTIONS)
 
   expect(formatQuestion(questionWith([], { work: WORK }))).toContain(WORK_LINE)
   expect(text).toContain('Work: act:feat/a\\·b\\[x\\] · /work/app')
@@ -310,7 +309,7 @@ test('the work of a question is written under it and read back with the question
 
 test('a question without work writes no line and reads back without the field', () => {
   const text = `## Open questions\n\n${formatQuestion(questionWith([], { work: null }))}\n`
-  const [entry] = readEntries(text, TREE, QUESTIONS, ROOT)
+  const [entry] = readEntries(text, TREE, QUESTIONS)
 
   expect(text).not.toContain('Work:')
   expect(entry?.question).not.toHaveProperty('work')
@@ -319,27 +318,27 @@ test('a question without work writes no line and reads back without the field', 
 
 for (const [what, line] of UNREAD) {
   test(`a Work line with ${what} names no work, and says so`, () => {
-    const [entry] = readEntries(fileWith(line), TREE, QUESTIONS, ROOT)
+    const [entry] = readEntries(fileWith(line), TREE, QUESTIONS)
 
     expect(entry?.question).not.toHaveProperty('work')
     expect(entry?.isWorkUnread).toBe(true)
   })
 }
 
-test('a Work line is read for any repository when none is asked for, and a file without one reads as before', () => {
+test('a Work line is read whichever repository it names, and a file without one reads as before', () => {
   const [named] = readEntries(fileWith('  Work: plan:a · /work/other'), TREE, QUESTIONS)
-  const [plain] = readEntries(fileWith('  Options: yes · no'), TREE, QUESTIONS, ROOT)
+  const [plain] = readEntries(fileWith('  Options: yes · no'), TREE, QUESTIONS)
 
   expect(named?.question.work).toEqual({ repo: '/work/other', id: 'plan:a' })
   expect(plain?.question).not.toHaveProperty('work')
   expect(plain?.isWorkUnread).toBe(false)
 })
 
-test('a question reads back with its work from its file, and a Work line that does not read is told', async () => {
-  const text = `${fileWith(WORK_LINE)}- **Q2** (asked 2026-12-10): Other?\n  Work: plan:a · /work/other\n`
+test('a question reads back with its work from its file, that of another repository too, and only a Work line that names none is told', async () => {
+  const text = `${fileWith(WORK_LINE)}- **Q2** (asked 2026-12-10): Other?\n  Work: plan:a · /work/other\n- **Q3** (asked 2026-12-10): Third?\n  Work: plan:a · other\n`
   const files = { exists: async () => true, read: async () => text }
   const { open, failures } = await loadQuestions({ fs: files } as unknown as EngineInterface, [checkoutAtPath(TREE, ROOT, BRANCH)])
 
-  expect(open.map(question => [question.id, question.work])).toEqual([['Q1', WORK], ['Q2', undefined]])
-  expect(failures).toEqual([expect.stringContaining('Q2 has a Work: line that names no work of /work/app')])
+  expect(open.map(question => [question.id, question.work])).toEqual([['Q1', WORK], ['Q2', { repo: '/work/other', id: 'plan:a' }], ['Q3', undefined]])
+  expect(failures).toEqual([expect.stringContaining('Q3 has a Work: line that names no work')])
 })

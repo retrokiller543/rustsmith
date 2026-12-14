@@ -4,13 +4,14 @@ import { gateKey } from '../decisions'
 import { consentsKey } from '../items/consent'
 import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
-import { BRANCH, lines, REQUEST, ROOT, TREE, type Host, type TestEngine, type TestOn, RECORDS } from './fixtures'
+import { BRANCH, lines, REQUEST, ROOT, TREE, type Host, type TestEngine, type TestOn, type Trace, RECORDS } from './fixtures'
 import { gateDigest, gateText, row } from './gate-kit'
 import { askedTab, type InboxSize, manualKey, request } from './inbox-kit'
 import { DRAFT, GIT, PLAN, planItem, readyKey, SLUG } from './items-kit'
+import { QUESTIONS } from './questions-kit'
 import { manualReview } from './remembered-kit'
 import { keptScope } from './scope-kit'
-import { sha256 } from './session-kit'
+import { runWork, sha256 } from './session-kit'
 
 const OLD = '2026-12-01-old'
 const REPO_ROWS = [row({ id: 'F2', finding: 'GENERAL-2 error of flush() dropped', disposition: 'open' })]
@@ -92,6 +93,12 @@ export async function everyKind($: TestEngine, on: TestOn, size: InboxSize = {},
   const tab = await askedTab($, on, [['Name the flag?', question]], { ...size, host: await everyKindHost(setup) })
 
   return { ...tab, planKey: await readyKey() }
+}
+
+/** Has another session write a question about the worktree `TREE` to its questions file, and this session find it there. */
+export async function askedElsewhere($: TestEngine, { files }: Trace, id: string, question: string) {
+  files.set(QUESTIONS, `${files.get(QUESTIONS) ?? '# Questions\n\n## Open questions\n\n'}- **${id}** (asked 2026-12-10): ${question}\n`)
+  await runWork($, 'inbox')
 }
 
 /** Holds a value of the mod's `$.state` as an earlier version or another run of the mod left it; `kept` is the last one written. The tab is not told of a change to it, so a test opens it again. */

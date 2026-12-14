@@ -79,7 +79,7 @@ function worktreeOf(named: string | null): string | null {
   return named === null ? baseCheckout() : (checkoutAt(named)?.path ?? named)
 }
 
-/** The work a new question is about when its worktree holds none: the newest unmerged work this session registered, which a question asked while planning belongs to, else the attached work. */
+/** The work a new question is asked for, which its `Work:` line keeps: the newest unmerged work this session registered, which a question asked while planning belongs to, else the attached work. */
 async function workOfAsk($: EngineInterface): Promise<WorkRef | null> {
   const work = newestUnmerged() ?? attached(await readScopeOrTell($))
 
