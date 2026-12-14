@@ -1,7 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
+import { tabCounts } from '../pane-titles'
 import { AUTO, attached, isOwnWork, isSameWork, ownerOfBranch, ownerOfCheckout, scopedCheckouts } from '../scope/model'
 import { attach, lastScope, readScope } from '../scope/state'
+import type { ReviewResult } from '../records'
 import { fakeEngine } from './engine-kit'
 import { boardTest, checkoutAtPath, planIn, refTo, REPO_A, REPO_B, setBoard } from './scope-kit'
 
@@ -112,4 +114,32 @@ test('a scope that cannot be read rejects, so that it is never taken for auto', 
   const { $ } = fakeEngine({ brokenState: 'the store is gone' })
 
   await expect(readScope($)).rejects.toThrow('the store is gone')
+})
+
+/** A checkout whose last review holds this many failed findings and one that passed. */
+function reviewedWith(path: string, repo: string, branch: string, failed: number) {
+  const result = (status: ReviewResult['status']): ReviewResult => ({ id: 'GENERAL-1', by: 'rules:reviewer', status, file: null, line: null, summary: '', text: '', fix: '', isFixLong: false })
+  const review = { head: 'abc', fingerprint: 'f', at: 'then', scope: 'working tree', verdict: 'failing' as const, results: [...Array.from({ length: failed }, () => result('fail')), result('pass')], failedTools: [], freshness: 'current' as const }
+  const checkout = checkoutAtPath(path, repo, branch)
+
+  return { ...checkout, records: { ...checkout.records, review } }
+}
+
+boardTest('the Review tab counts the failed findings of the worktrees of the shown work only', async () => {
+  const { $ } = fakeEngine()
+  const reviewed = [reviewedWith('/w/app-older', REPO_A, 'feat/older', 1), reviewedWith('/w/app-theirs', REPO_A, 'feat/theirs', 2), reviewedWith('/w/app-stray', REPO_A, 'main', 4)]
+  const counts: Record<string, unknown> = {}
+
+  setBoard([OLDER, THEIRS], reviewed)
+
+  try {
+    for (const [name, scope] of [['older', { kind: 'item', ...refTo(OLDER) }], ['theirs', { kind: 'item', ...refTo(THEIRS) }], ['none', { kind: 'none' }]] as const) {
+      await attach($, scope)
+      counts[name] = tabCounts().review
+    }
+  } finally {
+    await attach($, AUTO)
+  }
+
+  expect(counts).toEqual({ older: 1, theirs: 2, none: 4 })
 })

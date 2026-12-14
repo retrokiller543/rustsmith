@@ -124,6 +124,14 @@ test('an approval to give up work does not count once its branch got another goa
   expect(await shownTitles($)).toEqual(['Give up "Payment rewrite"?'])
 })
 
+test('starting work sets the scope back to auto', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+
+  await finishing($, on, world(), act())
+  expect(await work($, 'start', { goal: 'Payment rewrite', branch: BOTTOM, base: 'main' })).toContain('Payment rewrite')
+  expect(scope.kept).toEqual({ kind: 'auto' })
+})
+
 test('a question left unanswered goes when its branch is started with another goal', async ($, on) => {
   const trace = await finishing($, on, world(), act())
 

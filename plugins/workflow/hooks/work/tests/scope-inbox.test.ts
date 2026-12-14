@@ -146,3 +146,16 @@ boardTest('a question another session asked for work of a repository whose work 
 
   expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/app-theirs', work: refTo(OTHER) })] })).toEqual({ question: { work: null, held: 'unknown' } })
 })
+
+boardTest('a notice about this session\'s own work is announced while other work is shown, though the shown items do not hold it', async () => {
+  const { $ } = fakeEngine({ stored: { scope: { kind: 'item', ...refTo(THEIRS) } } })
+
+  setBoard([MINE, THEIRS], CHECKOUTS)
+  board.readyPlans.set(REPO_A, [READY])
+
+  const { all, noticeable } = await noticeableInbox($, { next: 1, open: [] })
+
+  expect(all.map(item => item.kind)).toEqual(['ready'])
+  expect(noticeable.map(item => item.kind)).toEqual(['ready'])
+  expect(await scopedInbox($, { next: 1, open: [] })).toEqual([])
+})
