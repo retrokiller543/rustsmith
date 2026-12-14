@@ -10,7 +10,7 @@ import { actionsOn as tasksActions, tasksView } from '../tasks/pane'
 import type { Shown } from '../view/inbox-card'
 import type { DrawnText, Drawing } from '../view/markdown'
 import { type Needs, type WorkbenchActions, type WorkbenchView, cutText, drawTooNarrow, drawWorkbench, layoutOf } from '../view/workbench'
-import { type LongText, ROOM, fitTexts, longTexts, shortened, sizeOf } from './room'
+import { type LongText, ROOM, fitTexts, longTexts, roomOf, shortened } from './room'
 
 /** What Needs you shows in the Workbench, read now: its cards at the width of their column, the open one with its view, and the stored texts that are drawn of it. Needs you that cannot be read, for whatever reason, is told in its column and stops no other. */
 async function needsOf($: EngineInterface, e: RenderInput<'Pane'>, width: number): Promise<{ needs: Needs; opened?: Shown; wanted: readonly DrawnText[] }> {
@@ -43,14 +43,15 @@ function withTexts(view: WorkbenchView, texts: ReadonlyMap<string, RenderElement
   return { ...view, review: { ...review, texts }, needs: needs.kind === 'unread' ? needs : { ...needs, view: { ...needs.view, texts, isCut } } }
 }
 
-/** The Workbench drawn by `draw` so that all of it is drawn, what sends the answers and the hints too, which come last. When it holds more than the engine draws, the lines of the cards are shortened and the long texts share what everything else leaves. */
+/** The Workbench drawn by `draw` so that all of it is drawn, what sends the answers and the hints too, which come last. When it holds more than the engine draws, the lines of the cards are shortened and the long texts share what everything else leaves, each with the line that says it is cut. */
 async function drawWithin(view: WorkbenchView, texts: readonly LongText[], draw: (view: WorkbenchView) => RenderElement): Promise<RenderElement> {
   const whole = draw(view)
 
-  if (sizeOf(whole) <= ROOM) return whole
+  if (roomOf(whole) <= ROOM) return whole
 
   const short: WorkbenchView = view.needs.kind === 'unread' ? view : { ...view, needs: { ...view.needs, view: shortened(view.needs.view) } }
-  const rest = sizeOf(draw(withTexts(short, new Map(), new Set())))
+  const leftOut = new Map(texts.map(({ id, cut }) => [id, cut(undefined)]))
+  const rest = roomOf(draw(withTexts(short, leftOut, new Set())))
   const fitting = await fitTexts(texts, ROOM - rest)
 
   return draw(withTexts(short, fitting.texts, fitting.cut))

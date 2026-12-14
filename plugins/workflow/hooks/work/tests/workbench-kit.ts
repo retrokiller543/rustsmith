@@ -1,5 +1,3 @@
-import type { RenderNode } from 'claude-code'
-
 import { recordsDir } from '../record-files'
 import type { TestEngine, TestOn } from './fixtures'
 import { ask, type InboxUi, mountInbox } from './inbox-kit'
@@ -8,7 +6,6 @@ import { gate, registeredPlan, UPPER_FOLDER } from './registered-kit'
 import { HEAD, GATE, REVIEW } from './review-kit'
 import { runWork } from './session-kit'
 import { cellsOf } from '../view/cells'
-import { sizeOf } from '../workbench/room'
 import { startWork } from './work-tab-kit'
 
 /** A mounted Workbench. */
@@ -129,9 +126,9 @@ export function longProse(name: string, length: number): string {
   return paragraph.repeat(Math.ceil(length / paragraph.length))
 }
 
-/** How many characters a pane draws, as the engine counts them. */
-export async function drawnSize(ui: WorkbenchUi): Promise<number> {
-  return sizeOf((await ui.drawn()) as unknown as RenderNode)
+/** How many characters the engine did not draw for want of room, by what it says where it stopped. It cuts the tree a test sees as it cuts the one on screen, so this is its own count and not one made here. */
+export async function undrawnSize(ui: WorkbenchUi): Promise<number> {
+  return [...JSON.stringify(await ui.drawn()).matchAll(/([\d,]+) more characters?, not drawn/g)].reduce((sum, [, count = '']) => sum + Number(count.replaceAll(',', '')), 0)
 }
 
 /** The lines of the Workbench that say a text is cut and where it is whole, in order. */

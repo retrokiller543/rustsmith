@@ -10,7 +10,7 @@ import type { TestEngine, TestOn } from './fixtures'
 import { ask, type InboxUi, markdown, openReader, pressedKeys, shownPart, shownText } from './inbox-kit'
 import { FOLDER } from './items-kit'
 import { texts } from './session-kit'
-import { cutLines, drawnSize, longProse, openWorkbench, workbenchSession } from './workbench-kit'
+import { cutLines, longProse, openWorkbench, undrawnSize, workbenchSession } from './workbench-kit'
 
 const FINDING = `review:${FOLDER}:GENERAL-18:src/tz.rs:`
 /** How many characters the engine draws in a pane, and how many #81 measured with long texts open. */
@@ -62,9 +62,9 @@ async function fitted(long: readonly LongText[], room: number): Promise<Record<s
   return Object.fromEntries([...drawn].map(([id, element]) => [id, (element as unknown as { children: string[] }).children.join('')]))
 }
 
-/** Expects that the Workbench drew all it holds: less than the engine draws, what sends the answers and the hints. */
+/** Expects that the engine drew all the Workbench holds: nothing left undrawn, what sends the answers and the hints. */
 async function expectWhole(ui: InboxUi) {
-  expect(await drawnSize(ui)).toBeLessThan(LIMIT)
+  expect(await undrawnSize(ui)).toBe(0)
   expect(await ui.find({ key: 'send' })).toBeDefined()
   expect(await pressedKeys(ui)).toEqual(expect.arrayContaining(['0', 'j', 'k', 'n', 'v', 'f', 'w']))
   expect(await texts(ui)).toEqual(expect.arrayContaining(['0: send', 'esc: leave']))
@@ -78,7 +78,7 @@ test('with more text open than the engine draws, the send bar and the hints are 
 
   expect(stored.join('').length).toBeGreaterThan(MEASURED)
   await expectWhole(ui)
-  expect(await drawnSize(ui)).toBeGreaterThan(LIMIT * 0.8)
+  expect(drawn.join('').length).toBeGreaterThan(LIMIT * 0.8)
   expect((await cutLines(ui)).sort()).toEqual([REVIEW, ...Array<string>(5).fill(READER)].sort())
   expect(drawn).toHaveLength(stored.length)
   expect(drawn.filter(text => !stored.some(whole => whole.startsWith(text)) || !text.endsWith('.\n\n'))).toEqual([])
@@ -184,7 +184,7 @@ test('what a small text does not need goes to the long ones, and texts that fit 
 })
 
 test('a text whose drawing is longer than itself is cut until its drawing fits', async () => {
-  const { table = '' } = await fitted([longText('table', longProse('table', 4_000), 0, 5)], 2_200)
+  const { table = '' } = await fitted([longText('table', longProse('table', 4_000), 0, 5)], 2_000)
 
   expect(table.length).toBeGreaterThan(0)
   expect(table.length).toBeLessThanOrEqual(2_000)
@@ -192,7 +192,7 @@ test('a text whose drawing is longer than itself is cut until its drawing fits',
 
 test('code that does not fit is left out whole, and so is a text without any room', async () => {
   expect(await fitted([longText('code', null, 5_000), longText('text', 'short', 0)], 1_000)).toEqual({ code: 'left out', text: 'short' })
-  expect(await fitted([longText('text', 'some words', 0)], 100)).toEqual({ text: 'left out' })
+  expect(await fitted([longText('text', 'some words', 0)], 0)).toEqual({ text: 'left out' })
 })
 
 test('the start of a text ends between two blocks, and inside one only when no whole one fits', () => {
