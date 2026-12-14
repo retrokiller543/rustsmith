@@ -3,7 +3,7 @@ import type { EngineInterface, On, PaneOpenArgs } from 'claude-code'
 import { messageOf, orTell, TOO_LONG } from './errors'
 import { settleOn } from './inbox/focus'
 import { TAB_NAMES } from './pane-titles'
-import { DEFAULT_TAB, type FullSeat, keepPlace, type Place, readDrawn, readPlace, type Seat, type Tab, tabNamed, viewOf, WORK_PANE } from './panes'
+import { DEFAULT_TAB, forgetDrawn, type FullSeat, keepPlace, type Place, readDrawn, readPlace, type Seat, type Tab, tabNamed, viewOf, WORK_PANE } from './panes'
 
 /** The word after the tab name that asks for a full view. */
 const FULL = 'full'
@@ -64,17 +64,26 @@ async function keepNext($: EngineInterface, place: Place) {
   await (place.seat === 'dock' ? orTell($, 'The tab could not be kept', keeping) : keeping)
 }
 
-/** Opens a seat of the pane on a tab, the one the person is on when none is given, which a full view goes back to, and rejects with the engine's reason when the pane was not placed, which the engine only answers. The place is kept before the engine is asked, so that the first drawing is the right one, and put back when a full view does not open; a dock that is not placed waits undrawn for a wider terminal, and is then drawn on the tab that was asked for. */
+/** The engine did not place the pane, and says why; `reason` is its answer. */
+export class NotPlacedError extends Error {
+  constructor(readonly reason: string) {
+    super(reason)
+  }
+}
+
+/** Opens a seat of the pane on a tab, the one the person is on when none is given, which a full view goes back to, and rejects with a `NotPlacedError` of the engine's reason when the pane was not placed, which the engine only answers. The place is kept before the engine is asked, so that the first drawing is the right one, and put back when a full view does not open; a dock that is not placed waits undrawn for a wider terminal, and is then drawn on the tab that was asked for. */
 export async function goTo($: EngineInterface, seat: Seat, tab?: Tab) {
   const before = await placeBefore($, seat)
   const place = { seat, tab: tab ?? before.tab }
+
+  forgetDrawn()
 
   try {
     await keepNext($, place)
 
     const opened = await $.ui.open(askFor(place))
 
-    if (!opened.isPlaced) throw new Error(opened.reason)
+    if (!opened.isPlaced) throw new NotPlacedError(opened.reason)
   } catch (error) {
     if (seat !== 'dock') await orTell($, 'The last tab could not be kept', keepPlace($, before))
 
