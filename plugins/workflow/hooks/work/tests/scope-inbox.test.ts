@@ -49,13 +49,13 @@ boardTest('a question without a worktree of any work belongs to the work its Wor
   expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({ question: { work: refTo(MINE), isHeld: false } })
 })
 
-boardTest('a question of work that is no longer registered belongs to none, and a pending reply belongs to the work of its pull request\'s branch', () => {
+boardTest('a question of work that is no longer registered belongs to none, and a pending reply belongs to the work of its pull request\'s branch without being held', () => {
   setBoard([THEIRS], CHECKOUTS)
   board.watch = { pulls: [PULL], pending: 1, items: [PENDING], done: [], problems: [] }
 
   expect(owners({ next: 2, open: [questionWith([], { worktree: '/w/elsewhere', work: refTo(MINE) })] })).toEqual({
     question: { work: null, isHeld: false },
-    approval: { work: refTo(THEIRS), isHeld: true },
+    approval: { work: refTo(THEIRS), isHeld: false },
   })
 })
 

@@ -66,15 +66,15 @@ export type InboxItem = {
   consents?: Consent
   /** The registered work this item belongs to; null when it belongs to none. */
   work: WorkRef | null
-  /** Whether the work is another session's, so that this session cannot answer an item whose answer goes to the lead that builds it. */
+  /** Whether the work is another session's and so is the item, so that this session cannot answer an item whose answer goes to the lead that builds it. */
   isHeld?: true
 }
 
 /** An item as its kind builds it, before its work is told. */
 type Built = Omit<InboxItem, 'work' | 'isHeld'>
 
-/** The kinds of items whose answer is a message to the lead of the session that holds the work. A plan's approval and a question about giving up work are kept in the shared store, and a notice asks nothing. */
-const TO_LEAD: readonly InboxKind[] = ['question', 'manual', 'decision', 'plan', 'blocked', 'approval']
+/** The kinds of items whose answer is a message to the lead of the session that holds the work: questions, findings and gate rows. A plan's approval and a question about giving up work are kept in the shared store, a pending reply or fix is of this session's own watch and goes to this session's lead, and a notice asks nothing. */
+const TO_LEAD: readonly InboxKind[] = ['question', 'manual', 'decision', 'plan', 'blocked']
 
 const KIND_ORDER: readonly InboxKind[] = ['question', 'ready', 'consent', 'approval', 'decision', 'manual', 'plan', 'blocked', 'handoff', 'done']
 const answered = new Set<string>()
