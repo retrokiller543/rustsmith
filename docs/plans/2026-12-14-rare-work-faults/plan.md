@@ -224,6 +224,8 @@ than it holds. It also changed `workbench/room.ts` (new), `view/plan-text.tsx`, 
 `README.md` and `tests/workbench-room.test.tsx` (new), and left `view/review.tsx` and
 `view/review-plan.ts` as they were. Code that does not fit is left out whole, and very long titles and
 kept answers are shortened too, which they say. What is sent is never shortened. The Reader itself can
-still overflow for an item whose option details are very long together, as it did before.
+still overflow for an item whose option details are very long together, as it did before, and so can
+the docked Needs you tab. A live look showed that the engine also counts the key of every box, which
+tables have many of, and refuses a pane of more than 20,000 nodes; the Workbench keeps to both.
 
 T9 also does the tidying that the review of the first branch put off.
