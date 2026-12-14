@@ -111,7 +111,7 @@ None
 
 ## Tasks
 
-- [ ] **T1 — The pane draws its tabs and the right place** — tier: standard; files: `pane.tsx`,
+- [x] **T1 — The pane draws its tabs and the right place** — tier: standard; files: `pane.tsx`,
   `panes.ts`, `seats.ts`, `types/index.d.ts`, `tests/seats.test.tsx`, `tests/seats-kit.ts`,
   `tests/before-one-pane.test.tsx`, `tests/inbox-focus.test.tsx`.
   Faults 1 to 3 of #89 as the Approach says. Leave `register.tsx` alone, T2 changes it: what has to
@@ -121,7 +121,7 @@ None
   one is put back (`goTo`), and the focus ring ignored while Work, Tasks or Review is drawn in the
   dock. Rules: GENERAL-1, GENERAL-2; done when: `some-tests.sh seats one-pane inbox-focus` passes,
   with a test for each of the three faults and each missing path
-- [ ] **T2 — Every work can be attached by name** — tier: standard; files: `scope/command.ts`,
+- [x] **T2 — Every work can be attached by name** — tier: standard; files: `scope/command.ts`,
   `scope/model.ts`, `state.ts`, `local.ts`, `register.tsx`, `tests/attach-command.test.tsx`,
   `tests/scope-kit.ts`, `tests/fixtures.ts`, `README.md`.
   Faults 4 and 6 of #89 as the Approach says. `attachCommand` is told whether the refresh failed, and
@@ -130,7 +130,7 @@ None
   slug equal to another work's branch, a slug equal to the branch of an act, a registry that became
   unreadable after an empty read and after one with items, and a first refresh that failed. Every
   name listed in an answer attaches exactly one work
-- [ ] **T3 — A watched pull request stands with its work** — tier: standard; files:
+- [x] **T3 — A watched pull request stands with its work** — tier: standard; files:
   `watch/model.ts`, `watch/watcher.ts`, `view/work-plan.ts`, `inbox/collect.ts`, `scope/pulls.ts`,
   `tests/work-other.test.tsx`, `tests/inbox-scope.test.tsx`, `tests/work-tab-kit.ts`.
   Fault 5 of #89. `PullView` gets `worktree: string`, empty when the target names none. The new
@@ -138,14 +138,14 @@ None
   used by `watchLines` and by `inbox/collect.ts` in place of `ownerOfBranch`. Leave `scope/model.ts`
   alone, T2 changes it. Rules: GENERAL-1, GENERAL-17; done when: `some-tests.sh work- inbox-scope`
   passes with two open repositories that hold a branch of the same name
-- [ ] **T4 — A call attaches and reports what it did** — tier: standard; files: `items/actions.ts`,
+- [x] **T4 — A call attaches and reports what it did** — tier: standard; files: `items/actions.ts`,
   `items/handover.ts`, `tests/items-handover.test.tsx`, `tests/items-again.test.tsx`.
   Faults 7 and 8 of #89. After `draft` or `start`, the scope is `auto` when the named work is the one
   this session registered last, else that item. `takeOver` answers
   `{ reply: string; isTaken: boolean }`, and `takeOverNamed` no longer reads the registry again.
   Rules: GENERAL-1, GENERAL-2; done when: `some-tests.sh items-` passes, with `start` and `draft`
   called again on the older of two works, and a store that fails right after the takeover
-- [ ] **T5 — A saved question is not asked twice** — tier: junior; files: `inbox/asked.ts`,
+- [x] **T5 — A saved question is not asked twice** — tier: junior; files: `inbox/asked.ts`,
   `inbox/questions.ts`, `tests/questions-files.test.tsx`.
   Fault 9 of #89. In `rememberAsked` (`inbox/asked.ts`) move the assignment to `here` above the
   `await update(...)`. In `askQuestion` (`inbox/questions.ts`) replace
@@ -156,7 +156,7 @@ None
   as object, () => ({ deny: 'asked is locked' }))`); the question is open in Needs you exactly once,
   `ask_user` answers as for any saved question, and a toast names the reason. done when:
   `some-tests.sh questions-` passes
-- [ ] **T6 — Task titles over two lines are read** — tier: standard; files: `plan.ts`,
+- [x] **T6 — Task titles over two lines are read** — tier: standard; files: `plan.ts`,
   `tasks/files.ts`, `tasks/tick.ts`, `tasks/check.ts`, `items/freeze.ts`,
   `tests/plan-parts.test.ts`, `tests/tasks-tick.test.ts`, `tests/tasks-files.test.ts`,
   `tests/tasks-check.test.ts`, `tests/items-freeze.test.ts`,
