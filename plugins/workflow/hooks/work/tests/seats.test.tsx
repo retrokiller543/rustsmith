@@ -365,9 +365,9 @@ for (const [seat, , , tab] of VIEWS) {
     const { $, handed, held, opens } = seatSession({ stored: { seat, tab } })
     const redrawing = { ...$, state: { ...$.state, get: (...args: Parameters<typeof $.state.get>) => (noteDrawn('inline'), $.state.get(...args)) } } as unknown as typeof $
 
-    noteDrawn('full')
     const { hook } = closeHooks()
 
+    noteDrawn('full')
     expect(await hook(redrawing, { id: WORK_PANE, origin: { kind: 'person' } }, async e => void handed.push(e))).toEqual({ value: undefined })
     forgetDrawn()
     expect(handed).toEqual([])

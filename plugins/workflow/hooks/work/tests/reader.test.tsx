@@ -4,9 +4,9 @@ import { partsOf } from '../view/plan-text'
 import { slug } from '../view/inbox'
 import { ROOT } from './fixtures'
 import { everyKind, QUESTION_KEY, stateHolds } from './inbox-cards-kit'
-import { ask, askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, mountInbox, openCard, openItem, requestHost, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
+import { ask, askedFlags, askedTab, cards, fields, FULL, hotkeys, listed, markdown, openCard, openItem, shownPart, shownText, THREE_PARTS, type InboxUi } from './inbox-kit'
 import { PLAN, readyKey } from './items-kit'
-import { afterTamper, openRows, planReader, rows, sourceShown } from './reader-kit'
+import { afterTamper, noticeReader, openRows, planReader, rows, sourceShown, zoneReader } from './reader-kit'
 import { sha256, tabLabels } from './session-kit'
 
 const LONG = `${PLAN}\n## Notes\n\n${'A line of a paragraph that goes on for a while.\n\n'.repeat(900)}## End\n\nThe \u202eend.\n`
@@ -158,7 +158,7 @@ test('a plan that is not open says nothing of its stored text, which is not chec
 })
 
 test('v shows the open item as it is stored and back, with the invisible characters named only there', async ($, on) => {
-  const { ui: reader } = await askedTab($, on, [['Which zone?', { context: 'It **names**\u202e it.' }]], FULL)
+  const { ui: reader } = await zoneReader($, on, 'It **names**\u202e it.')
 
   expect(await markdown(reader)).toEqual(['It **names**\u202e it.'])
   await reader.press({ key: 'hint-source' })
@@ -236,7 +236,7 @@ test('an outline lists forty headings and says how many more there are', async (
 })
 
 test('a question has no outline and no line about a stored text', async ($, on) => {
-  const { ui: reader } = await askedTab($, on, [['Which zone?', { context: '## A heading\n\ntext' }]], FULL)
+  const { ui: reader } = await zoneReader($, on, '## A heading\n\ntext')
 
   expect(await outline(reader)).toEqual([])
   expect(await shownText(reader)).not.toContain('stored text')
@@ -286,7 +286,7 @@ test('a Reader that a dialog docked draws the docked tab, and f gives it the who
 })
 
 test('a long text of a question is read part by part', async ($, on) => {
-  const { ui: reader } = await askedTab($, on, [['Which zone?', { context: THREE_PARTS }]], FULL)
+  const { ui: reader } = await zoneReader($, on, THREE_PARTS)
   const [one] = await listed(reader)
 
   await reader.press({ key: `next-${one?.id}` })
@@ -295,7 +295,7 @@ test('a long text of a question is read part by part', async ($, on) => {
 })
 
 test('a notice is put away in the Reader, which says so when nothing is left', async ($, on) => {
-  const { ui: reader } = await askedTab($, on, [], { ...FULL, host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]) })
+  const { ui: reader } = await noticeReader($, on)
   const [one] = await listed(reader)
 
   expect(await shownText(reader)).not.toContain('0: send')
@@ -305,7 +305,7 @@ test('a notice is put away in the Reader, which says so when nothing is left', a
 })
 
 test('a full Reader with nothing left to read still says f and Escape leave and w opens the Workbench, and w opens it', async ($, on) => {
-  const { trace, ui: reader } = await askedTab($, on, [], { ...FULL, host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]) })
+  const { trace, ui: reader } = await noticeReader($, on)
   const [one] = await listed(reader)
 
   await reader.press({ key: `seen-${one?.id}` })

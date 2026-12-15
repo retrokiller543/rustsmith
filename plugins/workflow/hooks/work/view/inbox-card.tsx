@@ -29,8 +29,8 @@ export type CardActions = {
 /** One item as it is drawn: its element id, the key of its card, which no other card has even when two items share theirs, and the answer drafted for it. */
 export type Shown = { item: InboxItem; id: string; card: string; draft: Draft | undefined }
 
-/** What the open item needs besides: what is unfolded, what is typed in its answer field, its texts as they are drawn, by id, the columns it has for them and the rows the pane may show at once, whether the pane is the Reader, which always shows the text of a plan, and whether an approval is for the stored text of a plan, which is false only once that was checked. */
-export type Opened = { unfolded: Unfolded; typed: string; texts: ReadonlyMap<string, RenderElement>; columns: number; bodyRows: number; isReading: boolean; isExact: boolean }
+/** What the open item needs besides: what is unfolded, what is typed in its answer field, its texts as they are drawn, by id, the columns it has for them and the rows the pane may show at once, whether the pane is the Reader, which always shows the text of a plan, whether an approval is for the stored text of a plan, which is false only once that was checked, and whether its title, what it says of itself or its body is cut here, so that it is not drawn as the exact text. */
+export type Opened = { unfolded: Unfolded; typed: string; texts: ReadonlyMap<string, RenderElement>; columns: number; bodyRows: number; isReading: boolean; isExact: boolean; isCut: boolean }
 
 /** The part of a body that is shown: its text, where that starts in the body, its index and how many parts there are. */
 export type Part = { text: string; start: number; at: number; count: number }
@@ -102,12 +102,12 @@ export function detailTexts({ item, id }: Shown, columns: number): DrawnText[] {
   return item.options.map((option, index) => ({ id: `detail-${id}-${index}`, text: option.detail, columns })).filter(({ text }) => text !== '')
 }
 
-/** The texts of an open card to draw as Markdown: the shown part of its body, and the detail of each option. */
+/** The texts of an open card to draw as Markdown: the shown part of its body, and the detail of each option, but for a held item, which offers none. */
 export function textsOf(shown: Shown, opened: Pick<Opened, 'unfolded' | 'columns' | 'isReading'>): DrawnText[] {
   const part = partOf(shown, opened)
   const body = part === null ? [] : [{ id: `body-${shown.id}`, text: part.text, columns: opened.columns }]
 
-  return [...body, ...detailTexts(shown, opened.columns)]
+  return [...body, ...(shown.item.held === undefined ? detailTexts(shown, opened.columns) : [])]
 }
 
 /** The title of an item on one line; never blank. */
@@ -156,10 +156,10 @@ export function foldedCard(elements: Elements, shown: Shown, actions: CardAction
   )
 }
 
-/** The shown part of a body, with what a plan says above its text and the number of the part when there are several. */
-export function bodyBlock({ Box, Text }: Elements, { item, id }: Shown, { at, count }: Part, text: RenderElement | undefined, isExact: boolean) {
+/** The shown part of a body, with what a plan says above its text, which is never called the exact one while `isCut` says that it is cut, and the number of the part when there are several. */
+export function bodyBlock({ Box, Text }: Elements, { item, id }: Shown, { at, count }: Part, text: RenderElement | undefined, { isExact, isCut }: Pick<Opened, 'isExact' | 'isCut'>) {
   const part = count === 1 ? '' : `part ${at + 1} of ${count}`
-  const claim = item.approves === undefined ? '' : isExact ? 'This is the exact text you approve' : 'This is not the text you would approve'
+  const claim = item.approves === undefined ? '' : !isExact ? 'This is not the text you would approve' : isCut ? 'This is only a piece of the text you approve' : 'This is the exact text you approve'
   const note = claim === '' ? part : `${[claim, part].filter(one => one !== '').join(', ')}:`
 
   return (
@@ -331,9 +331,9 @@ export function openCard(elements: Elements, shown: Shown, opened: Opened, actio
     elements,
     { id, tone: TONE[item.kind], isFocused: true },
     <Box flexDirection="column">
-      {itemHead(elements, shown, { position: '', isListed: false, isExact: opened.isExact }, actions)}
+      {itemHead(elements, shown, { position: '', isListed: false, isExact: opened.isExact && !opened.isCut }, actions)}
       {switcher}
-      {part !== null && bodyBlock(elements, shown, part, opened.texts.get(`body-${id}`), opened.isExact)}
+      {part !== null && bodyBlock(elements, shown, part, opened.texts.get(`body-${id}`), opened)}
       {itemAnswer(elements, shown, opened, actions)}
     </Box>,
   )

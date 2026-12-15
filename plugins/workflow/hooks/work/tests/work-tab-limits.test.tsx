@@ -6,8 +6,6 @@ import { REQUEST, ROOT } from './fixtures'
 import { openTab, texts } from './session-kit'
 import { ACT, BUILT_ACT, drawnAt, forgeOf, pull, READ_THREADS, startWork } from './work-tab-kit'
 
-const MANY = planOf('many', bareBranches(60, 'feat'))
-
 test('an attached item whose pull request failed its CI is not drawn as green', async ($, on) => {
   await startWork($, on, [BUILT_ACT], [pull({ checks: ['FAILURE'] })])
 

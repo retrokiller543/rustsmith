@@ -19,7 +19,7 @@ export type InboxActions = CardActions & {
   discard: () => void
 }
 
-/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, what is typed in the answer field of the open item, its texts as they are drawn, the columns it has and the rows the pane may show at once, whether it is the Reader, and whether an approval is for the stored text of the open plan. */
+/** What the tab is drawn from: its items in order, the drafts, the key of the card that is open, what is unfolded, what is typed in the answer field of the open item, its texts as they are drawn, the columns it has and the rows the pane may show at once, whether it is the Reader, whether an approval is for the stored text of the open plan, and whether the open item is cut here. */
 export type InboxView = {
   items: readonly InboxItem[]
   drafts: readonly Draft[]
@@ -31,6 +31,7 @@ export type InboxView = {
   bodyRows: number
   isReading: boolean
   isExact: boolean
+  isCut: boolean
 }
 
 /** A short FNV-1a hash, so keys that read the same once cut still differ. */
@@ -114,11 +115,11 @@ export function emptyLine({ Text }: Elements) {
 }
 
 /** The sections of the tab, each its items as cards, the open one whole, with `switcher` under its head when the pane has one. */
-export function inboxCards(elements: Elements, { items, drafts, focus, unfolded, typed, texts, columns, bodyRows, isReading, isExact }: InboxView, actions: InboxActions, switcher?: RenderElement) {
+export function inboxCards(elements: Elements, { items, drafts, focus, unfolded, typed, texts, columns, bodyRows, isReading, isExact, isCut }: InboxView, actions: InboxActions, switcher?: RenderElement) {
   const { Box } = elements
   const shown = shownItems(items, drafts)
   const opened = openedItem(shown, focus)
-  const look = { unfolded, typed, texts, columns: innerColumns(columns), bodyRows, isReading, isExact }
+  const look = { unfolded, typed, texts, columns: innerColumns(columns), bodyRows, isReading, isExact, isCut }
 
   return sectioned(shown, one => one.item.kind).map(({ section, heading, entries }) => (
     <Box key={`section-${section}`} flexDirection="column" marginBottom={1}>

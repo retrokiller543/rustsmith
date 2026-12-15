@@ -1,4 +1,4 @@
-import type { RenderChildren } from 'claude-code'
+import type { RenderChildren, RenderElement } from 'claude-code'
 
 import { sectionRule } from './card'
 import { type InboxActions, type InboxView, emptyLine, hintLine, inboxCards, openedItem, sendBar, shownItems } from './inbox'
@@ -130,6 +130,16 @@ function hints(elements: Elements, needs: Needs, opened: Shown | undefined, keys
   if (needs.kind === 'unread' || opened === undefined) return hintRow(elements, viewHints(elements, keys))
 
   return hintLine(elements, opened.item, needs.actions, [viewHint(elements, opened, needs.look?.isSource ?? false, needs.actions), ...viewHints(elements, keys)])
+}
+
+/** What is drawn of a long text there was no room for, with the line that says where it is whole, `home` the view that shows it; with nothing drawn of it the line says that it is left out. */
+export function cutText({ Box, Text }: Elements, drawn: RenderElement | undefined, home: string): RenderElement {
+  return (
+    <Box flexDirection="column">
+      {drawn}
+      <Text color="warning">{`${drawn === undefined ? 'Left out' : 'Cut'} here. ${home} shows it whole.`}</Text>
+    </Box>
+  )
 }
 
 /** The pane when it is too narrow for the columns: what it needs, and the way back to the docked tab. */

@@ -8,7 +8,7 @@ import { askedElsewhere, CONSENT_DETAIL, heldKey, CONSENT_KEY, everyKind, GATE_R
 import { ask, hotkeys, listed, openInbox, openItem, request, shownText, titles } from './inbox-kit'
 import { refOf } from '../scope/model'
 import { board } from '../state'
-import { checkoutAtPath, planIn, REPO_A, REPO_B, setBoard, unreadableScope, watchedPull } from './scope-kit'
+import { sameBranchInTwoRepos, unreadableScope, watchedPull } from './scope-kit'
 import { bandRow, runWork } from './session-kit'
 
 const OWNER_TITLES = ['Approve this plan: CSV export', 'Give up old', '#12 reply: rename it', 'F1 handle leaks', 'GENERAL-18 src/tz.rs:7 decide whether the retry path needs a test', 'Q1 Name the flag?', 'Load on create?', 'Gate blocked on main', 'Ready for your review: 2026-12-12-export', '#12 fix: typo fixed']
@@ -352,11 +352,9 @@ for (const { whose, setup } of [
 }
 
 test('a pending reply of the watch belongs to the work whose checkout the pull request names, also when works of two repositories hold a branch of that name', () => {
-  const app = planIn('x', '/w/app-x', REPO_A)
-  const other = planIn('x', '/w/other-x', REPO_B)
+  const { other } = sameBranchInTwoRepos()
   const reply = { number: 2, id: null, kind: 'reply', summary: 'rename it', draft: null, files: [], digest: 'd' }
 
-  setBoard([app, other], [checkoutAtPath('/w/app-x', REPO_A, 'feat/x'), checkoutAtPath('/w/other-x', REPO_B, 'feat/x')])
   board.watch = { pulls: [watchedPull(1, { branch: 'feat/x', worktree: '/w/app-x' }), watchedPull(2, { branch: 'feat/x', worktree: '/w/other-x' })], pending: 1, items: [reply], done: [], problems: [] }
 
   expect(collectInbox({ next: 1, open: [] }).find(item => item.kind === 'approval')?.work).toEqual(refOf(other))

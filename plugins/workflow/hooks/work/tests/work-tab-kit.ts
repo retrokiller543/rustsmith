@@ -1,6 +1,6 @@
 import type { ActItem, PlanItem, WorkItem } from '../items/model'
 import { allMerged, BOTTOM, FOLDER, keptItems, unset, UPPER } from './items-kit'
-import { NO_FORGE, REQUEST, ROOT } from './fixtures'
+import { NO_FORGE, REQUEST, ROOT, type Reply } from './fixtures'
 import type { TestEngine, TestOn } from './fixtures'
 import { gate, type Extra, REGISTERED, registeredPlan, start, tick, UPPER_FOLDER } from './registered-kit'
 import { keptScope } from './scope-kit'
@@ -42,6 +42,13 @@ export function watching(count: 1 | 2): string {
 /** The forge answers of a GitHub repository whose pull requests are `pulls`. */
 export function forgeOf(pulls: object[]): Extra['commands'] {
   return { 'git remote get-url origin': { stdout: 'git@github.com:acme/app.git\n' }, 'gh auth status': {}, 'gh pr list': { stdout: JSON.stringify(pulls) } }
+}
+
+/** A forge that can go down: `respond` answers the listing of pull requests with `no network` once `goDown` was called, and leaves every other command to the test. */
+export function failingForge(): { respond: (line: string) => Reply | undefined; goDown: () => void } {
+  let isDown = false
+
+  return { respond: line => (isDown && line.startsWith('gh pr list') ? { exitCode: 1, stderr: 'no network' } : undefined), goDown: () => { isDown = true } }
 }
 
 /** A pull request of the bottom branch as `gh` lists it, with these fields changed. */

@@ -8,8 +8,8 @@ import { OWNER_SCOPE } from './inbox-cards-kit'
 import { bareBranch, BOTTOM, FOLDER, planOf, SLUG, UPPER } from './items-kit'
 import { REGISTERED, registeredPlan, tick, UPPER_FOLDER } from './registered-kit'
 import { keptScope, unreadableQuestions } from './scope-kit'
-import { bandRow, mountBand, openSidebar, spawnImplementer } from './session-kit'
-import { BUILT_ACT, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
+import { bandRow, mountBand, openSidebar, runWork, spawnImplementer } from './session-kit'
+import { BUILT_ACT, failingForge, forgeOf, pull, READ_THREADS, startWork, UNREADABLE, watching } from './work-tab-kit'
 
 const PULL = pull({ checks: ['FAILURE'] })
 const GREEN = pull()
@@ -128,6 +128,40 @@ test('a handed over stack says the stack is ready for you', async ($, on) => {
   const look = await banded($, on, { items: [stacked], pulls: [GREEN, upper], ticked: ['T1', 'T2', 'T3'], commands: READ_THREADS, files: { [REQUEST]: watching(2) } })
 
   expect(await look()).toBe('● 2026-12-12-export Review · 2 PRs green · stack ready for you  /work')
+})
+
+/** Re-reads the forge, which is down by now, and expects the band to say `fact` as last read and the forge as unreadable. */
+async function expectLastRead($: TestEngine, fact: string): Promise<void> {
+  await runWork($, 'work')
+
+  const row = await bandRow($, 120)
+
+  expect(row).toContain(`${fact}, last read`)
+  expect(row).toContain('GitHub cannot be read')
+}
+
+test('a failed CI stays in the band as last read once the forge cannot be read', async ($, on) => {
+  const forge = failingForge()
+
+  await startWork($, on, [registeredPlan(UPPER_FOLDER)], [PULL], { respond: forge.respond }, { bottom: tick(REGISTERED, 'T1', 'T3') })
+  await (await openSidebar($)).unmount()
+  expect(await bandRow($, 120)).toContain('CI failed on #12')
+
+  forge.goDown()
+  await expectLastRead($, 'CI failed on #12')
+})
+
+test('a conflict stays in the band as last read once the forge cannot be read', async ($, on) => {
+  const forge = failingForge()
+  const view = { stdout: JSON.stringify({ state: 'OPEN', isDraft: false, commit: 'abc', checks: ['SUCCESS'], mergeable: 'CONFLICTING' }) }
+
+  await startWork($, on, [HANDED], [GREEN], { commands: { ...forgeOf([GREEN]), ...READ_THREADS, 'gh pr view': view }, files: { [REQUEST]: watching(1) }, respond: forge.respond }, { bottom: tick(REGISTERED, 'T1', 'T3') })
+  await (await openSidebar($)).unmount()
+  expect(await bandRow($, 120)).toContain('#12 conflicts')
+  expect(await bandRow($, 120)).not.toContain('last read')
+
+  forge.goDown()
+  await expectLastRead($, '#12 conflicts')
 })
 
 test('a handed over item whose pull request went red again is not ready', async ($, on) => {

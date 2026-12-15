@@ -1,14 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
 import { fakeHost, NO_FORGE } from './fixtures'
-import { stateHolds } from './inbox-cards-kit'
 import { settled } from './focus-kit'
 import { hotkeys, moveRing, shownText } from './inbox-kit'
 import { begin, DRAFT, FOLDER, PLAN, show } from './items-kit'
 import { tamper } from './reader-kit'
 import { DOCKS } from './seats-kit'
 import { keysOf, runWork, startSession } from './session-kit'
-import { columnsOf, mountWorkbench, openWorkbench, viewId, workbenchSession } from './workbench-kit'
+import { columnsOf, mountWorkbench, openWorkbench, viewId, workbenchAfterBreak, workbenchSession } from './workbench-kit'
 
 test('the ring moving to an element of another card of Needs you in the Workbench opens that card', async ($, on) => {
   await workbenchSession($, on)
@@ -61,14 +60,7 @@ for (const key of ['narrow-dock', 'hint-f', 'hint-w']) {
 }
 
 test('a failing read of the source state is told under the Needs you heading while Work, Tasks and Review are drawn', async ($, on) => {
-  let isBroken = false
-
-  on('state.get', { plugin: 'workflow', key: 'source' } as object, (_, e, next) => (isBroken ? { deny: 'source is locked' } : next(e)))
-  await workbenchSession($, on)
-  isBroken = true
-
-  const ui = await openWorkbench($)
-  const [work, review, needs] = await columnsOf(ui)
+  const { ui, work, review, needs } = await workbenchAfterBreak($, on, 'source', 'source is locked')
 
   expect(needs?.text).toContain('NEEDS YOU · ?')
   expect(needs?.text).toContain('source is locked')
@@ -97,14 +89,7 @@ test('with no work item, plan, review or question each column keeps its heading,
 })
 
 test('questions that cannot be read are told under the Needs you heading while Work, Tasks and Review are drawn', async ($, on) => {
-  let isBroken = false
-
-  on('state.get', { plugin: 'workflow', key: 'questions' } as object, (_, e, next) => (isBroken ? { deny: 'questions are locked' } : next(e)))
-  await workbenchSession($, on)
-  isBroken = true
-
-  const ui = await openWorkbench($)
-  const [work, review, needs] = await columnsOf(ui)
+  const { ui, work, review, needs } = await workbenchAfterBreak($, on, 'questions', 'questions are locked')
 
   expect(needs?.text).toContain('NEEDS YOU · ?')
   expect(needs?.text).toContain('Needs you could not be read: ')

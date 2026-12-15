@@ -3,7 +3,7 @@ import { branchFacts, checkoutOfBranch, hasPassed, isForgeStatusRead } from '../
 import type { WorkBranch } from '../items/model'
 import { itemId } from '../items/model'
 import { type BranchFacts, type Stage, branchStage, isPullRead, redReasons } from '../items/stages'
-import type { BoardItem, CiState, Checkout } from '../state'
+import type { BoardItem, CiRead, Checkout } from '../state'
 import { board } from '../state'
 import { shownLine } from './plan-text'
 import { type Tone, keepFirst, plural, uniqueKeys } from './shared'
@@ -27,8 +27,10 @@ export type TreeSection = { key: string; heading: string | null; groups: TreeGro
 const READ_FROM: readonly Stage[] = ['green', 'review']
 
 /** The part that tells a CI state: null is no CI, which is a fact and drawn plain. */
-export function ciPart(ci: CiState | null): Part {
+export function ciPart(ci: CiRead): Part {
   switch (ci) {
+    case 'unread':
+      return { text: 'CI ?', tone: null }
     case 'passed':
       return { text: 'CI ✓', tone: 'success' }
     case 'failed':
@@ -159,28 +161,30 @@ function groupsOf(item: string, branches: readonly BranchLine[], key: string): T
   return groups
 }
 
-/** The stacks of an item with their branches. The card takes at most `budget.branches` branches in all off the budget and draws them, and how many were left out is counted. `lines` are the lines of every branch of the item, drawn or not. */
+/** The stacks of an item with their branches. The card takes at most `budget.branches` branches in all off the budget and draws them, the live ones of every stack before the merged ones, each in stack order, and how many were left out is counted. `lines` are the lines of every branch of the item, drawn or not. */
 export function treeOf(entry: BoardItem, key: string, budget: { branches: number }): { sections: TreeSection[]; leftOut: number; lines: BranchLine[] } {
   const { item } = entry
   const stacks = item.kind === 'plan' ? item.stacks.map(stack => ({ name: stack.name, base: stack.base, branches: stack.branches })) : [{ name: '', base: '', branches: [item.branch] }]
   const names = uniqueKeys(stacks.flatMap(stack => stack.branches.map(branch => `${key}:${branch.name}`)))
   const sectionKeys = uniqueKeys(stacks.map(stack => `${key}-stack-${stack.name}`))
-  const every: BranchLine[] = []
   let at = 0
-  let leftOut = 0
 
-  const sections = stacks.map((stack, index): TreeSection => {
-    const kept = Math.min(stack.branches.length, Math.max(0, budget.branches))
-    const all = stack.branches.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
-    const lines = keepFirst(all, kept, line => (line.stage === 'merged' && !line.isHere ? 1 : 0))
+  const all = stacks.map(stack => {
+    const lines = stack.branches.map((branch, place) => branchLine(entry, branch, names[at + place] ?? `${key}-branch-${at + place}`))
 
-    every.push(...all)
     at += stack.branches.length
-    budget.branches -= kept
-    leftOut += stack.branches.length - kept
 
-    return { key: sectionKeys[index] ?? `${key}-stack-${index}`, heading: item.kind === 'plan' && stacks.length > 1 ? `${shownLine(stack.name)} · on ${shownLine(stack.base)}` : null, groups: groupsOf(itemId(item), lines, sectionKeys[index] ?? key) }
+    return lines
+  })
+  const every = all.flat()
+  const kept = new Set(keepFirst(every, budget.branches, line => (line.stage === 'merged' && !line.isHere ? 1 : 0)))
+  const sections = stacks.map((stack, index): TreeSection => {
+    const sectionKey = sectionKeys[index] ?? `${key}-stack-${index}`
+
+    return { key: sectionKey, heading: item.kind === 'plan' && stacks.length > 1 ? `${shownLine(stack.name)} · on ${shownLine(stack.base)}` : null, groups: groupsOf(itemId(item), (all[index] ?? []).filter(line => kept.has(line)), sectionKey) }
   })
 
-  return { sections, leftOut, lines: every }
+  budget.branches -= kept.size
+
+  return { sections, leftOut: every.length - kept.size, lines: every }
 }

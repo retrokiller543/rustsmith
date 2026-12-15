@@ -4,7 +4,7 @@ import { consentsKey } from '../items/consent'
 import { itemsKey } from '../items/registry'
 import { reviewsKey } from '../items/review'
 import { act, beside, bothBranches, consent, finishing, GONE, keptConsents, left, OTHER, sessionFile, SESSIONS, TICKED, world } from './finish-kit'
-import { lines, ROOT, type Reply } from './fixtures'
+import { lines, ROOT, type Reply, type TestEngine, type TestOn } from './fixtures'
 import { stateHolds } from './inbox-cards-kit'
 import { openInbox, shownText, shownTitles, titles } from './inbox-kit'
 import { BOTTOM, DRAFT, FOLDER, planItem, registered, SLUG, unset, UPPER, work } from './items-kit'
@@ -272,21 +272,29 @@ test('taking a plan over sets the scope back to auto, so that the work taken ove
   expect(scope.kept).toEqual({ kind: 'auto' })
 })
 
-test('a scope that cannot be kept after a take-over is told in a toast, and the take-over stands', async ($, on) => {
-  keptScope(on, { kind: 'none' })
-  on('state.set', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: 'the store is full' }))
-
+/** A session beside the one that holds the plan takes it over, asked, answered and asked again; gives the trace and the last reply. */
+async function takenOver($: TestEngine, on: TestOn) {
   const trace = await beside($, on, sessionFile('s1', 10))
 
   await work($, 'take-over', { slug: SLUG })
   await consent($, 'take-over')
-  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+
+  return { trace, reply: await work($, 'take-over', { slug: SLUG }) }
+}
+
+test('a scope that cannot be kept after a take-over is told in a toast, and the take-over stands', async ($, on) => {
+  keptScope(on, { kind: 'none' })
+  on('state.set', { plugin: 'workflow', key: 'scope' } as object, () => ({ deny: 'the store is full' }))
+
+  const { trace, reply } = await takenOver($, on)
+
+  expect(reply).toContain(`${SLUG} is this session's now`)
   expect(trace.toasts).toContainEqual(expect.stringContaining('The scope could not be kept: '))
   expect(registered(trace)).toEqual([bothBranches()])
 })
 
-test('a take-over is reported as done when the registry cannot be read right after it moved the work', async ($, on) => {
-  const scope = stateHolds(on, 'scope', { kind: 'none' })
+/** A flag that says the registry was written, which the hook on its write raises. */
+function whenMoved(on: TestOn): { isDone: boolean } {
   const moved = { isDone: false }
 
   on('store.set', { key: itemsKey(ROOT) } as object, (_, e, next) => {
@@ -294,32 +302,31 @@ test('a take-over is reported as done when the registry cannot be read right aft
 
     return next(e)
   })
+
+  return moved
+}
+
+test('a take-over is reported as done when the registry cannot be read right after it moved the work', async ($, on) => {
+  const scope = stateHolds(on, 'scope', { kind: 'none' })
+  const moved = whenMoved(on)
+
   on('store.get', { key: itemsKey(ROOT) } as object, (_, e, next) => (moved.isDone ? { deny: 'the registry is unreadable' } : next(e)))
 
-  const trace = await beside($, on, sessionFile('s1', 10))
+  const { trace, reply } = await takenOver($, on)
 
-  await work($, 'take-over', { slug: SLUG })
-  await consent($, 'take-over')
-  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+  expect(reply).toContain(`${SLUG} is this session's now`)
   expect(scope.kept).toEqual({ kind: 'item', repo: ROOT, id: `plan:${SLUG}` })
   expect(registered(trace)).toEqual([bothBranches()])
 })
 
 test('a take-over is reported as done when the answered question cannot be cleared afterwards', async ($, on) => {
-  const moved = { isDone: false }
+  const moved = whenMoved(on)
 
-  on('store.set', { key: itemsKey(ROOT) } as object, (_, e, next) => {
-    moved.isDone = true
-
-    return next(e)
-  })
   on('store.set', { key: consentsKey(ROOT) } as object, (_, e, next) => (moved.isDone ? { deny: 'the answers are locked' } : next(e)))
 
-  const trace = await beside($, on, sessionFile('s1', 10))
+  const { trace, reply } = await takenOver($, on)
 
-  await work($, 'take-over', { slug: SLUG })
-  await consent($, 'take-over')
-  expect(await work($, 'take-over', { slug: SLUG })).toContain(`${SLUG} is this session's now`)
+  expect(reply).toContain(`${SLUG} is this session's now`)
   expect(trace.toasts).toContainEqual(expect.stringContaining('The answered question could not be cleared: '))
   expect(registered(trace)).toEqual([bothBranches()])
 })

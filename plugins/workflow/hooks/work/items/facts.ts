@@ -46,6 +46,11 @@ export function isForgeStatusRead(status: ForgeStatus | undefined): boolean {
   return status?.kind === 'ok' || status?.kind === 'no-origin'
 }
 
+/** Whether the forge of every repository of an item was read, which the band and the Work tab both ask before they call a red fact current. */
+export function isItemForgeRead(entry: BoardItem): boolean {
+  return forgeOf(entry).every(status => isForgeStatusRead(status))
+}
+
 /** The state of a checkout's gate as the status counts it. The gate counts only when the gate tool wrote it. A pass counts only for a code gate that still covers the tree; a stale pass or a pass of a plan gate is none. */
 function gateStateOf(checkout: Checkout | null): GateState | null {
   const gate = checkout === null ? null : writtenGate(checkout)

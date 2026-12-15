@@ -31,7 +31,7 @@ async function writeAsked($: EngineInterface, change: (current: readonly string[
   await update($, asked, current => {
     sent = [...unwritten]
 
-    return change(current)
+    return [...new Set([...change(current), ...unwritten])]
   })
 
   for (const key of sent) unwritten.delete(key)
@@ -44,7 +44,7 @@ export async function rememberAsked($: EngineInterface, question: Pick<Question,
   here = new Set([...here, identity])
   unwritten.add(identity)
 
-  await writeAsked($, current => [...new Set([...current, ...unwritten])])
+  await writeAsked($, current => [...current])
 }
 
 /** Follows the questions that were given a new number when they were saved, and forgets those that no longer exist among `open`. */
@@ -62,5 +62,5 @@ export async function followAsked($: EngineInterface, renamed: readonly Renumber
 
   for (const key of pending) unwritten.add(key)
 
-  await writeAsked($, current => [...new Set([...next(current), ...unwritten])])
+  await writeAsked($, next)
 }

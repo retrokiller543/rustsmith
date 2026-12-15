@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { ActItem, PlanItem } from '../items/model'
+import type { ActItem } from '../items/model'
 import { itemsKey } from '../items/registry'
 import { ROOT } from './fixtures'
 import { answer, begin, BOTTOM, changed, COPY, DRAFT, FOLDER, keptItems, PLAN, planItem, registered, show, SLUG, unset, UPPER, work } from './items-kit'

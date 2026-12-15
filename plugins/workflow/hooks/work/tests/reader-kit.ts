@@ -1,7 +1,7 @@
 import { reviewsKey } from '../items/review'
 import { slug } from '../view/inbox'
 import { ROOT, type TestEngine, type TestOn, type Trace } from './fixtures'
-import { type InboxSize, type InboxUi, openInbox, openReader } from './inbox-kit'
+import { askedTab, FULL, type InboxSize, type InboxUi, openInbox, openReader, requestHost } from './inbox-kit'
 import { begin, DRAFT, readyKey, show } from './items-kit'
 
 /** A session in which a plan of this text waits for its approval, and the Reader open on it; the host's trace, the Reader and the element id of the plan's item. */
@@ -11,6 +11,16 @@ export async function planReader($: TestEngine, on: TestOn, text: string, size: 
   await show($)
 
   return { trace, ui: await openReader($, size), id: slug(await readyKey(text)) }
+}
+
+/** The full Reader open on one question, `Which zone?`, whose stored text is `context`. */
+export async function zoneReader($: TestEngine, on: TestOn, context: string) {
+  return askedTab($, on, [['Which zone?', { context }]], FULL)
+}
+
+/** The full Reader of a session that asked nothing and holds one notice, a fixed typo of the pull request #12. */
+export async function noticeReader($: TestEngine, on: TestOn) {
+  return askedTab($, on, [], { ...FULL, host: requestHost([{ number: 12, kind: 'fix', summary: 'typo fixed', at: 'then' }]) })
 }
 
 /** Changes the stored text of the plan that waits, and its draft with it, and leaves the digest an approval of it is kept under. */

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { BranchFacts, PullFacts } from '../items/stages'
-import { branchStage, handoffProblems, planStage, redReasons } from '../items/stages'
+import { branchStage, handoffProblems, isPullRead, planStage, redReasons } from '../items/stages'
 
 const PULL: PullFacts = { number: 12, state: 'open', ci: 'passed', openBotThreads: 0, isConflicted: false }
 
@@ -40,6 +40,15 @@ test('no CI, no open bot thread, and what the forge does not say count as green'
 
   expect(redReasons(unknown)).toEqual([])
   expect(branchStage(facts({ isHandedOff: true, pull: unknown }))).toBe('review')
+})
+
+test('a CI that was not read is not green, though nothing is red for it', () => {
+  const unread: PullFacts = { ...PULL, ci: 'unread' }
+
+  expect(isPullRead(unread)).toBe(false)
+  expect(isPullRead(PULL)).toBe(true)
+  expect(isPullRead({ ...PULL, ci: null })).toBe(true)
+  expect(redReasons(unread)).toEqual([])
 })
 
 test('a handed-off branch that turns red is back at green, with the reason', () => {

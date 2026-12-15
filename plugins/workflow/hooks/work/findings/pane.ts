@@ -16,7 +16,7 @@ import { readScope } from '../scope/state'
 import { goTo } from '../seats'
 import { shownItems } from '../view/inbox'
 import { firstControl, innerColumns } from '../view/inbox-card'
-import { prepareTexts } from '../view/markdown'
+import { type DrawnText, prepareTexts } from '../view/markdown'
 import type { Elements } from '../view/shared'
 import type { ReviewActions, ReviewView } from '../view/review'
 import { type Block, type ReviewPlan, bodyOf, bodyOfRow, openKey, openableKeys, planReview } from '../view/review-plan'
@@ -106,44 +106,51 @@ function openedIn(plan: ReviewPlan, key: string | null): Opened | null {
   return null
 }
 
-/** The texts of the open item as they are drawn: a finding's text, one part of it, as Markdown and its code, or a gate row's finding and reason, one part of each; none when nothing is open. */
-async function textsOf($: EngineInterface, { elements, surface: kind, columns: width }: Drawn, opened: Opened | null, part: number): Promise<ReadonlyMap<string, RenderElement>> {
-  const surface = { surface: kind, elements }
-  const columns = innerColumns(width)
-
-  if (opened === null) return new Map()
+/** The texts of the open item to draw as Markdown in `columns`: one part of a finding's text, or of a gate row's finding and reason each; none when nothing is open. */
+function textsOf(opened: Opened | null, part: number, columns: number): DrawnText[] {
+  if (opened === null) return []
 
   if (opened.kind === 'row') {
     const { finding, reason } = bodyOfRow(opened.row, part)
-    const texts = [
+
+    return [
       ...(finding === null ? [] : [{ id: `finding-${opened.key}`, text: finding, columns }]),
       ...(reason === null ? [] : [{ id: `reason-${opened.key}`, text: reason, columns }]),
     ]
-
-    return prepareTexts($, surface, texts)
   }
 
-  const { key, result, block } = opened
-  const body = bodyOf(result, part, columns)
-  const text = body === null ? [] : [{ id: `body-${key}`, text: body.text, columns }]
+  const body = bodyOf(opened.result, part, columns)
 
-  return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place: placeIn(block.checkout, result), isStale: isStaleIn(block.checkout) }, await prepareTexts($, surface, text))
+  return body === null ? [] : [{ id: `body-${opened.key}`, text: body.text, columns }]
+}
+
+/** The wanted texts of the open item as they are drawn, with the code of a finding. */
+async function drawnTexts($: EngineInterface, { elements, surface }: Drawn, opened: Opened | null, wanted: readonly DrawnText[]): Promise<ReadonlyMap<string, RenderElement>> {
+  const texts = await prepareTexts($, { surface, elements }, wanted)
+
+  if (opened?.kind !== 'finding') return texts
+
+  const { key, result, block } = opened
+
+  return withCode($, elements, key, { fix: result.fix, isFixLong: result.isFixLong, place: placeIn(block.checkout, result), isStale: isStaleIn(block.checkout) }, texts)
 }
 
 /** What the tab is drawn on: the element table and the kind of the surface, the columns it has, and whether Needs you stands beside it. */
 export type Drawn = { elements: Elements; surface: RenderSurface; columns: number; isBeside: boolean }
 
-/** What the Review tab is drawn from but its columns, and what its controls do. Only the worktrees of the work the scope shows are reviewed here; rejects when the scope cannot be read. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
-export async function reviewView($: EngineInterface, drawn: Drawn): Promise<{ view: Omit<ReviewView, 'columns'>; actions: ReviewActions }> {
+/** What the Review tab is drawn from but its columns, the texts of it that are drawn as Markdown, as they are stored, and what its controls do. Only the worktrees of the work the scope shows are reviewed here; rejects when the scope cannot be read. Only the open finding or gate row has its text drawn as Markdown and its code read, so the drawing stays small whatever a review holds. */
+export async function reviewView($: EngineInterface, drawn: Drawn): Promise<{ view: Omit<ReviewView, 'columns'>; wanted: readonly DrawnText[]; actions: ReviewActions }> {
   const plan = planReview(scopedCheckouts(await readScope($)))
   const { open: unfolded, parts } = await readUnfolded($)
   const open = openKey(plan, unfolded)
   const opened = openedIn(plan, open)
   const waiting = await waitingIn($, plan)
-  const texts = await textsOf($, drawn, opened, parts[open ?? ''] ?? 0)
+  const wanted = textsOf(opened, parts[open ?? ''] ?? 0, innerColumns(drawn.columns))
+  const texts = await drawnTexts($, drawn, opened, wanted)
 
   return {
     view: { plan, open, parts, texts, waits: new Set(waiting.waits.keys()), unread: waiting.unread },
+    wanted,
     actions: actionsOn($, plan, waiting.waits, drawn.isBeside),
   }
 }

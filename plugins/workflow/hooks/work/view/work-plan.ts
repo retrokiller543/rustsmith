@@ -1,6 +1,6 @@
 import { baseName } from '../base-name'
 import { waitingInReview } from '../inbox/collect'
-import { checkoutPathsOf, isStageRead, isUnmerged, itemStage } from '../items/facts'
+import { checkoutPathsOf, isItemForgeRead, isStageRead, isUnmerged, itemStage } from '../items/facts'
 import type { WorkItem } from '../items/model'
 import { branchesIn, itemId, itemName, workName } from '../items/model'
 import { type Stage, stageName } from '../items/stages'
@@ -96,9 +96,11 @@ function isWaitingApproval(item: WorkItem): boolean {
   return item.kind === 'plan' && [...board.readyPlans.values()].some(plans => plans.some(plan => plan.slug === item.slug))
 }
 
-/** What a built item says when pull requests were closed without merging: its one pull request, or how many of its pull requests. */
-function closedStatus(closed: number, branches: number): string {
-  return branches === 1 ? 'built, its pull request was closed' : `built, ${plural(closed, 'pull request')} closed without merging`
+/** What a built item says when pull requests were closed without merging: its one pull request, or how many of its pull requests; `, last read` when the forge could not be read since, as the pull request may be open again. */
+function closedStatus(closed: number, branches: number, isSure: boolean): string {
+  const status = branches === 1 ? 'built, its pull request was closed' : `built, ${plural(closed, 'pull request')} closed without merging`
+
+  return isSure ? status : `${status}, last read`
 }
 
 /** The sentence under an item's name: where it stands, and what it waits on. */
@@ -114,7 +116,7 @@ function statusOf(entry: BoardItem, stage: Stage, lines: readonly BranchLine[], 
     case 'build':
       return isSure ? 'being built' : 'being built, pull requests not read yet'
     case 'ship':
-      return closed > 0 ? closedStatus(closed, lines.length) : isSure ? 'built, no pull request yet' : 'built, pull requests not read yet'
+      return closed > 0 ? closedStatus(closed, lines.length, isItemForgeRead(entry)) : isSure ? 'built, no pull request yet' : 'built, pull requests not read yet'
     case 'green':
       return held > 0 ? `${held} of ${plural(lines.length, 'pull request')} held` : isSure ? 'green, not handed off yet' : 'green so far, some facts not read'
     case 'review':

@@ -8,6 +8,9 @@ import { runWork } from './session-kit'
 import { cellsOf } from '../view/cells'
 import { startWork } from './work-tab-kit'
 
+/** The most characters the engine takes of what a pane draws. */
+export const LIMIT = 100_000
+
 /** A mounted Workbench. */
 export type WorkbenchUi = InboxUi
 
@@ -35,6 +38,20 @@ export async function workbenchSession($: TestEngine, on: TestOn, manual = REVIE
   await ask($, 'Which port?')
 
   return trace
+}
+
+/** A session whose `key` state reads well while it starts and is locked after, with the Workbench opened on it: the Workbench and its three columns, Work, Tasks and Review, and Needs you. */
+export async function workbenchAfterBreak($: TestEngine, on: TestOn, key: 'source' | 'questions', why: string) {
+  let isBroken = false
+
+  on('state.get', { plugin: 'workflow', key } as object, (_, e, next) => (isBroken ? { deny: why } : next(e)))
+  await workbenchSession($, on)
+  isBroken = true
+
+  const ui = await openWorkbench($)
+  const [work, review, needs] = await columnsOf(ui)
+
+  return { ui, work, review, needs }
 }
 
 /** The Workbench as a pane `columns` wide, 130 unless told otherwise, with the keyboard unless told otherwise. */
@@ -103,4 +120,21 @@ export async function viewId(ui: WorkbenchUi): Promise<string> {
 /** The keys of the Source buttons the Workbench draws, one for each item that is open. */
 export async function viewKeys(ui: WorkbenchUi): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).flatMap(({ key = '' }) => (key.startsWith('source-') ? [key] : []))
+}
+
+/** About `length` characters of prose in paragraphs, each with `name` in it. */
+export function longProse(name: string, length: number): string {
+  const paragraph = `The ${name} names the zone of a time, and what it was before.\n\n`
+
+  return paragraph.repeat(Math.ceil(length / paragraph.length))
+}
+
+/** How many characters the engine did not draw for want of room, by what it says where it stopped. It cuts the tree a test sees as it cuts the one on screen, so this is its own count and not one made here. */
+export async function undrawnSize(ui: WorkbenchUi): Promise<number> {
+  return [...JSON.stringify(await ui.drawn()).matchAll(/([\d,]+) more characters?, not drawn/g)].reduce((sum, [, count = '']) => sum + Number(count.replaceAll(',', '')), 0)
+}
+
+/** The lines of the Workbench that say a text is cut and where it is whole, in order. */
+export async function cutLines(ui: WorkbenchUi): Promise<string[]> {
+  return (await ui.findAll({ type: 'Text', text: /^(Cut|Left out) here\. / })).map(({ text }) => text)
 }

@@ -145,7 +145,7 @@ async function storedOf({ item }: Shown): Promise<Stored | null> {
 }
 
 /** What a view that draws Needs you shows: the view of the tab but for the texts of the open item, its items with the one that is open, the keys of the cards, those without an answer first, and the controls. */
-export type Scene = { view: Omit<InboxView, 'texts' | 'isExact'>; shown: readonly Shown[]; opened: Shown | undefined; keys: readonly string[]; actions: ReaderActions }
+export type Scene = { view: Omit<InboxView, 'texts' | 'isExact' | 'isCut'>; shown: readonly Shown[]; opened: Shown | undefined; keys: readonly string[]; actions: ReaderActions }
 
 /** Reads what waits and what is drafted, unfolded and in focus, for a view that draws Needs you in this room. */
 export async function readScene($: EngineInterface, view: NeedsYouView, { columns, bodyRows }: FieldRoom): Promise<Scene> {
@@ -164,22 +164,25 @@ export async function readScene($: EngineInterface, view: NeedsYouView, { column
   return { view: { items, drafts, focus, unfolded, typed: opened === undefined ? '' : typedIn(opened.card), columns, bodyRows, isReading: view === 'reader' }, shown, opened, keys, actions: actionsOn($, view, shown, opened) }
 }
 
-/** The wanted texts of an item drawn as Markdown or, with `isSource`, as they are stored, with its code under them. */
-async function drawnTexts($: EngineInterface, drawing: Drawing, { id, item }: Shown, wanted: readonly DrawnText[], isSource: boolean): Promise<ReadonlyMap<string, RenderElement>> {
-  const drawn = isSource ? sourceTexts(drawing.elements, wanted) : await prepareTexts($, drawing, wanted)
-
-  return withCode($, drawing.elements, id, item, drawn)
+/** Texts drawn as Markdown or, with `isSource`, as they are stored. */
+export async function textsAs($: EngineInterface, drawing: Drawing, texts: readonly DrawnText[], isSource: boolean): Promise<ReadonlyMap<string, RenderElement>> {
+  return isSource ? sourceTexts(drawing.elements, texts) : prepareTexts($, drawing, texts)
 }
 
-/** The tab's view of a scene, finished: with the texts of the open item drawn as Markdown or, with `isSource`, as they are stored, and whether an approval is for its stored text; with no item open, the texts are none. Answers what is known of the stored text of the open plan too, which is checked while it is folded, since the card offers the approval of it all the same. */
-export async function finishedView($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, isSource: boolean): Promise<{ view: InboxView; stored: Stored | null }> {
-  if (opened === undefined) return { view: { ...view, texts: new Map(), isExact: true }, stored: null }
+/** The wanted texts of an item drawn as Markdown or, with `isSource`, as they are stored, with its code under them. */
+async function drawnTexts($: EngineInterface, drawing: Drawing, { id, item }: Shown, wanted: readonly DrawnText[], isSource: boolean): Promise<ReadonlyMap<string, RenderElement>> {
+  return withCode($, drawing.elements, id, item, await textsAs($, drawing, wanted, isSource))
+}
+
+/** The tab's view of a scene, finished: with the texts of the open item drawn as Markdown or, with `isSource`, as they are stored, and whether an approval is for its stored text; with no item open, the texts are none. Answers the texts it drew, as they are stored, and what is known of the stored text of the open plan, which is checked while it is folded, since the card offers the approval of it all the same. */
+export async function finishedView($: EngineInterface, e: RenderInput<'Pane'>, { view, opened }: Scene, isSource: boolean): Promise<{ view: InboxView; stored: Stored | null; wanted: readonly DrawnText[] }> {
+  if (opened === undefined) return { view: { ...view, texts: new Map(), isExact: true, isCut: false }, stored: null, wanted: [] }
 
   const wanted = textsOf(opened, { unfolded: view.unfolded, columns: innerColumns(view.columns), isReading: view.isReading })
   const texts = await drawnTexts($, { surface: e.surface, elements: $.ui.resolve(e) }, opened, wanted, isSource)
   const stored = await storedOf(opened)
 
-  return { view: { ...view, texts, isExact: stored?.isApproved ?? true }, stored }
+  return { view: { ...view, texts, isExact: stored?.isApproved ?? true, isCut: false }, stored, wanted }
 }
 
 /** Draws the cards of the tab, with the texts of the open one. */
